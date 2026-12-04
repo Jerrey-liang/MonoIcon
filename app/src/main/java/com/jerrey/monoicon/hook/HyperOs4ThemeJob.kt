@@ -3,6 +3,7 @@ package com.jerrey.monoicon.hook
 import android.app.job.JobParameters
 import android.app.job.JobService
 import android.app.job.JobWorkItem
+import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logw
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -21,16 +22,26 @@ class HyperOs4ThemeJob : JobService() {
                     if (batch.isEmpty() || !active.get()) break
                     val done = HyperOs4ThemeSync.run(applicationContext, batch.mapNotNull { it.intent }, active::get)
                     if (!active.get()) break
-                    if (!done) HyperOs4ThemeSync.markForReconcile(applicationContext)
-                    if (!done && batch.any { it.deliveryCount < 3 }) {
-                        jobFinished(params, true)
-                        break
+                    if (!done) {
+                        HyperOs4ThemeSync.markForReconcile(applicationContext)
+                        val delivery = batch.minOf { it.deliveryCount }
+                        if (delivery < MAX_DELIVERIES) {
+                            logd(TAG) { "Theme sync batch incomplete after delivery $delivery. JobScheduler will retry." }
+                            jobFinished(params, true)
+                            break
+                        }
+                        logw(TAG, "Theme sync batch reached its delivery limit. The next sync will reconcile all launcher apps.")
                     }
                     batch.forEach { params.completeWork(it) }
                 }
             } catch (e: Exception) {
-                logw("MonoIcon.Theme", "Job delivery interrupted: ${e.message}")
-                if (active.get()) jobFinished(params, true)
+                if (active.get()) {
+                    try {
+                        HyperOs4ThemeSync.reportDeliveryFailure(applicationContext, e)
+                    } finally {
+                        jobFinished(params, true)
+                    }
+                } else logw(TAG, "Theme sync job stopped during delivery", e)
             }
         }
         return true
@@ -42,6 +53,8 @@ class HyperOs4ThemeJob : JobService() {
     }
 
     companion object {
+        private const val TAG = "MonoIcon.Theme"
+        private const val MAX_DELIVERIES = 3
         private val executor = Executors.newSingleThreadExecutor { Thread(it, "MonoIcon-ThemeArchive") }
     }
 }

@@ -38,7 +38,7 @@ class LawniconsAppsRepositoryInstrumentedTest {
         val launchers = pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
             PackageManager.ResolveInfoFlags.of(0),
-        ).filter { it.activityInfo?.let { info -> info.enabled && info.applicationInfo.enabled && info.exported } == true }
+        ).filter { it.activityInfo?.let { info -> info.applicationInfo.enabled && info.exported } == true }
         val launcherPackages = launchers.mapTo(mutableSetOf()) { it.activityInfo.packageName }
         val apps = LawniconsAppsRepository.loadLauncherApps(context)
         assertEquals(launcherPackages, apps.mapTo(mutableSetOf()) { it.packageName })
@@ -60,8 +60,9 @@ class LawniconsAppsRepositoryInstrumentedTest {
             assertEquals(LawniconsAppsRepository.hasUsableNativeMonochrome(originalDrawable(app)),
                 app.hasNativeMonochrome)
         }
-        assertTrue("The module's adaptive icon contains a native monochrome layer",
-            apps.first { it.packageName == context.packageName }.hasNativeMonochrome)
+        apps.firstOrNull { it.packageName == context.packageName }?.let { module ->
+            assertTrue("The module's adaptive icon contains a native monochrome layer", module.hasNativeMonochrome)
+        }
     }
 
     @Test

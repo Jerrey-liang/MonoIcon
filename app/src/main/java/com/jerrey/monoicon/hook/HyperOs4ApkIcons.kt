@@ -124,8 +124,8 @@ internal data class HyperOs4RenderSettings(
         fun current(context: Context): HyperOs4RenderSettings {
             LawniconsAssetSource.init(context)
             PixelMonetColorEngine.init(context)
-            val colors = PixelMonetColorEngine.getIconColors()
-            return HyperOs4RenderSettings(HyperOs4IconStyle.current(), colors.foreground, colors.background,
+            val (request, colors) = PixelMonetColorEngine.getResolvedIconColors()
+            return HyperOs4RenderSettings(HyperOs4IconStyle.current(request.engine.id), colors.foreground, colors.background,
                 Configuration(context.resources.configuration))
         }
     }

@@ -39,10 +39,11 @@ internal object HyperOs4SystemEvents {
         }
     }
 
-    fun wake(context: Context, reason: String, pkg: String? = null) {
+    fun wake(context: Context, reason: String, pkg: String? = null, validationResult: String? = null) {
         context.sendBroadcast(Intent(reason)
             .setComponent(ComponentName(MODULE, HyperOs4RefreshReceiver::class.java.name))
             .putExtra("package", pkg)
+            .putExtra(HyperOs4ThemeSync.VALIDATION_RESULT, validationResult)
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
     }
 
@@ -57,13 +58,19 @@ internal object HyperOs4SystemEvents {
 
         val handler = Handler(Looper.getMainLooper())
         val onWallpaper = Runnable { wake(app, HyperOs4ThemeSync.WALLPAPER) }
+        fun scheduleWallpaperRefresh() {
+            handler.removeCallbacks(onWallpaper)
+            handler.postDelayed(onWallpaper, 750)
+        }
         observe("wallpaper") {
             WallpaperManager.getInstance(app).addOnColorsChangedListener({ _, which ->
-                if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-                    handler.removeCallbacks(onWallpaper)
-                    handler.postDelayed(onWallpaper, 750)
-                }
+                if (which and WallpaperManager.FLAG_SYSTEM != 0) scheduleWallpaperRefresh()
             }, handler)
+        }
+        observe("wallpaper changes") {
+            app.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = scheduleWallpaperRefresh()
+            }, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED), Context.RECEIVER_EXPORTED)
         }
         observe("configuration") {
             app.registerReceiver(object : BroadcastReceiver() {
@@ -105,7 +112,8 @@ class HyperOs4RefreshReceiver : BroadcastReceiver() {
             val reason = intent.action ?: HyperOs4ThemeSync.SCAN
             if (reason in setOf(HyperOs4ThemeSync.SCAN, HyperOs4ThemeSync.STYLE, HyperOs4ThemeSync.WALLPAPER,
                     HyperOs4ThemeSync.CHECK, HyperOs4ThemeSync.VALIDATION, HyperOs4ThemeSync.PACKAGE, HyperOs4ThemeSync.LARGE)) {
-                HyperOs4ThemeSync.enqueue(context, reason, intent.getStringExtra("package"))
+                HyperOs4ThemeSync.enqueue(context, reason, intent.getStringExtra("package"),
+                    intent.getStringExtra(HyperOs4ThemeSync.VALIDATION_RESULT))
             }
             return
         }

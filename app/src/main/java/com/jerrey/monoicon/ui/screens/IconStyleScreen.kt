@@ -14,9 +14,12 @@ import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.DesignServices
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +39,8 @@ import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
+import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
+import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.logging.logi
 import kotlinx.coroutines.launch
@@ -63,9 +68,17 @@ fun IconStyleScreen(
     onTitleBottomPositioned: ((Int) -> Unit)? = null,
     onOpenLawniconsApps: () -> Unit = {},
     onOpenParameter: (IconStyleParameter) -> Unit = {},
+    onOpenWallpaperColorSource: () -> Unit = {},
+    wallpaperSnapshot: WallpaperSnapshot? = null,
+    canCustomizeAppIcons: Boolean = true,
+    onRequestInstalledAppsPermission: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val labels = rememberIconPreferencesStrings()
+    val wallpaperColorStrings = rememberWallpaperColorSourceStrings()
+    val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
+    val repositoryWallpaper by WallpaperSourceRepository.state.collectAsState()
+    val colorEngineEnabled = (wallpaperSnapshot ?: repositoryWallpaper).usesRootColors(wallpaperColorMode)
     var sourceStyle by remember { mutableStateOf(ConfigManager.getDefaultIconSourceStyleFromUi()) }
     var roundness by remember { mutableIntStateOf(ConfigManager.getIconRoundnessPercentFromUi()) }
     var iconSize by remember { mutableIntStateOf(ConfigManager.getIconSizePercentFromUi()) }
@@ -120,7 +133,7 @@ fun IconStyleScreen(
                 )
                 ArrowPreference(
                     title = labels.artworkRoundness,
-                    summary = if (artworkFollowRoundness) labels.artworkFollowingIcon else "$artworkRoundness% · ${labels.generatedBorderOnly}",
+                    summary = if (artworkFollowRoundness) labels.artworkFollowingIcon else "$artworkRoundness%\n${labels.generatedBorderOnly}",
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.RoundedCorner) },
                     modifier = Modifier.testTag("open-artwork-roundness"),
                     onClick = { onOpenParameter(IconStyleParameter.ARTWORK_ROUNDNESS) },
@@ -134,39 +147,68 @@ fun IconStyleScreen(
                 )
                 ArrowPreference(
                     title = strings.iconBorderSize,
-                    summary = "$borderSize% · ${labels.generatedBorderOnly}",
+                    summary = "$borderSize%\n${labels.generatedBorderOnly}",
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.BorderOuter) },
                     modifier = Modifier.testTag("open-icon-border-size"),
                     onClick = { onOpenParameter(IconStyleParameter.BORDER) },
                 )
                 ArrowPreference(
                     title = labels.perAppTitle,
-                    summary = labels.perAppSummary,
+                    summary = if (canCustomizeAppIcons) labels.perAppSummary else labels.perAppPermissionRequired,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Apps) },
                     modifier = Modifier.testTag("open-app-icon-settings"),
+                    enabled = canCustomizeAppIcons,
                     onClick = onOpenLawniconsApps,
                 )
+                if (!canCustomizeAppIcons && onRequestInstalledAppsPermission != null) {
+                    ArrowPreference(
+                        title = labels.perAppGrantPermission,
+                        modifier = Modifier.testTag("grant-installed-apps-permission"),
+                        onClick = onRequestInstalledAppsPermission,
+                    )
+                }
             }
 
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
-                val engines = IconColorEngineId.entries
-                OverlayDropdownPreference(
-                    title = strings.colorEngine,
-                    summary = if (colorEngine == IconColorEngineId.MATERIAL_3.id)
-                        strings.colorEngineMaterial3Summary else strings.colorEngine2025Summary,
-                    items = engines.map { if (it == IconColorEngineId.MATERIAL_3)
-                        strings.colorEngineMaterial3 else strings.colorEngine2025 },
-                    selectedIndex = engines.indexOf(IconColorEngineId.fromId(colorEngine)),
-                    startAction = { IconStylePreferenceIcon(Icons.Rounded.DesignServices) },
-                    modifier = Modifier.testTag("icon-color-engine"),
-                    onSelectedIndexChange = { index ->
-                        val id = engines[index].id
-                        colorEngine = id
-                        restartHint = true
-                        ConfigManager.setColorEngineId(id)
-                        logi(TAG, "colorEngine=$id")
-                    },
+                ArrowPreference(
+                    title = wallpaperColorStrings.title,
+                    summary = wallpaperColorStrings.modeName(wallpaperColorMode),
+                    startAction = { IconStylePreferenceIcon(Icons.Rounded.Wallpaper) },
+                    modifier = Modifier.testTag("open-wallpaper-color-source"),
+                    onClick = onOpenWallpaperColorSource,
                 )
+                val engines = IconColorEngineId.entries
+                val selectedEngine = IconColorEngineId.fromId(colorEngine)
+                val engineSummary = when (selectedEngine) {
+                    IconColorEngineId.MATERIAL_2025 -> strings.colorEngine2025Summary
+                    IconColorEngineId.MATERIAL_3 -> strings.colorEngineMaterial3Summary
+                    IconColorEngineId.ANDROID_WALLPAPER -> strings.colorEngineAndroidWallpaperSummary
+                }
+                // Close an open dropdown if the wallpaper source changes to the system.
+                key(colorEngineEnabled) {
+                    OverlayDropdownPreference(
+                        title = strings.colorEngine,
+                        summary = if (colorEngineEnabled) engineSummary else strings.colorEngineRootRequired,
+                        items = engines.map {
+                            when (it) {
+                                IconColorEngineId.MATERIAL_2025 -> strings.colorEngine2025
+                                IconColorEngineId.MATERIAL_3 -> strings.colorEngineMaterial3
+                                IconColorEngineId.ANDROID_WALLPAPER -> strings.colorEngineAndroidWallpaper
+                            }
+                        },
+                        selectedIndex = engines.indexOf(selectedEngine),
+                        enabled = colorEngineEnabled,
+                        startAction = { IconStylePreferenceIcon(Icons.Rounded.DesignServices) },
+                        modifier = Modifier.testTag("icon-color-engine"),
+                        onSelectedIndexChange = { index ->
+                            val id = engines[index].id
+                            colorEngine = id
+                            restartHint = true
+                            ConfigManager.setColorEngineId(id)
+                            logi(TAG, "colorEngine=$id")
+                        },
+                    )
+                }
                 val variants = Material2025ColorEngine.VariantId.entries
                 OverlayDropdownPreference(
                     title = strings.colorVariant,

@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import com.jerrey.monoicon.cache.CacheManager
+import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.mask.MiuiIconShapeCompat
 import com.jerrey.monoicon.theme.render.IconShape
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
+import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
@@ -55,8 +58,8 @@ object ConfigManager {
     private const val KEY_LAWNICONS_DISABLED_PACKAGES = "lawnicons_disabled_packages"
     private const val KEY_DEFAULT_ICON_SOURCE_STYLE = "default_icon_source_style"
     private const val KEY_APP_ICON_OVERRIDES = "app_icon_overrides"
-    private const val KEY_COLOR_ENGINE_ID = "color_engine_id"
-    private const val DEFAULT_COLOR_ENGINE_ID = "material_2025"
+    internal const val KEY_COLOR_ENGINE_ID = "color_engine_id"
+    internal const val KEY_WALLPAPER_COLOR_MODE = "wallpaper_color_mode"
     private const val KEY_CIRCLE_ICONS = "circle_icons"
     private const val KEY_ICON_ROUNDNESS = "icon_roundness_percent"
     private const val KEY_ICON_SIZE = "icon_size_percent"
@@ -69,7 +72,7 @@ object ConfigManager {
     private val uiKeys = setOf(
         KEY_ENABLED, KEY_SAFETY_BLOCKED, KEY_THEME_ID, KEY_VARIANT_ID, KEY_LAWNICONS_ENABLED,
         KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE,
-        KEY_LAWNICONS_DISABLED_PACKAGES, KEY_COLOR_ENGINE_ID,
+        KEY_LAWNICONS_DISABLED_PACKAGES, KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE,
         KEY_ICON_ROUNDNESS, KEY_ICON_SIZE, KEY_GENERATED_ICON_BORDER,
         KEY_GENERATED_ARTWORK_ROUNDNESS, KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS,
         KEY_DEFAULT_ICON_SOURCE_STYLE, KEY_APP_ICON_OVERRIDES,
@@ -84,6 +87,14 @@ object ConfigManager {
     // ── UI process side (module's own process) ────────────────────────
 
     private val mutableServiceState = MutableStateFlow<XposedService?>(null)
+    @Volatile private var uiWallpaperColorSettings = WallpaperColorSettings()
+    private val mutableWallpaperColorMode = MutableStateFlow(WallpaperColorMode.DEFAULT)
+    val wallpaperColorMode: StateFlow<WallpaperColorMode> = mutableWallpaperColorMode.asStateFlow()
+
+    internal data class WallpaperColorSettings(
+        val mode: WallpaperColorMode = WallpaperColorMode.DEFAULT,
+        val engine: IconColorEngineId = IconColorEngineId.DEFAULT,
+    )
 
     /** The current service, updated by framework bind/death events without polling. */
     val serviceState: StateFlow<XposedService?> = mutableServiceState.asStateFlow()
@@ -106,6 +117,9 @@ object ConfigManager {
     }
 
     private fun notifyConfigChanged(key: String?) {
+        if (key == null || key == KEY_WALLPAPER_COLOR_MODE || key == KEY_COLOR_ENGINE_ID) {
+            updateUiWallpaperColorSettings()
+        }
         if (key != KEY_LANGUAGE) {
             runCatching { CacheManager.clearAll() }
         }
@@ -135,6 +149,7 @@ object ConfigManager {
             fallbackPrefs = context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .also { it.edit().putBoolean(KEY_NOTIFICATION_ICONS, true).apply() }
+            updateUiWallpaperColorSettings()
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
                 override fun onServiceBind(service: XposedService) {
                     synchronized(uiPrefsLock) {
@@ -341,9 +356,9 @@ object ConfigManager {
     @Volatile
     private var cachedLawniconsDisabledPackages: Set<String> = emptySet()
     private val lastLawniconsPackagesRefreshMs = AtomicLong(0L)
-    @Volatile
-    private var cachedColorEngineId = DEFAULT_COLOR_ENGINE_ID
-    private val lastColorEngineRefreshMs = AtomicLong(0L)
+    private val hookWallpaperColorSettingsLock = Any()
+    @Volatile private var cachedWallpaperColorSettings = WallpaperColorSettings()
+    private val lastWallpaperColorSettingsRefreshMs = AtomicLong(0L)
     @Volatile private var cachedDefaultIconSourceStyle: IconSourceStyle? = null
     @Volatile private var cachedAppIconOverrides: Map<String, AppIconOverrides> = emptyMap()
     private val lastIconOverridesRefreshMs = AtomicLong(0L)
@@ -383,8 +398,10 @@ object ConfigManager {
                 cachedAppIconOverrides = overrides
             }
             lastIconOverridesRefreshMs.set(now)
-            cachedColorEngineId = readRemoteColorEngineId()
-            lastColorEngineRefreshMs.set(now)
+            synchronized(hookWallpaperColorSettingsLock) {
+                updateHookWallpaperColorSettings()
+                lastWallpaperColorSettingsRefreshMs.set(now)
+            }
             val appearance = readRemoteIconAppearance()
             cachedIconRoundness.set(appearance.first)
             cachedIconSize.set(appearance.second)
@@ -479,34 +496,55 @@ object ConfigManager {
     }
 
     /** Selected color implementation; unknown/legacy values use the current default. */
-    fun getColorEngineIdFromUi(): String = normalizeColorEngineId(
-        readUiString(KEY_COLOR_ENGINE_ID, DEFAULT_COLOR_ENGINE_ID),
-    )
+    fun getColorEngineIdFromUi(): String = uiWallpaperColorSettings.engine.id
 
-    fun setColorEngineId(id: String) = writeUiPreference(KEY_COLOR_ENGINE_ID, normalizeColorEngineId(id))
+    fun setColorEngineId(id: String) = writeUiPreference(KEY_COLOR_ENGINE_ID, parseColorEngine(id).id)
 
-    fun getColorEngineId(): String {
-        if (remotePrefsProvider == null) return getColorEngineIdFromUi()
-        if (claimRefresh(lastColorEngineRefreshMs)) {
-            val value = readRemoteColorEngineId()
-            if (value != cachedColorEngineId) {
-                cachedColorEngineId = value
-                runCatching { CacheManager.clearAll() }
-            }
+    fun getColorEngineId(): String = getWallpaperColorSettings().engine.id
+
+    private fun parseColorEngine(id: String?): IconColorEngineId =
+        IconColorEngineId.fromId(id?.trim()?.lowercase())
+
+    fun setWallpaperColorMode(mode: WallpaperColorMode) = writeUiPreference(KEY_WALLPAPER_COLOR_MODE, mode.id)
+
+    fun getWallpaperColorMode(): WallpaperColorMode = getWallpaperColorSettings().mode
+
+    internal fun getWallpaperColorSettings(): WallpaperColorSettings {
+        if (remotePrefsProvider == null) return uiWallpaperColorSettings
+        if (claimRefresh(lastWallpaperColorSettingsRefreshMs)) {
+            val changed = synchronized(hookWallpaperColorSettingsLock) { updateHookWallpaperColorSettings() }
+            if (changed) runCatching { CacheManager.clearAll() }
         }
-        return cachedColorEngineId
+        return cachedWallpaperColorSettings
     }
 
-    private fun readRemoteColorEngineId(): String = try {
-        remotePrefsProvider?.invoke()?.let {
-            normalizeColorEngineId(it.getString(KEY_COLOR_ENGINE_ID, DEFAULT_COLOR_ENGINE_ID).orEmpty())
-        } ?: cachedColorEngineId
-    } catch (_: Throwable) {
-        cachedColorEngineId
+    private fun updateUiWallpaperColorSettings() = synchronized(uiPrefsLock) {
+        val prior = uiWallpaperColorSettings
+        val settings = readWallpaperColorSettings(prior, ::readUiString)
+        WallpaperSourceRepository.setColorOptions(settings.mode, settings.engine)
+        uiWallpaperColorSettings = settings
+        mutableWallpaperColorMode.value = settings.mode
     }
 
-    private fun normalizeColorEngineId(id: String): String =
-        if (id.trim().lowercase() == "material_3") "material_3" else DEFAULT_COLOR_ENGINE_ID
+    private fun updateHookWallpaperColorSettings(): Boolean {
+        val before = cachedWallpaperColorSettings
+        val prefs = runCatching { remotePrefsProvider?.invoke() }.getOrNull() ?: return false
+        val settings = readWallpaperColorSettings(before, prefs::getString)
+        if (settings == before) return false
+        WallpaperSourceRepository.setColorOptions(settings.mode, settings.engine)
+        cachedWallpaperColorSettings = settings
+        return true
+    }
+
+    private fun readWallpaperColorSettings(
+        previous: WallpaperColorSettings,
+        read: (String, String) -> String?,
+    ): WallpaperColorSettings = WallpaperColorSettings(
+        mode = runCatching { WallpaperColorMode.fromId(read(KEY_WALLPAPER_COLOR_MODE, WallpaperColorMode.DEFAULT.id)) }
+            .getOrDefault(previous.mode),
+        engine = runCatching { parseColorEngine(read(KEY_COLOR_ENGINE_ID, IconColorEngineId.DEFAULT.id)) }
+            .getOrDefault(previous.engine),
+    )
 
     // ── Lawnicons bundle toggle (Phase 8) ─────────────────────────────
 
@@ -579,7 +617,7 @@ object ConfigManager {
         isLawniconsEnabled()
         refreshLawniconsDisabledPackages()
         refreshIconOverrides()
-        getColorEngineId()
+        getWallpaperColorSettings()
         getIconRoundnessPercent()
         refreshGeneratedIconBorder()
         refreshGeneratedArtworkAppearance()
@@ -590,7 +628,7 @@ object ConfigManager {
         val expired = SystemClock.elapsedRealtime() - REFRESH_INTERVAL_MS
         lastLawniconsRefreshMs.set(expired)
         lastLawniconsPackagesRefreshMs.set(expired)
-        lastColorEngineRefreshMs.set(expired)
+        lastWallpaperColorSettingsRefreshMs.set(expired)
         lastCircleRefreshMs.set(expired)
         lastGeneratedIconBorderRefreshMs.set(expired)
         lastGeneratedArtworkAppearanceRefreshMs.set(expired)

@@ -2,19 +2,19 @@ package com.jerrey.monoicon.theme.color.dynamic
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.os.Looper
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 
-/** Runtime adapter: the selected Material specification always uses our image-derived seed. */
+/** Runtime adapter for Material palettes based on the selected wallpaper color source. */
 object PixelMonetColorEngine {
     private const val TAG = "MonoIcon.Monet"
-    private data class CachedIconColors(val request: IconColorRequest, val colors: IconThemeColors)
-    @Volatile private var cachedIconColors: CachedIconColors? = null
+    internal data class ResolvedIconColors(val request: IconColorRequest, val colors: IconThemeColors)
+    @Volatile private var cachedIconColors: ResolvedIconColors? = null
     @Volatile private var launcherContext: Context? = null
     @Volatile private var lastLoggedColors: Long = Long.MIN_VALUE
 
@@ -23,48 +23,52 @@ object PixelMonetColorEngine {
         WallpaperSourceRepository.init(context)
     }
 
-    /** Keep the usable image during configuration and wallpaper invalidation. */
     fun invalidate() {
         lastLoggedColors = Long.MIN_VALUE
         cachedIconColors = null
         WallpaperSourceRepository.invalidate()
     }
 
-    fun getIconColors(): IconThemeColors {
+    fun getIconColors(): IconThemeColors = getResolvedIconColors().colors
+
+    internal fun getResolvedIconColors(): ResolvedIconColors {
         val context = launcherContext
+        val settings = ConfigManager.getWallpaperColorSettings()
         // Existing loader/publisher workers await retrieval; icon drawing and Compose never do.
         val wallpaper = if (context != null && Looper.myLooper() != Looper.getMainLooper()) {
             WallpaperSourceRepository.refreshAndAwait(context)
         } else WallpaperSourceRepository.state.value
-        return colorsForSnapshot(wallpaper, context?.let(::isSystemDark) ?: false)
+        return colorsForSnapshot(wallpaper, context?.let(::isSystemDark) ?: false,
+            settings.mode, ConfigManager.getVariantId(), settings.engine)
     }
 
-    /** Raw image seed, also used by the settings ThemeController without re-seeding from a role. */
-    fun getSeedColor(): Int = WallpaperSourceRepository.state.value.seedColor
-
-    private fun colorsForSnapshot(wallpaper: WallpaperSnapshot, dark: Boolean): IconThemeColors {
-        val sourceColor = wallpaper.seedColor
-        val variantId = ConfigManager.getVariantId()
-        val engine = IconColorEngineId.fromId(ConfigManager.getColorEngineId())
+    internal fun colorsForSnapshot(
+        wallpaper: WallpaperSnapshot,
+        dark: Boolean,
+        mode: WallpaperColorMode,
+        variantId: String,
+        selectedEngine: IconColorEngineId,
+    ): ResolvedIconColors {
+        val engine = selectedEngine.forWallpaper(wallpaper, mode)
+        val sourceColor = wallpaper.seedColor(mode, engine)
         val request = IconColorRequest(sourceColor, dark, Material2025ColorEngine.variantFromId(variantId), engine)
         val cached = cachedIconColors
-        val result = if (cached?.request == request) cached.colors else {
-            MaterialIconColorEngine.iconColorsForSource(sourceColor, dark, request.variant, engine)
-                .also { cachedIconColors = CachedIconColors(request, it) }
+        val result = if (cached?.request == request) cached else {
+            val colors = MaterialIconColorEngine.iconColorsForSource(sourceColor, dark, request.variant, engine)
+            ResolvedIconColors(request, colors).also { cachedIconColors = it }
         }
-        logColors(wallpaper.provenance.name, dark, variantId, engine, sourceColor, result.foreground, result.background)
+        if (LogcatLogger.isDebugEnabled) {
+            val source = when {
+                mode != WallpaperColorMode.ROOT_ONLY && wallpaper.systemColor != null -> "wallpaper_manager"
+                wallpaper.usesRootColors(mode) && wallpaper.seedColors(mode, engine).isNotEmpty() -> "root_wallpaper"
+                else -> "default"
+            }
+            logColors(source, dark, variantId, engine, sourceColor, result.colors.foreground, result.colors.background)
+        }
         return result
     }
 
-    /** Bounded Celebi + Score extraction. The caller retains ownership of its bitmap. */
-    fun seedFromBitmap(bitmap: Bitmap): Int? = try {
-        WallpaperSourceRepository.seedFromBitmap(bitmap)
-    } catch (_: Exception) {
-        null
-    }
-
     private fun logColors(source: String, dark: Boolean, variantId: String, engine: IconColorEngineId, sourceColor: Int, foreground: Int, background: Int) {
-        if (!LogcatLogger.isDebugEnabled) return
         val packed = (foreground.toLong() shl 32) xor (background.toLong() and 0xFFFFFFFFL)
         if (packed == lastLoggedColors) return
         lastLoggedColors = packed

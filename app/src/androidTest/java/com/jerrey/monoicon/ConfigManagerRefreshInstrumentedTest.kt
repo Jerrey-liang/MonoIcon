@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
 import com.jerrey.monoicon.config.IconSourceStyle
@@ -38,7 +39,7 @@ class ConfigManagerRefreshInstrumentedTest {
     private lateinit var prefs: SharedPreferences
     private val timestampFields = listOf(
         "lastRefreshMs", "lastLawniconsRefreshMs", "lastCircleRefreshMs",
-        "lastLawniconsPackagesRefreshMs", "lastColorEngineRefreshMs",
+        "lastLawniconsPackagesRefreshMs", "lastWallpaperColorSettingsRefreshMs",
         "lastGeneratedIconBorderRefreshMs",
         "lastGeneratedArtworkAppearanceRefreshMs",
         "lastIconOverridesRefreshMs",
@@ -87,7 +88,8 @@ class ConfigManagerRefreshInstrumentedTest {
             cached.set(if (name == "cachedGeneratedIconBorder") 100 else 0)
         }
         mapOf("lastLawniconsValue" to true, "lastCircleValue" to false,
-            "cachedLawniconsDisabledPackages" to emptySet<String>(), "cachedColorEngineId" to "material_2025",
+            "cachedLawniconsDisabledPackages" to emptySet<String>(),
+            "cachedWallpaperColorSettings" to ConfigManager.WallpaperColorSettings(),
             "cachedDefaultIconSourceStyle" to null, "cachedAppIconOverrides" to emptyMap<String, AppIconOverrides>())
             .forEach { (name, default) ->
                 val previous = field(name)
@@ -106,6 +108,8 @@ class ConfigManagerRefreshInstrumentedTest {
             else if (current is AtomicInteger) current.set(value as Int)
             else target.set(null, value)
         }
+        val settings = ConfigManager.getWallpaperColorSettings()
+        WallpaperSourceRepository.setColorOptions(settings.mode, settings.engine)
     }
 
     @Test
@@ -289,7 +293,7 @@ class ConfigManagerRefreshInstrumentedTest {
 
         values["color_engine_id"] = "material_3"
         MonochromeCache.shared.put("engine-refresh-test", Bitmap.createBitmap(4, 4, Bitmap.Config.ALPHA_8))
-        expire("lastColorEngineRefreshMs")
+        expire("lastWallpaperColorSettingsRefreshMs")
         ConfigManager.refreshIconPreferences()
         assertEquals("material_3", ConfigManager.getColorEngineId())
         assertEquals(0, MonochromeCache.shared.size)
@@ -298,6 +302,13 @@ class ConfigManagerRefreshInstrumentedTest {
         assertEquals("material_3", ConfigManager.getColorEngineId())
         ConfigManager.invalidateHookIconPreferences()
         assertEquals("material_2025", ConfigManager.getColorEngineId())
+
+        values["wallpaper_color_mode"] = "system_first"
+        values["color_engine_id"] = "android_wallpaper"
+        ConfigManager.invalidateHookIconPreferences()
+        val settings = ConfigManager.getWallpaperColorSettings()
+        assertEquals("system_first", settings.mode.id)
+        assertEquals("android_wallpaper", settings.engine.id)
     }
 
     @Test
@@ -309,7 +320,7 @@ class ConfigManagerRefreshInstrumentedTest {
         val unavailable: () -> SharedPreferences? = { error("Binder unavailable") }
         field("remotePrefsProvider").set(null, unavailable)
         expire("lastLawniconsPackagesRefreshMs")
-        expire("lastColorEngineRefreshMs")
+        expire("lastWallpaperColorSettingsRefreshMs")
         assertFalse(ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
         assertEquals("material_3", ConfigManager.getColorEngineId())
     }

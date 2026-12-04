@@ -7,6 +7,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
@@ -17,9 +18,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -48,6 +51,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.MonoIconApp
@@ -122,6 +126,59 @@ class SettingsScreenComposeTest {
     }
 
     @Test
+    fun homeShowsModuleVersionAndSystemVersionsWithoutHeroAction() {
+        val chinese = currentStrings() == stringsFor(AppLanguage.CHINESE, true)
+        val home = hasAnyAncestor(hasTestTag("main-page-0"))
+        val hero = hasAnyAncestor(hasTestTag("home-status-hero"))
+        val versionLabels = if (chinese) {
+            listOf("LSPosed版本", "系统界面版本", "桌面版本", "系统框架版本", "取色来源")
+        } else {
+            listOf("LSPosed version", "System UI version", "Launcher version", "System framework version", "Wallpaper color source")
+        }
+        val modeName = when (ConfigManager.wallpaperColorMode.value) {
+            WallpaperColorMode.SYSTEM_FIRST -> if (chinese) "系统优先" else "System first"
+            WallpaperColorMode.SYSTEM_ONLY -> if (chinese) "仅系统取色" else "System only"
+            WallpaperColorMode.ROOT_ONLY -> if (chinese) "仅 Root 计算" else "Root calculation only"
+        }
+        composeRule.setContent { MonoIconApp() }
+
+        composeRule.onNodeWithTag("home-status-hero").assertIsDisplayed().assertHasNoClickAction()
+        val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+        composeRule.onNode(hero and hasText(version, substring = true)).assertIsDisplayed().assertHasNoClickAction()
+
+        composeRule.onNode(home and hasText(modeName)).performScrollTo().assertIsDisplayed()
+        val versionRows = versionLabels.map { composeRule.onNode(home and hasText(it)).fetchSemanticsNode() }
+        assertTrue(versionRows.zipWithNext().all { (first, second) -> first.positionInRoot.y < second.positionInRoot.y })
+        val removedLabels = if (chinese) listOf("管理器版本", "内核版本", "系统指纹")
+            else listOf("Manager version", "Kernel version", "Fingerprint")
+        removedLabels.forEach { composeRule.onNode(home and hasText(it)).assertDoesNotExist() }
+    }
+
+    @Test
+    fun appIconCustomizationFollowsInstalledAppsPermission() {
+        val strings = currentStrings()
+        val granted = mutableStateOf(false)
+        composeRule.setContent {
+            MonoIconApp(canCustomizeAppIcons = granted.value, onRequestInstalledAppsPermission = { granted.value = true })
+        }
+        tab(strings.iconStyle).performClick()
+
+        val appIcons = composeRule.onNodeWithTag("open-app-icon-settings")
+        appIcons.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        val grant = composeRule.onNodeWithTag("grant-installed-apps-permission")
+        grant.performScrollTo().assertIsDisplayed().performClick()
+
+        grant.assertDoesNotExist()
+        appIcons.performScrollTo().assertIsDisplayed().assertHasClickAction().performClick()
+        val appPage = composeRule.onNodeWithTag("app-icon-settings-page")
+        appPage.assertIsDisplayed()
+
+        composeRule.runOnIdle { granted.value = false }
+        appPage.assertDoesNotExist()
+        appIcons.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
     fun bottomBarOpensDiagnosticsAndSettings() {
         val strings = currentStrings()
         composeRule.setContent { MonoIconApp() }
@@ -153,8 +210,8 @@ class SettingsScreenComposeTest {
         assertNavigation(strings, selectedIndex = 3)
         composeRule.onAllNodes(hasText(strings.masterSwitch) and hasAnyAncestor(hasTestTag("main-page-3")))
             .assertCountEquals(0)
-        composeRule.onAllNodes(isToggleable() and hasAnyAncestor(hasTestTag("main-page-3")))
-            .assertCountEquals(0)
+        composeRule.onNode(hasTestTag("hide-launcher-icon") and hasAnyAncestor(hasTestTag("main-page-3")))
+            .performScrollTo().assertIsDisplayed().assertHasClickAction()
         composeRule.onNodeWithText(strings.masterSwitch).assertIsNotDisplayed()
 
         tab(strings.overview).performClick()

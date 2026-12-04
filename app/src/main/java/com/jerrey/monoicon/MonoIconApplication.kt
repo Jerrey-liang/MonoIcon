@@ -7,6 +7,7 @@ import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.loge
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.ui.settings.LauncherIconPreference
 import com.jerrey.monoicon.ui.settings.PredictiveBackPreference
 import com.jerrey.monoicon.ui.settings.UiPreferences
 
@@ -43,13 +44,14 @@ class MonoIconApplication : Application() {
         logi(TAG, "file log ${if (fileLogReady) "ready" else "unavailable — memory only"}")
 
         // ConfigManager.init binds the SharedPreferences the launcher hook
-        // process reads. Doing it here (idempotent — MainActivity still calls
+        // process reads. Doing it here (idempotent — the settings activity still calls
         // it) means configuration problems are logged from the very start.
         runCatching { ConfigManager.init(this) }
             .onSuccess { logi(TAG, "config initialised") }
             .onFailure { loge(TAG, "config initialisation failed", it) }
 
         installCrashLogger()
+        LauncherIconPreference.initialize(this)
         PixelMonetColorEngine.init(this)
         com.jerrey.monoicon.hook.HyperOs4ThemeSync.init(this)
     }

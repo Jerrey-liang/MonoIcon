@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.jerrey.monoicon.hook.ThemeSyncReport
+import com.jerrey.monoicon.hook.ThemeSyncStage
 import com.jerrey.monoicon.ui.LocalStrings
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -47,7 +49,7 @@ internal fun ConfigurationRuntimeContent(
                 append("\n${word("系统桌面", "Launcher")}: ${environment.launcher.ifBlank { "—" }}")
                 append("\n${word("桌面类型", "Launcher type")}: ")
                 append(when (environment.engine) {
-                    LauncherEngine.JAVA -> "Java / ART"
+                    LauncherEngine.JAVA -> "Java (ART)"
                     LauncherEngine.NATIVE -> word("原生", "Native")
                     LauncherEngine.UNKNOWN -> word("未知", "Unknown")
                 })
@@ -71,12 +73,24 @@ internal fun ConfigurationRuntimeContent(
     }
 
     if (environment.isHyperOs4) {
+        val report = if (environment.themeArchiveAvailable) ThemeSyncReport.parse(themeStatus) else null
         Card(Modifier.padding(top = 12.dp).fillMaxWidth().testTag("hyperos4-icon-compatibility")) {
             BasicComponent(
                 title = word("系统主题图标", "System theme icons"),
-                summary = if (environment.themeArchiveAvailable) themeStatusText(themeStatus, chinese)
+                summary = if (report != null) themeStatusText(report.state, chinese)
                     else word("当前 Android 用户或运行环境不支持主题归档", "Theme archive unavailable in this Android user or environment"),
             )
+            report?.stage?.let { stage ->
+                BasicComponent(
+                    title = word("同步阶段", "Sync stage"),
+                    summary = themeSyncStageText(stage, chinese),
+                )
+            }
+            report?.cause?.takeIf(String::isNotBlank)?.let { cause ->
+                SelectionContainer {
+                    BasicComponent(title = word("原因", "Cause"), summary = cause)
+                }
+            }
             if (environment.themeArchiveAvailable && canRecoverOriginal) {
                 ArrowPreference(
                     title = word("恢复原主题图标", "Restore original theme icons"),
@@ -135,19 +149,42 @@ internal fun ConfigurationRuntimeContent(
     }
 }
 
-private fun themeStatusText(status: String, chinese: Boolean): String {
+private fun themeStatusText(state: String, chinese: Boolean): String {
     fun word(zh: String, en: String) = if (chinese) zh else en
-    val summary = when (status.substringBefore('\n')) {
+    return when (state) {
         "active" -> word("主题图标已同步", "Theme icons synced")
         "inactive" -> word("当前未应用 MonoIcon 主题图标", "No MonoIcon theme icons are applied")
         "conflict" -> word("系统主题图标已变化，MonoIcon 已暂停同步", "System theme icons changed. MonoIcon paused syncing.")
-        "rejected" -> word("系统授权校验拒绝了主题归档。原图标已恢复，普通图标同步已暂停。",
-            "HyperOS rejected the archive. Original icons were restored and icon syncing is paused.")
-        "refresh" -> word("主题归档已更新，正在等待系统刷新", "Theme archive updated. Waiting for the system to refresh.")
+        "rejected" -> word("系统校验拒绝了主题归档，图标同步已暂停。",
+            "HyperOS rejected the theme archive. Icon syncing is paused.")
+        "refresh" -> word("未确认系统已刷新主题图标", "HyperOS did not confirm the theme icon refresh")
         "error" -> word("主题图标同步失败", "Theme icon sync failed")
         else -> word("正在等待主题图标同步", "Waiting to sync theme icons")
     }
-    return listOf(summary, status.substringAfter('\n', "")).filter(String::isNotBlank).joinToString("\n")
+}
+
+private fun themeSyncStageText(stage: ThemeSyncStage, chinese: Boolean): String {
+    fun word(zh: String, en: String) = if (chinese) zh else en
+    return when (stage) {
+        ThemeSyncStage.SCHEDULE -> word("安排同步任务", "Scheduling sync")
+        ThemeSyncStage.DELIVER_JOB -> word("处理同步任务", "Processing the sync job")
+        ThemeSyncStage.CHECK_ARCHIVE -> word("检查主题归档", "Checking the theme archive")
+        ThemeSyncStage.ADOPT_THEME -> word("确认当前主题", "Accepting the current theme")
+        ThemeSyncStage.READ_WALLPAPER -> word("读取壁纸配色", "Reading wallpaper colors")
+        ThemeSyncStage.PREPARE_RENDER -> word("准备生成图标", "Preparing to render icons")
+        ThemeSyncStage.RENDER_ICONS -> word("生成普通图标", "Rendering standard icons")
+        ThemeSyncStage.INSTALL_ICONS -> word("写入普通图标", "Installing standard icons")
+        ThemeSyncStage.REFRESH_ICONS -> word("刷新普通图标", "Refreshing standard icons")
+        ThemeSyncStage.READ_LARGE_ICON_CATALOG -> word("读取大图标列表", "Reading the large icon catalog")
+        ThemeSyncStage.RENDER_LARGE_ICONS -> word("生成大图标", "Rendering large icons")
+        ThemeSyncStage.INSTALL_LARGE_ICONS -> word("写入大图标", "Installing large icons")
+        ThemeSyncStage.REFRESH_LARGE_ICONS -> word("刷新大图标", "Refreshing large icons")
+        ThemeSyncStage.RESTORE_ICONS -> word("恢复普通图标", "Restoring standard icons")
+        ThemeSyncStage.RESTORE_LARGE_ICONS -> word("恢复大图标", "Restoring large icons")
+        ThemeSyncStage.RECOVER_ORIGINAL -> word("从备份恢复原主题图标", "Recovering original theme icons from backup")
+        ThemeSyncStage.VERIFY_SYSTEM_THEME -> word("系统校验主题归档", "HyperOS theme archive verification")
+        ThemeSyncStage.SAVE_SYNC_STATE -> word("保存同步状态", "Saving sync state")
+    }
 }
 
 @Composable
@@ -178,7 +215,7 @@ internal fun hookStatusText(status: String, hit: Boolean?, chinese: Boolean): St
             null -> word("已安装", "Installed")
         }
         "failed" -> word("安装失败", "Installation failed")
-        "skipped" -> word("未启用 / 已跳过", "Disabled / skipped")
-        else -> word("未知 / 未上报", "Unknown / unreported")
+        "skipped" -> word("已跳过", "Skipped")
+        else -> word("尚未上报", "Not reported")
     }
 }

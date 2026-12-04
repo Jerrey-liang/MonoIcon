@@ -5,6 +5,11 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.Keep
+import com.jerrey.monoicon.theme.archive.ThemeArchiveProtocol.ASSET
+import com.jerrey.monoicon.theme.archive.ThemeArchiveProtocol.ERROR
+import com.jerrey.monoicon.theme.archive.ThemeArchiveProtocol.MARKER
+import com.jerrey.monoicon.theme.archive.ThemeArchiveProtocol.ROOT_DENIED
+import com.jerrey.monoicon.theme.archive.ThemeArchiveProtocol.WARNING
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -17,11 +22,15 @@ import java.util.concurrent.TimeUnit
 object RootThemeArchive {
     @JvmStatic
     fun main(args: Array<String>) {
+        val uid = Process.myUid()
+        if (uid != 0) {
+            println(MARKER + ROOT_DENIED + "Root theme helper ran without root privileges (UID $uid)")
+            return
+        }
         val answer = try {
-            require(Process.myUid() == 0)
             val verb = args.single()
             require(verb in setOf("full", "update", "restore", "status", "accept", "recoverable", "recover",
-                "large-list", "large-apply", "large-restore"))
+                "large-list", "large-apply", "large-restore")) { "Unknown root theme operation" }
             val themeDir = File("/data/system/theme")
             require(themeDir.canonicalFile == themeDir && themeDir.isDirectory) { "HyperOS theme directory unavailable" }
             val stateDir = File("/data/system/monoicon-theme")
@@ -32,15 +41,19 @@ object RootThemeArchive {
                 if (e.errno != OsConstants.EEXIST) throw e
             }
             val stat = Os.lstat(stateDir.path)
-            require(OsConstants.S_ISDIR(stat.st_mode) && stat.st_uid == 0 && (stat.st_mode and 511) == 448)
+            require(OsConstants.S_ISDIR(stat.st_mode) && stat.st_uid == 0 && (stat.st_mode and 511) == 448) {
+                "Private theme workspace must be a root-owned directory with permissions 0700"
+            }
             val lock = File(stateDir, "lock")
-            require(!Files.exists(lock.toPath(), NOFOLLOW_LINKS) || Files.isRegularFile(lock.toPath(), NOFOLLOW_LINKS))
+            require(!Files.exists(lock.toPath(), NOFOLLOW_LINKS) || Files.isRegularFile(lock.toPath(), NOFOLLOW_LINKS)) {
+                "Private theme workspace lock is not a regular file"
+            }
             RandomAccessFile(lock, "rw").use { file ->
                 file.channel.lock().use {
                     try {
                         retireLegacyLauncherIcons()
                     } catch (e: Exception) {
-                        println(ThemeArchiveInstaller.WARNING + "Could not retire previous launcher icons: " + e.javaClass.simpleName)
+                        println(WARNING + "Could not retire previous launcher icons: " + ThemeArchiveProtocol.exceptionDetail(e))
                     }
                     // Persist the directory entry before the first journal can protect a rename.
                     if (!File(stateDir, "state-v1").exists()) syncDirectory(checkNotNull(stateDir.parentFile))
@@ -54,9 +67,9 @@ object RootThemeArchive {
                             store.acceptCurrentTheme()
                             "OK"
                         }
-                        "restore" -> encode(store.restore())
+                        "restore" -> ThemeArchiveProtocol.encode(store.restore())
                         "recoverable" -> if (store.canRecoverMissingOriginal()) "1" else "0"
-                        "recover" -> encode(store.recoverMissingOriginal())
+                        "recover" -> ThemeArchiveProtocol.encode(store.recoverMissingOriginal())
                         else -> {
                             val patch = File.createTempFile("patch-", ".zip", stateDir)
                             try {
@@ -67,11 +80,11 @@ object RootThemeArchive {
                                         val count = System.`in`.read(buffer)
                                         if (count == -1) break
                                         total += count
-                                        require(total <= ThemeIconZip.MAX_ARCHIVE)
+                                        require(total <= ThemeIconZip.MAX_ARCHIVE) { "Theme patch exceeds the size limit" }
                                         out.write(buffer, 0, count)
                                     }
                                 }
-                                encode(store.apply(patch, verb == "full"))
+                                ThemeArchiveProtocol.encode(store.apply(patch, verb == "full"))
                             } finally {
                                 patch.delete()
                             }
@@ -82,13 +95,10 @@ object RootThemeArchive {
         } catch (_: ThemeArchiveConflictException) {
             "EXTERNAL"
         } catch (e: Exception) {
-            "ERROR " + (e.message ?: e.javaClass.simpleName).lineSequence().firstOrNull().orEmpty().take(300)
+            ERROR + ThemeArchiveProtocol.exceptionDetail(e)
         }
-        println(ThemeArchiveInstaller.MARKER + answer)
+        println(MARKER + answer)
     }
-
-    private fun encode(result: ThemeArchiveResult) =
-        "${if (result.changed) 1 else 0} ${if (result.refreshSucceeded) 1 else 0}"
 
     private fun largeIcons(verb: String, stateDir: File, archive: ThemeArchiveStore): String {
         val desktop = File(LargeIconResources.DESKTOP)
@@ -99,13 +109,13 @@ object RootThemeArchive {
             if (archive.status() != ThemeArchiveStatus.ACTIVE) throw ThemeArchiveConflictException()
             val catalog = LargeIconResources.scan(desktop)
             if (verb == "large-list") {
-                catalog.forEach { println(ThemeArchiveInstaller.ASSET + LargeIconPatch.describe(it)) }
+                catalog.forEach { println(ASSET + LargeIconPatch.describe(it)) }
                 return catalog.size.toString()
             }
             // Private fixed scratch directory, shared only by serialized root operations.
             val work = File(stateDir, "large-patch")
-            if (work.exists()) check(work.deleteRecursively())
-            check(work.mkdir())
+            if (work.exists()) check(work.deleteRecursively()) { "Could not clear the previous large-icon staging directory" }
+            check(work.mkdir()) { "Could not create the large-icon staging directory" }
             try {
                 LargeIconPatch.apply(System.`in`, catalog, store, work) {
                     if (archive.status() != ThemeArchiveStatus.ACTIVE) throw ThemeArchiveConflictException()
@@ -116,9 +126,9 @@ object RootThemeArchive {
             }
         }
         val pending = store.needsRefresh()
-        val refreshed = !pending || refreshIcons(stateDir)
-        if (pending && refreshed) store.markRefreshed()
-        return encode(ThemeArchiveResult(pending, refreshed))
+        val failure = if (pending) refreshIcons(stateDir) else null
+        if (pending && failure == null) store.markRefreshed()
+        return ThemeArchiveProtocol.encode(ThemeArchiveResult(pending, failure == null, failure))
     }
 
     // HyperOS Theme Manager uses 1 for a third-party icon module. The launcher can then
@@ -143,7 +153,7 @@ object RootThemeArchive {
             if (!process.waitFor(10, TimeUnit.SECONDS)) throw IOException("Timed out accessing $DEFAULT_ICON")
             val output = process.inputStream.use { it.readNBytes(512).decodeToString().trim() }
             if (process.exitValue() != 0) {
-                throw IOException("Cannot access $DEFAULT_ICON: ${output.take(200)}")
+                throw IOException("Cannot access $DEFAULT_ICON (settings exit ${process.exitValue()}). ${output.take(200)}".trimEnd())
             }
             return output
         } finally {
@@ -151,7 +161,7 @@ object RootThemeArchive {
         }
     }
 
-    private fun preserveAttributes(reference: File, staged: File) {
+    private fun preserveAttributes(reference: File, staged: File): Unit = try {
         val attrs = Os.lstat(reference.path)
         val mode = if (OsConstants.S_ISDIR(attrs.st_mode)) 420 /* 0644 */ else attrs.st_mode and 511
         val labelKey = "security.selinux"
@@ -167,25 +177,28 @@ object RootThemeArchive {
             (applied.st_mode and 511) == mode && Os.getxattr(staged.path, labelKey).contentEquals(label)) {
             "Unable to match active theme permissions or SELinux label"
         }
+    } catch (e: ErrnoException) {
+        throw IOException("Could not copy system theme permissions or SELinux label", e)
     }
 
-    private fun syncDirectory(dir: File) {
+    private fun syncDirectory(dir: File): Unit = try {
         val fd = Os.open(dir.path, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW, 0)
         try {
-            check(OsConstants.S_ISDIR(Os.fstat(fd).st_mode))
+            check(OsConstants.S_ISDIR(Os.fstat(fd).st_mode)) { "Cannot sync a non-directory theme path: ${dir.path}" }
             Os.fsync(fd)
         } finally {
             Os.close(fd)
         }
+    } catch (e: ErrnoException) {
+        throw IOException("Could not sync theme directory ${dir.path}", e)
     }
 
     /** Publish the icon module flag through the same framework configuration that theme consumers
      * observe. Failure leaves a durable pending refresh that the next apply/restore retries. */
-    private fun refreshIcons(stateDir: File): Boolean = ThemeIconRefresh.request(
+    private fun refreshIcons(stateDir: File): String? = ThemeIconRefresh.request(
         broadcast = { broadcastThemeChange(stateDir) },
         warn = { operation, error ->
-            val detail = error.message.orEmpty().lineSequence().firstOrNull().orEmpty().take(240)
-            println(ThemeArchiveInstaller.WARNING + "$operation: ${error.javaClass.simpleName} $detail")
+            println(WARNING + "$operation: ${ThemeArchiveProtocol.exceptionDetail(error)}")
         },
     )
 

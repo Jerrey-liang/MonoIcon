@@ -1,71 +1,112 @@
 package com.jerrey.monoicon.theme.wallpaper
 
+import android.annotation.SuppressLint
+import android.app.WallpaperInfo
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
-import android.os.Process
 import android.os.SystemClock
-import android.util.AtomicFile
 import com.jerrey.monoicon.logging.logw
+import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** A published bitmap is immutable and repository owned. Consumers must never recycle it. */
+/** A published preview bitmap is repository owned. Consumers must never recycle it. */
 data class WallpaperSnapshot(
     val bitmap: Bitmap?,
-    val seedColor: Int,
-    val provenance: WallpaperProvenance,
+    val systemColor: Int?,
     val status: WallpaperStatus,
-    val revision: Long,
-    val detail: String,
-    val imageDigest: String = "",
-    val capturedAtMillis: Long = 0,
-)
+    val rootColor: Int? = null,
+    val rootColorLoading: Boolean = false,
+    val systemSecondaryColors: List<Int> = emptyList(),
+    val rootSecondaryColors: List<Int> = emptyList(),
+    val systemColorsResolved: Boolean = false,
+    val rootColorsFromAndroid: Boolean = false,
+) {
+    val systemSeedColors: List<Int> get() = systemColor?.let { listOf(it) + systemSecondaryColors }.orEmpty()
+    val rootSeedColors: List<Int> get() = rootColor?.let { listOf(it) + rootSecondaryColors }.orEmpty()
+    val seedColor: Int get() = seedColor(WallpaperColorMode.DEFAULT)
 
-/**
- * One home-wallpaper image supplies the preview, seed and all Material palettes.
- * Image decoding, root access and quantization run exclusively on the serial worker.
- * App events/resume call [refresh]; render/composition reads only [state].
- */
+    fun usesRootColors(mode: WallpaperColorMode): Boolean =
+        mode == WallpaperColorMode.ROOT_ONLY ||
+            (mode == WallpaperColorMode.SYSTEM_FIRST && systemColorsResolved && systemColor == null)
+
+    fun seedColors(mode: WallpaperColorMode, engine: IconColorEngineId? = null): List<Int> = mode.select(
+        systemSeedColors.takeIf { it.isNotEmpty() }, rootSeedColors.takeIf { matchesRootColors(mode, engine) },
+    ).orEmpty()
+
+    fun seedColor(mode: WallpaperColorMode, engine: IconColorEngineId? = null): Int =
+        mode.select(systemColor, rootColor.takeIf { matchesRootColors(mode, engine) })
+            ?: WallpaperImagePolicy.STABLE_FALLBACK_COLOR
+
+    private fun matchesRootColors(mode: WallpaperColorMode, engine: IconColorEngineId?): Boolean =
+        usesRootColors(mode) &&
+            (engine == null || rootColorsFromAndroid == (engine == IconColorEngineId.ANDROID_WALLPAPER))
+}
+
+enum class WallpaperStatus { LOADING, READY, THUMBNAIL, UNAVAILABLE }
+
+/** The module process reads Root wallpaper. Hook processes receive seed colors only. */
 object WallpaperSourceRepository {
-    private const val MODULE = "com.jerrey.monoicon"
-    internal const val AUTHORITY = "$MODULE.wallpaper.snapshot"
+    internal const val MODULE = "com.jerrey.monoicon"
+    private const val HOME = WallpaperManager.FLAG_SYSTEM
     private const val REFRESH_TTL_MS = 10_000L
+    private const val ROOT_RETRY_MS = 5_000L
     private val lock = Any()
+    private val rootLock = Any()
     private val listeners = CopyOnWriteArraySet<(WallpaperSnapshot) -> Unit>()
     @Volatile private var workerThread: Thread? = null
     private val worker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "MonoIcon-Wallpaper").apply { isDaemon = true; workerThread = this }
     }
-    private val mutableState = MutableStateFlow(WallpaperSnapshot(
-        null, WallpaperImagePolicy.STABLE_FALLBACK_COLOR, WallpaperProvenance.STABLE_FALLBACK,
-        WallpaperStatus.LOADING, 0, "Reading home wallpaper",
-    ))
+    private val previewWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "MonoIcon-WallpaperPreview").apply { isDaemon = true }
+    }
+    private val mutableState = MutableStateFlow(WallpaperSnapshot(null, null, WallpaperStatus.LOADING))
     val state = mutableState.asStateFlow()
     @Volatile private var appContext: Context? = null
+    @Volatile private var colorOptions = ColorOptions(WallpaperColorMode.DEFAULT, androidRootColors = false)
     private var pending: CompletableFuture<WallpaperSnapshot>? = null
     private var dirty = false
-    private var forceRequested = false
     private var lastRefreshAt = 0L
-    private var localRecord: WallpaperCacheRecord? = null // worker owned
-    private var diskRead = false // worker owned
+    private var previewOwner: Any? = null
+    private var previewRequested = false
+    private var previewRunning = false
+    private var lastImage: SavedPreview? = null // Owned by previewWorker.
+    private var lastRoot: RootRead? = null // Guarded by rootLock.
+    private var lastNotifiedColorsInUse = ColorsInUse(emptyList(), androidRootColors = null) // Owned by worker.
+    private var lastNotifiedColors = WallpaperColorProvider.Colors() // Owned by worker.
 
-    /** Idempotent in the app and injected processes. No binder, root or image work on the caller. */
+    private data class ColorOptions(val mode: WallpaperColorMode, val androidRootColors: Boolean)
+    // A null method denotes the system path, which can produce the same seed as Root.
+    private data class ColorsInUse(val seeds: List<Int>, val androidRootColors: Boolean?)
+    private data class WallpaperIdentity(val id: Int?, val liveComponent: ComponentName?) {
+        val canReuseImage: Boolean get() = id != null && (id >= 0 || liveComponent != null)
+    }
+    private data class HomeWallpaper(val identity: WallpaperIdentity, val liveInfo: WallpaperInfo?)
+    private data class Preview(val bitmap: Bitmap, val status: WallpaperStatus = WallpaperStatus.READY)
+    private data class SavedPreview(val identity: WallpaperIdentity, val preview: Preview)
+    private data class RootSeeds(val fromAndroid: Boolean, val colors: List<Int>)
+    private data class RootRead(
+        val identity: WallpaperIdentity,
+        val bitmap: Bitmap?,
+        val seeds: RootSeeds?,
+        val readAt: Long,
+    )
+
     fun init(context: Context) {
         val app = context.applicationContext ?: context
         val first = synchronized(lock) {
@@ -81,19 +122,64 @@ object WallpaperSourceRepository {
     }
 
     /** Burst events coalesce to one running read and at most one pending read. */
-    fun refresh(force: Boolean = false) { requestRefresh(force) }
+    fun refresh(force: Boolean = false) {
+        requestRefresh(force)
+        if (force) requestPreview()
+    }
 
-    /** Invalidation retains the last usable image; it never makes icon draws read the wallpaper. */
     fun invalidate() = refresh(force = true)
 
-    /** Publisher/loader workers can await the same request; main-thread callers always return immediately. */
+    fun setColorOptions(mode: WallpaperColorMode, engine: IconColorEngineId) {
+        synchronized(lock) {
+            val previous = colorOptions
+            val options = ColorOptions(mode, engine == IconColorEngineId.ANDROID_WALLPAPER)
+            if (previous == options) return
+            colorOptions = options
+            mutableState.update { snapshot ->
+                val keepSystem = mode != WallpaperColorMode.ROOT_ONLY
+                val keepRoot = mode != WallpaperColorMode.SYSTEM_ONLY &&
+                    options.androidRootColors == previous.androidRootColors
+                snapshot.copy(
+                    systemColor = snapshot.systemColor.takeIf { keepSystem },
+                    systemSecondaryColors = snapshot.systemSecondaryColors.takeIf { keepSystem }.orEmpty(),
+                    systemColorsResolved = keepSystem && snapshot.systemColorsResolved,
+                    rootColor = snapshot.rootColor.takeIf { keepRoot },
+                    rootSecondaryColors = snapshot.rootSecondaryColors.takeIf { keepRoot }.orEmpty(),
+                    rootColorLoading = false,
+                    rootColorsFromAndroid = options.androidRootColors,
+                )
+            }
+            if (previous.mode == mode && !state.value.usesRootColors(mode) && pending == null) return
+            requestRefresh(force = true)
+            if (previous.mode != mode) requestPreview()
+        }
+    }
+
+    /** Preview image retrieval runs only while the settings activity is visible. */
+    fun setPreviewActive(owner: Any, active: Boolean) {
+        synchronized(lock) {
+            if (active) previewOwner = owner
+            else if (previewOwner === owner) previewOwner = null
+        }
+        if (active) refresh(force = true)
+    }
+
+    fun onPreviewFocus() {
+        val snapshot = state.value
+        val needsRootSeeds = snapshot.usesRootColors(colorOptions.mode)
+        if (snapshot.status != WallpaperStatus.READY || (needsRootSeeds && snapshot.rootColor == null)) {
+            refresh(force = true)
+        }
+    }
+
+    /** Loader workers can await the same request. The main thread reads the current snapshot. */
     fun refreshAndAwait(context: Context, force: Boolean = false): WallpaperSnapshot {
         init(context)
         val future = requestRefresh(force)
         if (Looper.myLooper() == Looper.getMainLooper() || Thread.currentThread() === workerThread) return state.value
         return try {
             future?.get(12, TimeUnit.SECONDS) ?: state.value
-        } catch (failure: InterruptedException) {
+        } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             state.value
         } catch (_: Exception) {
@@ -101,21 +187,24 @@ object WallpaperSourceRepository {
         }
     }
 
-    /** Notifications run on the wallpaper worker after a complete snapshot is available. */
+    /** Notifies icon consumers on the worker when the effective seed colors change. */
     fun addListener(listener: (WallpaperSnapshot) -> Unit) { listeners.add(listener) }
-    fun removeListener(listener: (WallpaperSnapshot) -> Unit) { listeners.remove(listener) }
+
+    internal fun readColorsForProvider(context: Context): WallpaperColorProvider.Colors {
+        if (colorOptions.mode != WallpaperColorMode.SYSTEM_ONLY) refreshAndAwait(context)
+        return synchronized(lock) { colorsForProvider(state.value, colorOptions.mode) }
+    }
 
     private fun requestRefresh(force: Boolean): CompletableFuture<WallpaperSnapshot>? = synchronized(lock) {
         if (appContext == null) return@synchronized null
         if (pending != null) {
-            if (force) { dirty = true; forceRequested = true }
+            if (force) dirty = true
             return@synchronized pending
         }
         if (!force && lastRefreshAt != 0L && SystemClock.elapsedRealtime() - lastRefreshAt < REFRESH_TTL_MS) {
             return@synchronized CompletableFuture.completedFuture(state.value)
         }
         dirty = true
-        forceRequested = force
         CompletableFuture<WallpaperSnapshot>().also {
             pending = it
             worker.execute(::drainRefreshes)
@@ -124,319 +213,269 @@ object WallpaperSourceRepository {
 
     private fun drainRefreshes() {
         while (true) {
-            val request = synchronized(lock) {
+            val (context, options) = synchronized(lock) {
                 if (!dirty) {
                     pending?.complete(state.value)
                     pending = null
                     return
                 }
                 dirty = false
-                val forced = forceRequested
-                forceRequested = false
-                appContext!! to forced
+                appContext!! to colorOptions
             }
-            val previous = state.value
-            mutableState.value = previous.copy(status = WallpaperStatus.LOADING, detail = "Reading home wallpaper")
             try {
-                load(request.first, request.second)
+                refreshColors(context, options)
             } catch (failure: Exception) {
-                logw("MonoIcon.Wallpaper", "wallpaper retrieval failed: ${failure.javaClass.simpleName}")
-                publishUnavailable(request.first, "Home wallpaper image is unavailable")
-            } finally {
-                synchronized(lock) { lastRefreshAt = SystemClock.elapsedRealtime() }
+                logw("MonoIcon.Wallpaper", "Wallpaper colors unavailable: ${failure.javaClass.simpleName}")
+                updateColors(options) { it.copy(rootColorLoading = false) }?.let {
+                    notifyConsumers(context, it, options)
+                }
             }
+            synchronized(lock) { lastRefreshAt = SystemClock.elapsedRealtime() }
         }
     }
 
-    private fun load(context: Context, force: Boolean) {
-        if (!diskRead) {
-            diskRead = true
-            localRecord = readCache(context)
-            localRecord?.let { publishRecord(it, WallpaperStatus.CACHED, "Using saved home wallpaper image") }
-        }
-        if (context.packageName != MODULE) {
-            // Only the app requests root. The provider verifies actual same-user caller UIDs.
-            readPublishedSnapshot(context, force)?.let { record ->
-                localRecord = record
-                saveCache(context, record)
-                val currentId = wallpaperId(context)
-                val fallback = record.source == WallpaperProvenance.STABLE_FALLBACK
-                val stale = currentId >= 0 && record.wallpaperId >= 0 && currentId != record.wallpaperId
-                publishRecord(record, when {
-                    fallback -> WallpaperStatus.UNAVAILABLE
-                    stale -> WallpaperStatus.CACHED
-                    else -> WallpaperStatus.READY
-                }, when {
-                    fallback -> "Home wallpaper unavailable; using stable fallback image"
-                    stale -> "Current home wallpaper unavailable; using saved image"
-                    else -> "Using app-retrieved home wallpaper image"
-                })
-                return
-            }
-        }
-        val idBefore = wallpaperId(context)
-        val image = readWallpaperFile(context) ?: if (context.packageName == MODULE) {
-            readRootWallpaper(context) ?: readRootWallpaperScreenshot(context)
-        } else null
-        if (image != null) {
-            val idAfter = wallpaperId(context)
-            // Do not publish a bitmap obtained across an observed wallpaper replacement.
-            if (idBefore >= 0 && idAfter >= 0 && idBefore != idAfter) {
-                image.first.recycle()
-                // A forced event may retry once; repeated replacements do not create an
-                // unbounded automatic loop. The next real event/resume schedules another read.
-                if (force) synchronized(lock) { dirty = true }
-                publishUnavailable(context, "Home wallpaper changed while reading; retaining saved image")
-                return
-            }
-            val bitmap = image.first
-            try {
-                val seed = seedFromBitmap(bitmap)
-                if (seed == null) {
-                    publishUnavailable(context, "Home wallpaper image has no visible pixels")
-                    return
-                }
-                val png = ByteArrayOutputStream().use { output ->
-                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                    output.toByteArray()
-                }
-                val record = WallpaperCacheRecord(userId(), idAfter, System.currentTimeMillis(), seed,
-                    image.second, WallpaperImagePolicy.digest(png), png)
-                localRecord = record
-                saveCache(context, record)
-                publishRecord(record, WallpaperStatus.READY, when (image.second) {
-                    WallpaperProvenance.ROOT_FILE -> "Home wallpaper image retrieved with root"
-                    WallpaperProvenance.ROOT_WALLPAPER_SCREENSHOT -> "Captured the visible wallpaper layer with root"
-                    else -> "Home wallpaper image retrieved through Android"
-                }, bitmap)
-            } finally {
-                // Published images remain valid for retained Compose/Drawable references.
-                if (state.value.bitmap !== bitmap) bitmap.recycle()
-            }
-        } else publishUnavailable(context, if (isLiveWallpaper(context))
-            "Active live wallpaper frame cannot be read" else "Current home wallpaper image is unavailable")
-    }
-
-    private fun publishUnavailable(context: Context, reason: String) {
-        val cached = localRecord
-        if (cached != null && cached.source != WallpaperProvenance.STABLE_FALLBACK) {
-            publishRecord(cached, WallpaperStatus.CACHED, "$reason; using saved image")
+    private fun refreshColors(context: Context, options: ColorOptions) {
+        val manager = WallpaperManager.getInstance(context)
+        val mode = options.mode
+        val systemRead = mode != WallpaperColorMode.ROOT_ONLY
+        val systemSeeds = if (systemRead) {
+            runCatching { WallpaperPreviewImages.androidSeeds(manager.getWallpaperColors(HOME)) }
+                .getOrDefault(emptyList())
+        } else emptyList()
+        if (!mode.needsRoot(systemSeeds.firstOrNull())) {
+            publishColors(context, options, systemSeeds, emptyList())
             return
         }
-        val record = cached ?: stableFallbackRecord().also {
-            localRecord = it
-            saveCache(context, it)
+
+        if (context.packageName != MODULE) {
+            val ownerColors = WallpaperColorProvider.read(context)
+            val system = ownerColors?.system.orEmpty().takeIf { systemRead }.orEmpty()
+            val root = ownerColors?.takeIf { it.rootFromAndroid == options.androidRootColors }?.root.orEmpty()
+            publishColors(context, options, system, root)
+            return
         }
-        publishRecord(record, WallpaperStatus.UNAVAILABLE, "$reason; using stable fallback image")
+
+        // Publish a confirmed fallback before opening Root, which can wait for authorization.
+        updateColors(options) {
+            it.copy(
+                systemColor = null,
+                systemSecondaryColors = emptyList(),
+                systemColorsResolved = systemRead,
+                rootColorLoading = true,
+            )
+        } ?: return
+        val home = readHomeWallpaper(manager)
+        val root = resolveRoot(context, manager, home, androidSeedMethod = options.androidRootColors) {
+            options === colorOptions
+        }
+        val rootSeeds = root?.takeIf { home.identity == readHomeWallpaper(manager).identity }?.seeds
+        val colors = rootSeeds?.takeIf { it.fromAndroid == options.androidRootColors }?.colors.orEmpty()
+        publishColors(context, options, systemSeeds, colors)
     }
 
-    private fun publishRecord(record: WallpaperCacheRecord, status: WallpaperStatus, detail: String, readyBitmap: Bitmap? = null) {
-        val previous = state.value
-        val bitmap = readyBitmap ?: if (previous.imageDigest == record.imageDigest) previous.bitmap else decode(record.png)
-        if (bitmap == null) return
-        // Reject cache metadata not derived from the image beside it.
-        if (readyBitmap == null && previous.imageDigest != record.imageDigest && seedFromBitmap(bitmap) != record.seedColor) {
-            if (bitmap !== previous.bitmap) bitmap.recycle()
-            throw IllegalArgumentException("Wallpaper seed/image mismatch")
-        }
-        val provenance = if (status == WallpaperStatus.CACHED) WallpaperProvenance.CACHED_IMAGE else record.source
-        val changed = previous.imageDigest != record.imageDigest || previous.seedColor != record.seedColor
-        val snapshot = WallpaperSnapshot(bitmap, record.seedColor, provenance, status,
-            previous.revision + if (changed) 1 else 0, detail, record.imageDigest, record.capturedAtMillis)
-        mutableState.value = snapshot
-        if (changed) listeners.forEach { listener -> runCatching { listener(snapshot) } }
+    private fun updateColors(
+        options: ColorOptions,
+        update: (WallpaperSnapshot) -> WallpaperSnapshot,
+    ): WallpaperSnapshot? = synchronized(lock) {
+        if (options !== colorOptions) return@synchronized null
+        mutableState.updateAndGet(update)
     }
 
-    /** Sampling does not scale/recycle the caller's bitmap, including 1×1 and portrait images. */
-    fun seedFromBitmap(bitmap: Bitmap): Int? {
-        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
-        val (width, height) = WallpaperImagePolicy.dimensions(bitmap.width, bitmap.height,
-            WallpaperImagePolicy.MAX_SEED_EDGE, WallpaperImagePolicy.MAX_SEED_EDGE * WallpaperImagePolicy.MAX_SEED_EDGE)
-        val pixels = IntArray(width * height)
-        for (y in 0 until height) {
-            val sourceY = ((y + 0.5) * bitmap.height / height).toInt().coerceAtMost(bitmap.height - 1)
-            for (x in 0 until width) {
-                val sourceX = ((x + 0.5) * bitmap.width / width).toInt().coerceAtMost(bitmap.width - 1)
-                pixels[y * width + x] = bitmap.getPixel(sourceX, sourceY)
+    private fun publishColors(context: Context, options: ColorOptions, system: List<Int>, root: List<Int>) {
+        val snapshot = updateColors(options) {
+            it.copy(
+                systemColor = system.firstOrNull(),
+                systemSecondaryColors = system.drop(1),
+                systemColorsResolved = options.mode != WallpaperColorMode.ROOT_ONLY,
+                rootColor = root.firstOrNull(),
+                rootSecondaryColors = root.drop(1),
+                rootColorLoading = false,
+                rootColorsFromAndroid = options.androidRootColors,
+            )
+        } ?: return
+        notifyConsumers(context, snapshot, options)
+    }
+
+    private fun notifyConsumers(context: Context, snapshot: WallpaperSnapshot, options: ColorOptions) {
+        val colorsInUse = ColorsInUse(
+            snapshot.seedColors(options.mode),
+            options.androidRootColors.takeIf { snapshot.usesRootColors(options.mode) },
+        )
+        if (lastNotifiedColorsInUse != colorsInUse) {
+            lastNotifiedColorsInUse = colorsInUse
+            listeners.forEach { listener -> runCatching { listener(snapshot) } }
+        }
+        if (context.packageName == MODULE) {
+            val colors = colorsForProvider(snapshot, options.mode)
+            if (lastNotifiedColors != colors) {
+                lastNotifiedColors = colors
+                runCatching { context.contentResolver.notifyChange(WallpaperColorProvider.URI, null) }
             }
         }
-        return WallpaperImagePolicy.seedFromPixels(pixels)
     }
 
-    private fun readWallpaperFile(context: Context): Pair<Bitmap, WallpaperProvenance>? = runCatching {
-        if (isLiveWallpaper(context)) return null
-        WallpaperManager.getInstance(context).getWallpaperFile(WallpaperManager.FLAG_SYSTEM)?.use { descriptor ->
-            decodeDescriptor(context, descriptor)?.let { it to WallpaperProvenance.WALLPAPER_FILE }
-        }
-    }.getOrNull()
+    private fun colorsForProvider(snapshot: WallpaperSnapshot, mode: WallpaperColorMode): WallpaperColorProvider.Colors {
+        if (mode == WallpaperColorMode.SYSTEM_ONLY) return WallpaperColorProvider.Colors()
+        val usesRoot = snapshot.usesRootColors(mode)
+        return WallpaperColorProvider.Colors(
+            system = snapshot.systemSeedColors.takeIf { mode == WallpaperColorMode.SYSTEM_FIRST }.orEmpty(),
+            root = snapshot.rootSeedColors.takeIf { usesRoot }.orEmpty(),
+            rootFromAndroid = usesRoot && snapshot.rootColorsFromAndroid,
+        )
+    }
 
-    private fun readRootWallpaper(context: Context): Pair<Bitmap, WallpaperProvenance>? {
-        // A static file left by a previous wallpaper cannot represent the active live wallpaper.
-        if (isLiveWallpaper(context)) return null
-        val file = File.createTempFile("wallpaper-root-", ".image", cacheDirectory(context))
-        val user = userId()
-        val script = """
-            for image in /data/system/users/$user/wallpaper /data/system/users/$user/wallpaper_orig; do
-                if [ -f "${'$'}image" ]; then
-                    size=${'$'}(wc -c < "${'$'}image")
-                    if [ "${'$'}size" -gt 0 ] && [ "${'$'}size" -le ${WallpaperImagePolicy.MAX_ENCODED_BYTES} ]; then
-                        exec dd if="${'$'}image" bs=65536 count=512 2>/dev/null
-                    fi
-                fi
-            done
-            exit 1
-        """.trimIndent()
-        var child: java.lang.Process? = null
-        return try {
-            child = ProcessBuilder("su", "-M", "-c", script)
-                .redirectError(File("/dev/null")).redirectOutput(file).start()
-            if (!child.waitFor(5, TimeUnit.SECONDS) || child.exitValue() != 0) return null
-            if (file.length() !in 1..WallpaperImagePolicy.MAX_ENCODED_BYTES.toLong()) return null
-            decodeFile(file)?.let { it to WallpaperProvenance.ROOT_FILE }
-        } catch (_: Exception) {
-            null
-        } finally {
-            child?.let {
-                if (it.isAlive) it.destroyForcibly()
-                runCatching { it.waitFor(1, TimeUnit.SECONDS) }
-                runCatching { it.inputStream.close(); it.errorStream.close(); it.outputStream.close() }
-            }
-            file.delete()
+    private fun requestPreview() = synchronized(lock) {
+        val context = appContext ?: return@synchronized
+        if (previewOwner == null || context.packageName != MODULE) return@synchronized
+        previewRequested = true
+        if (!previewRunning) {
+            previewRunning = true
+            previewWorker.execute { drainPreviews(context) }
         }
     }
 
-    private fun readRootWallpaperScreenshot(context: Context): Pair<Bitmap, WallpaperProvenance>? {
-        val file = File.createTempFile("wallpaper-layer-", ".png", cacheDirectory(context))
-        val apk = context.applicationInfo.sourceDir.replace("'", "'\\''")
-        val script = "exec env CLASSPATH='$apk' /system/bin/app_process /system/bin " +
-            "com.jerrey.monoicon.theme.wallpaper.RootWallpaperScreenshot ${userId()}"
-        var child: java.lang.Process? = null
-        return try {
-            child = ProcessBuilder("su", "-M", "-c", script)
-                .redirectError(File("/dev/null")).redirectOutput(file).start()
-            if (!child.waitFor(5, TimeUnit.SECONDS) || child.exitValue() != 0) return null
-            if (file.length() !in 1..WallpaperImagePolicy.MAX_ENCODED_BYTES.toLong()) return null
-            decodeFile(file)?.let { it to WallpaperProvenance.ROOT_WALLPAPER_SCREENSHOT }
-        } catch (_: Exception) {
-            null
-        } finally {
-            child?.let {
-                if (it.isAlive) it.destroyForcibly()
-                runCatching { it.waitFor(1, TimeUnit.SECONDS) }
-                runCatching { it.inputStream.close(); it.errorStream.close(); it.outputStream.close() }
-            }
-            file.delete()
-        }
-    }
-
-    private fun readPublishedSnapshot(context: Context, force: Boolean): WallpaperCacheRecord? = runCatching {
-        val uri = Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("home")
-            .appendQueryParameter("force", if (force) "1" else "0").build()
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-            ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(descriptor.fileDescriptor)).use {
-                WallpaperCacheRecord.read(it, userId()).also(::validateRecord)
-            }
-        }
-    }.getOrNull()
-
-    private fun decodeDescriptor(context: Context, descriptor: ParcelFileDescriptor): Bitmap? {
-        val file = File.createTempFile("wallpaper-api-", ".image", cacheDirectory(context))
-        return try {
-            ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(descriptor.fileDescriptor)).use { input ->
-                FileOutputStream(file).use { WallpaperImagePolicy.copyBounded(input, it) }
-            }
-            decodeFile(file)
-        } finally { file.delete() }
-    }
-
-    private fun decodeFile(file: File): Bitmap? = decodeBounded(
-        { options -> BitmapFactory.decodeFile(file.path, options) },
-    )
-    private fun decode(bytes: ByteArray): Bitmap? = decodeBounded(
-        { options -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) },
-    )
-
-    private fun decodeBounded(decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        decode(bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        val dimensions = WallpaperImagePolicy.dimensions(bounds.outWidth, bounds.outHeight,
-            WallpaperImagePolicy.MAX_IMAGE_EDGE, WallpaperImagePolicy.MAX_IMAGE_PIXELS)
-        var sample = 1
-        while (bounds.outWidth.toLong() / sample * (bounds.outHeight / sample) > WallpaperImagePolicy.MAX_IMAGE_PIXELS ||
-            maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > WallpaperImagePolicy.MAX_IMAGE_EDGE) {
-            if (sample > 1 shl 28) return null
-            sample *= 2
-        }
-        val bitmap = decode(BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-            inMutable = false
-        }) ?: return null
-        if (bitmap.width <= dimensions.first && bitmap.height <= dimensions.second) return bitmap
-        return Bitmap.createScaledBitmap(bitmap, dimensions.first, dimensions.second, true).also {
-            if (it !== bitmap) bitmap.recycle()
-        }
-    }
-
-    private fun stableFallbackRecord(): WallpaperCacheRecord {
-        val bitmap = Bitmap.createBitmap(intArrayOf(WallpaperImagePolicy.STABLE_FALLBACK_COLOR), 1, 1, Bitmap.Config.ARGB_8888)
-        return try {
-            val png = ByteArrayOutputStream().use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                output.toByteArray()
-            }
-            WallpaperCacheRecord(userId(), -1, System.currentTimeMillis(), seedFromBitmap(bitmap)!!,
-                WallpaperProvenance.STABLE_FALLBACK, WallpaperImagePolicy.digest(png), png)
-        } finally { bitmap.recycle() }
-    }
-
-    internal fun cacheFile(context: Context): File = File(cacheDirectory(context), "home-v1.cache")
-    private fun cacheDirectory(context: Context): File = File(
-        context.createDeviceProtectedStorageContext().filesDir, "monoicon-wallpaper",
-    ).apply { check(isDirectory || mkdirs()) }
-    private fun readCache(context: Context): WallpaperCacheRecord? = runCatching {
-        AtomicFile(cacheFile(context)).openRead().use { WallpaperCacheRecord.read(it, userId()) }.also(::validateRecord)
-    }.getOrNull()
-
-    private fun validateRecord(record: WallpaperCacheRecord) {
-        val bitmap = decode(record.png) ?: throw IllegalArgumentException("Invalid cached wallpaper image")
-        try { require(seedFromBitmap(bitmap) == record.seedColor) { "Wallpaper seed/image mismatch" } }
-        finally { bitmap.recycle() }
-    }
-
-    private fun saveCache(context: Context, record: WallpaperCacheRecord) {
-        runCatching {
-            // Lock serializes app processes; AtomicFile commits image+metadata together.
-            FileOutputStream(File(cacheDirectory(context), "write.lock"), true).channel.use { channel ->
-                channel.lock().use {
-                    val atomic = AtomicFile(cacheFile(context))
-                    val output = atomic.startWrite()
-                    try {
-                        record.write(output)
-                        atomic.finishWrite(output)
-                    } catch (failure: Exception) {
-                        atomic.failWrite(output)
-                        throw failure
-                    }
+    private fun drainPreviews(context: Context) {
+        while (true) {
+            synchronized(lock) {
+                if (!previewRequested || previewOwner == null) {
+                    previewRequested = false
+                    previewRunning = false
+                    return
                 }
+                previewRequested = false
             }
-        }.onFailure { logw("MonoIcon.Wallpaper", "wallpaper cache unavailable: ${it.javaClass.simpleName}") }
+            val preview = try {
+                loadPreview(context)
+            } catch (failure: Exception) {
+                logw("MonoIcon.Wallpaper", "Wallpaper preview unavailable: ${failure.javaClass.simpleName}")
+                null
+            }
+            mutableState.update { it.copy(bitmap = preview?.bitmap, status = preview?.status ?: WallpaperStatus.UNAVAILABLE) }
+        }
     }
 
-    private fun wallpaperId(context: Context): Int = runCatching {
-        WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
-    }.getOrDefault(-1)
-    private fun isLiveWallpaper(context: Context): Boolean = runCatching {
-        WallpaperManager.getInstance(context).wallpaperInfo != null
-    }.getOrDefault(false)
-    private fun userId(): Int = Process.myUid() / 100_000
+    private fun loadPreview(context: Context): Preview? {
+        val manager = WallpaperManager.getInstance(context)
+        // Check around each read because the system can replace the image while root is running.
+        repeat(2) {
+            val wallpaper = readHomeWallpaper(manager)
+            val cached = lastImage?.takeIf { wallpaper.identity.canReuseImage && it.identity == wallpaper.identity }
+            if (cached == null) {
+                mutableState.update { it.copy(bitmap = null, status = WallpaperStatus.LOADING) }
+            }
+            val preview = resolvePreview(context, manager, wallpaper, cached?.preview)
+            if (wallpaper.identity == readHomeWallpaper(manager).identity) {
+                lastImage = if (preview != null && wallpaper.identity.canReuseImage) {
+                    SavedPreview(wallpaper.identity, preview)
+                } else null
+                return preview
+            }
+        }
+        lastImage = null
+        return null
+    }
+
+    private fun readHomeWallpaper(manager: WallpaperManager): HomeWallpaper {
+        val id = runCatching { manager.getWallpaperId(HOME) }.getOrNull()
+        val live = runCatching { manager.wallpaperInfo }.getOrNull()
+        return HomeWallpaper(WallpaperIdentity(id, live?.component), live)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resolvePreview(
+        context: Context,
+        manager: WallpaperManager,
+        wallpaper: HomeWallpaper,
+        cached: Preview?,
+    ): Preview? {
+        val preferRoot = state.value.usesRootColors(colorOptions.mode)
+        if (preferRoot) {
+            rootPreview(context, manager, wallpaper)?.let { return it }
+        }
+        if (wallpaper.liveInfo == null) {
+            // A matching static image can avoid another root operation until the wallpaper changes.
+            if (cached != null) return cached
+            val bitmap = runCatching { manager.getWallpaperFile(HOME)?.use(WallpaperPreviewImages::decode) }.getOrNull()
+            if (bitmap != null) return Preview(bitmap)
+        }
+        if (!preferRoot && isPreviewActive()) {
+            rootPreview(context, manager, wallpaper)?.let { return it }
+        }
+        if (cached != null) return cached
+        if (wallpaper.liveInfo == null && wallpaper.identity.id?.let { it < 0 } == true) {
+            return readBuiltInPreview(context, manager)?.let(::Preview)
+        }
+        val metrics = context.resources.displayMetrics
+        return runCatching {
+            wallpaper.liveInfo?.loadThumbnail(context.packageManager)?.let { drawable ->
+                Preview(WallpaperPreviewImages.render(drawable, metrics.widthPixels.coerceAtLeast(1),
+                    metrics.heightPixels.coerceAtLeast(1)), WallpaperStatus.THUMBNAIL)
+            }
+        }.getOrNull()
+    }
+
+    private fun isPreviewActive(): Boolean = synchronized(lock) { previewOwner != null }
+
+    private fun rootPreview(context: Context, manager: WallpaperManager, wallpaper: HomeWallpaper): Preview? =
+        resolveRoot(context, manager, wallpaper, androidSeedMethod = null, requested = ::isPreviewActive)
+            ?.bitmap?.let(::Preview)
+
+    private fun resolveRoot(
+        context: Context,
+        manager: WallpaperManager,
+        wallpaper: HomeWallpaper,
+        androidSeedMethod: Boolean?,
+        requested: () -> Boolean,
+    ): RootRead? = synchronized(rootLock) {
+        if (!requested()) return@synchronized null
+        val cached = lastRoot?.takeIf { it.identity == wallpaper.identity }
+        val reuse = cached != null && (SystemClock.elapsedRealtime() - cached.readAt < ROOT_RETRY_MS ||
+            (cached.bitmap != null && wallpaper.identity.canReuseImage && wallpaper.liveInfo == null))
+        if (reuse && (androidSeedMethod == null || cached.seeds?.fromAndroid == androidSeedMethod ||
+                cached.bitmap == null)) {
+            return@synchronized cached
+        }
+        val bitmap = if (reuse) null else RootWallpaperPreview.read(context, liveWallpaper = wallpaper.liveInfo != null)
+        val image = bitmap ?: cached?.bitmap
+        val previousSeeds = if (bitmap == null) cached?.seeds else null
+        val seeds = if (image != null && androidSeedMethod != null && previousSeeds?.fromAndroid != androidSeedMethod &&
+            requested()) {
+            runCatching {
+                if (androidSeedMethod) WallpaperPreviewImages.androidSeedsFromBitmap(image)
+                else WallpaperPreviewImages.seedsFromBitmap(image)
+            }.getOrNull()?.let { RootSeeds(androidSeedMethod, it) }
+        } else previousSeeds
+        if (wallpaper.identity != readHomeWallpaper(manager).identity) {
+            bitmap?.recycle()
+            return@synchronized null
+        }
+        val readAt = if (reuse) checkNotNull(cached).readAt else SystemClock.elapsedRealtime()
+        RootRead(wallpaper.identity, image, seeds, readAt).also { lastRoot = it }
+    }
+
+    private fun readBuiltInPreview(context: Context, manager: WallpaperManager): Bitmap? = runCatching {
+        val metrics = context.resources.displayMetrics
+        val (width, height) = WallpaperImagePolicy.previewDimensions(metrics.widthPixels.coerceAtLeast(1),
+            metrics.heightPixels.coerceAtLeast(1))
+        manager.getBuiltInDrawable(width, height, true, 0.5f, 0.5f, HOME)?.let {
+            WallpaperPreviewImages.render(it, width, height)
+        }
+    }.getOrNull()
 
     private fun registerObservers(context: Context) {
         val handler = Handler(Looper.getMainLooper())
+        if (context.packageName != MODULE) {
+            runCatching {
+                context.contentResolver.registerContentObserver(WallpaperColorProvider.URI, false, object : ContentObserver(handler) {
+                    override fun onChange(selfChange: Boolean) {
+                        if (colorOptions.mode != WallpaperColorMode.SYSTEM_ONLY) invalidate()
+                    }
+                })
+            }
+        }
         runCatching {
             WallpaperManager.getInstance(context).addOnColorsChangedListener({ _, which ->
-                if (which and WallpaperManager.FLAG_SYSTEM != 0) invalidate()
+                if (which and HOME != 0) invalidate()
             }, handler)
         }
         runCatching {

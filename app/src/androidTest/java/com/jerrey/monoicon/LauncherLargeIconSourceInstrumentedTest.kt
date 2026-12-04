@@ -40,7 +40,8 @@ class LauncherLargeIconSourceInstrumentedTest {
     }
 
     private fun request(): LauncherIconRequest {
-        val component = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)?.component)
+        val launcherApps = requireNotNull(context.getSystemService(LauncherApps::class.java))
+        val component = launcherApps.getActivityList(context.packageName, Process.myUserHandle()).single().componentName
         return LauncherIconRequest(
             component.flattenToString(),
             Process.myUserHandle(),

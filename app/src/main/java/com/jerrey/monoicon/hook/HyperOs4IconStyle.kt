@@ -37,9 +37,9 @@ internal data class HyperOs4IconStyle(
     }
 
     companion object {
-        fun current(): HyperOs4IconStyle = HyperOs4IconStyle(
+        fun current(engine: String): HyperOs4IconStyle = HyperOs4IconStyle(
             theme = ConfigManager.getThemeIdFromUi(),
-            engine = ConfigManager.getColorEngineIdFromUi(),
+            engine = engine,
             variant = ConfigManager.getVariantIdFromUi(),
             // Native 'circle' patches preserve the exported alpha silhouette, including
             // intermediate corners and padding in the return-animation bitmap.

@@ -30,13 +30,13 @@ internal object LargeIconResources {
     }
 
     fun checkedFile(root: File, relative: String): File? {
-        require(validPath(relative))
+        require(validPath(relative)) { "Invalid large-icon resource path" }
         val file = File(root, relative)
         return file.takeIf { it.canonicalFile == it.absoluteFile && Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }
     }
 
     fun digest(file: File): String {
-        require(file.length() in 1..MAX_PNG)
+        require(file.length() in 1..MAX_PNG) { "Large-icon file has an invalid size" }
         val hash = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(32 * 1024)
@@ -45,7 +45,7 @@ internal object LargeIconResources {
                 val size = input.read(buffer)
                 if (size == -1) break
                 total += size
-                require(total <= MAX_PNG)
+                require(total <= MAX_PNG) { "Large-icon file exceeds the size limit" }
                 hash.update(buffer, 0, size)
             }
         }
@@ -65,8 +65,10 @@ internal object LargeIconResources {
     fun scan(root: File): List<Asset> {
         val config = File(root, CONFIG)
         if (Files.notExists(config.toPath(), NOFOLLOW_LINKS)) return emptyList()
-        check(config.canonicalFile == config.absoluteFile && Files.isRegularFile(config.toPath(), NOFOLLOW_LINKS))
-        require(config.length() in 2..512L * 1024)
+        check(config.canonicalFile == config.absoluteFile && Files.isRegularFile(config.toPath(), NOFOLLOW_LINKS)) {
+            "Large-icon theme configuration is not a regular file"
+        }
+        require(config.length() in 2..512L * 1024) { "Large-icon theme configuration has an invalid size" }
         val json = JSONObject(config.readText())
         val result = mutableListOf<Asset>()
         var totalBytes = 0L
@@ -90,7 +92,9 @@ internal object LargeIconResources {
                     val file = checkedFile(root, path) ?: continue
                     val (width, height) = dimensions(file) ?: continue
                     totalBytes += file.length()
-                    require(result.size < MAX_FILES && totalBytes <= ThemeIconZip.MAX_ARCHIVE)
+                    require(result.size < MAX_FILES && totalBytes <= ThemeIconZip.MAX_ARCHIVE) {
+                        "Large-icon catalog exceeds the file count or size limit"
+                    }
                     result += Asset(path, width, height, digest(file))
                 }
             }

@@ -12,6 +12,7 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.archive.ThemeArchiveConflictException
 import com.jerrey.monoicon.theme.archive.ThemeArchiveInstaller
+import com.jerrey.monoicon.theme.archive.ThemeArchiveResult
 import com.jerrey.monoicon.theme.archive.ThemeArchiveStatus
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ internal object HyperOs4ThemeSync {
     const val VALIDATION = "validation"
     const val CHECK = "integrity"
     const val LARGE = "large-icons"
+    const val VALIDATION_RESULT = "validation-result"
     private const val RECOVER = "recover"
     private const val ADOPT = "adopt"
     private const val PREFS = "hyperos4-theme-sync"
@@ -74,27 +76,84 @@ internal object HyperOs4ThemeSync {
         if (canRecoverOriginal.value) enqueue(context, RECOVER)
     }
 
-    fun enqueue(context: Context, reason: String, packageName: String? = null) {
-        val intent = Intent(reason).putExtra("package", packageName)
-        val info = JobInfo.Builder(JOB, ComponentName(context, HyperOs4ThemeJob::class.java))
-            .setOverrideDeadline(1500).build()
-        val scheduler = context.getSystemService(JobScheduler::class.java)
-        runCatching { check(scheduler.enqueue(info, JobWorkItem(intent)) == JobScheduler.RESULT_SUCCESS) }
-            .onFailure { report(context, "error", "JobScheduler: ${it.message}") }
+    fun enqueue(context: Context, reason: String, packageName: String? = null, validationResult: String? = null) {
+        try {
+            val intent = Intent(reason).putExtra("package", packageName).putExtra(VALIDATION_RESULT, validationResult)
+            val info = JobInfo.Builder(JOB, ComponentName(context, HyperOs4ThemeJob::class.java))
+                .setOverrideDeadline(1500).build()
+            val scheduler = context.getSystemService(JobScheduler::class.java)
+                ?: error("Android JobScheduler service unavailable")
+            val result = scheduler.enqueue(info, JobWorkItem(intent))
+            check(result == JobScheduler.RESULT_SUCCESS) { "Android JobScheduler rejected the $reason request (result $result)" }
+        } catch (failure: Exception) {
+            reportException(context, ThemeSyncStage.SCHEDULE, failure)
+        }
     }
 
-    private fun report(context: Context, state: String, detail: String = "") {
-        val message = if (detail.isBlank()) state else "$state\n$detail"
-        mutableStatus.value = message
-        mutableConflict.value = state == "conflict" || state == "rejected"
-        mutableRecoverable.value = state == "conflict" && runCatching {
+    @Synchronized
+    fun reportDeliveryFailure(context: Context, failure: Exception) {
+        if (mutableStatus.value.substringBefore('\n') in setOf("error", "refresh", "conflict", "rejected")) {
+            logw("MonoIcon.Theme", "Theme sync job delivery failed", failure)
+        } else {
+            reportException(context, ThemeSyncStage.DELIVER_JOB, failure)
+        }
+    }
+
+    private fun reportException(context: Context, stage: ThemeSyncStage, failure: Exception, contextDetail: String = "") {
+        val cause = generateSequence<Throwable>(failure) { it.cause }.take(4).map {
+            it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName
+        }.distinct().joinToString("\n")
+        report(context, "error", stage, listOf(contextDetail, cause).filter(String::isNotBlank).joinToString("\n"), failure)
+    }
+
+    private fun report(
+        context: Context, state: String, stage: ThemeSyncStage? = null, cause: String = "", failure: Exception? = null,
+    ) {
+        val message = ThemeSyncReport(state, stage, cause).encode()
+        if (stage != null && (failure != null || message != mutableStatus.value)) {
+            logw("MonoIcon.Theme", message, failure)
+        }
+        val recoverable = state == "conflict" && try {
             ThemeArchiveInstaller.canRecoverMissingOriginal(context)
-        }.getOrDefault(false)
+        } catch (error: Exception) {
+            logw("MonoIcon.Theme", "Could not check the original theme backup", error)
+            false
+        }
+        publish(context, message, state == "conflict" || state == "rejected", recoverable,
+            keepRecoveryActions = stage == ThemeSyncStage.SCHEDULE)
+    }
+
+    @Synchronized
+    private fun publish(
+        context: Context, message: String, conflict: Boolean, recoverable: Boolean, keepRecoveryActions: Boolean,
+    ) {
+        if (!keepRecoveryActions) {
+            mutableConflict.value = conflict
+            mutableRecoverable.value = recoverable
+        }
+        mutableStatus.value = message
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString("status", message)
             putBoolean("conflict", mutableConflict.value)
             putBoolean("recoverable", mutableRecoverable.value)
         }
+    }
+
+    private fun reportRefresh(
+        context: Context, icons: ThemeArchiveResult?, large: ThemeArchiveResult?, contextDetail: String = "",
+        state: String = "refresh",
+    ): Boolean {
+        val iconsFailed = icons?.takeUnless { it.refreshSucceeded }
+        val largeFailed = large?.takeUnless { it.refreshSucceeded }
+        if (iconsFailed == null && largeFailed == null) return true
+        val stage = if (iconsFailed != null) ThemeSyncStage.REFRESH_ICONS else ThemeSyncStage.REFRESH_LARGE_ICONS
+        val cause = listOfNotNull(
+            contextDetail.takeIf(String::isNotBlank),
+            iconsFailed?.let { "App icons: ${it.refreshFailure ?: "HyperOS did not confirm the icon refresh"}" },
+            largeFailed?.let { "Large icons: ${it.refreshFailure ?: "HyperOS did not confirm the icon refresh"}" },
+        ).joinToString("\n")
+        report(context, state, stage, cause)
+        return false
     }
 
     private inline fun SharedPreferences.save(update: SharedPreferences.Editor.() -> Unit) {
@@ -105,106 +164,153 @@ internal object HyperOs4ThemeSync {
         remove("signature")
         remove("needsScan")
         remove("pausedByValidation")
+        remove(VALIDATION_RESULT)
     }
 
     /** Serialized by the JobService executor. Interrupted deliveries stay pending. */
     fun run(context: Context, intents: List<Intent>, active: () -> Boolean): Boolean {
-        if (!HyperOs4Environment.isSupported(context)) return true
-        val requests = intents.mapNotNull { it.action }.toSet()
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val packages = intents.filter { it.action == PACKAGE }.mapNotNull { it.getStringExtra("package") }.toSet()
+        var stage = ThemeSyncStage.CHECK_ARCHIVE
+        fun <T> at(nextStage: ThemeSyncStage, action: () -> T): T {
+            stage = nextStage
+            return action()
+        }
+        var validationDetail = ""
         return try {
+            if (!HyperOs4Environment.isSupported(context)) return true
+            val requests = intents.mapNotNull { it.action }.toSet()
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val packages = intents.filter { it.action == PACKAGE }.mapNotNull { it.getStringExtra("package") }.toSet()
             val state = ThemeArchiveInstaller.status(context)
             val inspectOnly = requests.all { it == CHECK || it == VALIDATION }
-            if (RECOVER in requests && state == ThemeArchiveStatus.CONFLICT &&
-                ThemeArchiveInstaller.canRecoverMissingOriginal(context)) {
-                ConfigManager.setEnabled(false)
-                val large = ThemeArchiveInstaller.restoreLargeIcons(context)
-                val result = ThemeArchiveInstaller.recoverMissingOriginal(context)
-                prefs.clearSyncState()
-                val refreshed = result.refreshSucceeded && large.refreshSucceeded
-                report(context, if (refreshed) "inactive" else "refresh")
-                return refreshed
-            }
-            if (!inspectOnly && !ConfigManager.isEnabledFromUi()) {
-                val large = ThemeArchiveInstaller.restoreLargeIcons(context)
-                val result = ThemeArchiveInstaller.restore(context)
-                prefs.clearSyncState()
-                val refreshed = result.refreshSucceeded && large.refreshSucceeded
-                report(context, if (refreshed) "inactive" else "refresh")
-                return refreshed
+            val recover = RECOVER in requests && state == ThemeArchiveStatus.CONFLICT &&
+                at(ThemeSyncStage.RECOVER_ORIGINAL) { ThemeArchiveInstaller.canRecoverMissingOriginal(context) }
+            if (recover || !inspectOnly && !ConfigManager.isEnabledFromUi()) {
+                if (recover) at(ThemeSyncStage.RECOVER_ORIGINAL) { ConfigManager.setEnabled(false) }
+                val large = at(ThemeSyncStage.RESTORE_LARGE_ICONS) { ThemeArchiveInstaller.restoreLargeIcons(context) }
+                val result = if (recover) {
+                    at(ThemeSyncStage.RECOVER_ORIGINAL) { ThemeArchiveInstaller.recoverMissingOriginal(context) }
+                } else at(ThemeSyncStage.RESTORE_ICONS) { ThemeArchiveInstaller.restore(context) }
+                at(ThemeSyncStage.SAVE_SYNC_STATE) { prefs.clearSyncState() }
+                if (!reportRefresh(context, result, large)) return false
+                report(context, "inactive")
+                return true
             }
             if (ADOPT in requests) {
-                if (state == ThemeArchiveStatus.CONFLICT) ThemeArchiveInstaller.acceptCurrentTheme(context)
-                prefs.save { remove("signature"); remove("pausedByValidation") }
+                if (state == ThemeArchiveStatus.CONFLICT) {
+                    at(ThemeSyncStage.ADOPT_THEME) { ThemeArchiveInstaller.acceptCurrentTheme(context) }
+                }
+                at(ThemeSyncStage.SAVE_SYNC_STATE) {
+                    prefs.save {
+                        remove("signature")
+                        remove("pausedByValidation")
+                        remove(VALIDATION_RESULT)
+                    }
+                }
             } else if (state == ThemeArchiveStatus.CONFLICT && VALIDATION in requests) {
                 // ThemeReceiver has already rejected our exact managed ZIP. Restore only a
                 // verified, now-missing baseline (or relinquish an already-restored baseline).
                 // Persist the pause first so a process death cannot reinstall the rejected ZIP.
-                prefs.save { putBoolean("pausedByValidation", true); remove("signature") }
-                val large = ThemeArchiveInstaller.restoreLargeIcons(context)
-                val rollback = if (ThemeArchiveInstaller.canRecoverMissingOriginal(context))
-                    ThemeArchiveInstaller.recoverMissingOriginal(context) else ThemeArchiveInstaller.restore(context)
-                report(context, "rejected")
-                return rollback.refreshSucceeded && large.refreshSucceeded
+                val result = intents.asReversed().firstNotNullOfOrNull {
+                    if (it.action == VALIDATION) it.getStringExtra(VALIDATION_RESULT) else null
+                } ?: prefs.getString(VALIDATION_RESULT, null)
+                validationDetail = describeValidationFailure(result)
+                at(ThemeSyncStage.SAVE_SYNC_STATE) {
+                    prefs.save {
+                        putBoolean("pausedByValidation", true)
+                        putString(VALIDATION_RESULT, result)
+                        remove("signature")
+                    }
+                }
+                val large = at(ThemeSyncStage.RESTORE_LARGE_ICONS) { ThemeArchiveInstaller.restoreLargeIcons(context) }
+                val rollback = if (at(ThemeSyncStage.RECOVER_ORIGINAL) { ThemeArchiveInstaller.canRecoverMissingOriginal(context) }) {
+                    at(ThemeSyncStage.RECOVER_ORIGINAL) { ThemeArchiveInstaller.recoverMissingOriginal(context) }
+                } else at(ThemeSyncStage.RESTORE_ICONS) { ThemeArchiveInstaller.restore(context) }
+                if (!reportRefresh(context, rollback, large, validationDetail, state = "rejected")) return false
+                report(context, "rejected", ThemeSyncStage.VERIFY_SYSTEM_THEME, validationDetail)
+                return true
             } else if (state == ThemeArchiveStatus.CONFLICT) {
-                val large = ThemeArchiveInstaller.restoreLargeIcons(context)
-                report(context, "conflict", if (mutableConflict.value) mutableStatus.value.substringAfter('\n', "") else "")
-                return large.refreshSucceeded
+                val large = at(ThemeSyncStage.RESTORE_LARGE_ICONS) { ThemeArchiveInstaller.restoreLargeIcons(context) }
+                val reason = "The active archive is missing, changed, or does not match MonoIcon's saved state"
+                if (!reportRefresh(context, null, large, reason, state = "conflict")) return false
+                val previous = ThemeSyncReport.parse(mutableStatus.value)
+                if (previous.state == "conflict" && previous.stage != ThemeSyncStage.REFRESH_LARGE_ICONS) {
+                    report(context, "conflict", previous.stage ?: ThemeSyncStage.CHECK_ARCHIVE, previous.cause.ifBlank { reason })
+                } else {
+                    report(context, "conflict", ThemeSyncStage.CHECK_ARCHIVE, reason)
+                }
+                return true
             } else if (prefs.getBoolean("pausedByValidation", false)) {
                 // Finish any pending refresh from a recovered transaction. An external new
                 // theme stays untouched until the user asks to apply MonoIcon to it.
-                val complete = ThemeArchiveInstaller.restoreLargeIcons(context).refreshSucceeded &&
-                    (state != ThemeArchiveStatus.INACTIVE || ThemeArchiveInstaller.restore(context).refreshSucceeded)
-                report(context, "rejected")
-                return complete
+                validationDetail = describeValidationFailure(prefs.getString(VALIDATION_RESULT, null))
+                val large = at(ThemeSyncStage.RESTORE_LARGE_ICONS) { ThemeArchiveInstaller.restoreLargeIcons(context) }
+                val icons = if (large.refreshSucceeded && state == ThemeArchiveStatus.INACTIVE) {
+                    at(ThemeSyncStage.RESTORE_ICONS) { ThemeArchiveInstaller.restore(context) }
+                } else null
+                if (!reportRefresh(context, icons, large, validationDetail, state = "rejected")) return false
+                report(context, "rejected", ThemeSyncStage.VERIFY_SYSTEM_THEME, validationDetail)
+                return true
             }
             if (inspectOnly) {
                 // Our own atomic rename also reaches the observer. Preserve pending refresh errors.
-                if (mutableStatus.value.substringBefore('\n') !in setOf("error", "refresh")) {
+                if (ThemeSyncReport.parse(mutableStatus.value).state !in setOf("error", "refresh")) {
                     report(context, if (state == ThemeArchiveStatus.ACTIVE) "active" else "inactive")
                 }
                 return true
             }
-            WallpaperSourceRepository.refreshAndAwait(context, force = WALLPAPER in requests)
-            val signature = HyperOs4ThemeRenderer.signature(context)
-            val full = needsReconcile(context) || state != ThemeArchiveStatus.ACTIVE || SCAN in requests || ADOPT in requests ||
-                prefs.getString("signature", null) != signature
+            at(ThemeSyncStage.READ_WALLPAPER) { WallpaperSourceRepository.refreshAndAwait(context, force = WALLPAPER in requests) }
+            val signature = at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }
+            val full = at(ThemeSyncStage.SAVE_SYNC_STATE) {
+                needsReconcile(context) || state != ThemeArchiveStatus.ACTIVE || SCAN in requests || ADOPT in requests ||
+                    prefs.getString("signature", null) != signature
+            }
             val updateArchive = full || packages.isNotEmpty() || mutableStatus.value != "active"
             if (!updateArchive && LARGE !in requests) return true
             if (!active()) return false
             val directory = File(context.cacheDir, "theme-archive-render-" + UUID.randomUUID())
             try {
-                check(directory.mkdir())
+                at(ThemeSyncStage.PREPARE_RENDER) {
+                    check(directory.mkdir()) { "Could not create the icon rendering workspace in the app cache" }
+                }
                 fun current() = active() && ConfigManager.isEnabledFromUi()
                 if (updateArchive) {
-                    val icons = HyperOs4ThemeRenderer.render(context, directory, if (full) null else packages, active)
-                        ?: return false
-                    if (!current() || signature != HyperOs4ThemeRenderer.signature(context)) return false
-                    if (!ThemeArchiveInstaller.apply(context, icons, full).refreshSucceeded) {
-                        report(context, "refresh")
+                    val icons = at(ThemeSyncStage.RENDER_ICONS) {
+                        HyperOs4ThemeRenderer.render(context, directory, if (full) null else packages, active)
+                    } ?: return false
+                    if (!current() || signature != at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }) {
                         return false
                     }
+                    val applied = at(ThemeSyncStage.INSTALL_ICONS) { ThemeArchiveInstaller.apply(context, icons, full) }
+                    if (!reportRefresh(context, applied, null)) return false
                 }
-                val large = HyperOs4ThemeLargeIcons.apply(context, directory, ::current) ?: return false
-                if (large.refreshSucceeded) {
+                val catalog = at(ThemeSyncStage.READ_LARGE_ICON_CATALOG) { ThemeArchiveInstaller.largeIconCatalog(context) }
+                val patch = at(ThemeSyncStage.RENDER_LARGE_ICONS) {
+                    HyperOs4ThemeLargeIcons.renderPatch(context, directory, catalog, ::current)
+                } ?: return false
+                val large = at(ThemeSyncStage.INSTALL_LARGE_ICONS) { ThemeArchiveInstaller.applyLargeIcons(context, patch) }
+                if (!reportRefresh(context, null, large)) return false
+                at(ThemeSyncStage.SAVE_SYNC_STATE) {
                     prefs.save {
                         putString("signature", signature)
                         if (full) remove("needsScan")
                     }
-                    report(context, "active")
-                } else report(context, "refresh")
-                large.refreshSucceeded
+                }
+                report(context, "active")
+                true
             } finally {
                 directory.deleteRecursively()
             }
         } catch (failure: ThemeArchiveConflictException) {
-            report(context, "conflict", failure.message.orEmpty())
+            val cause = listOf(validationDetail, failure.message.orEmpty()).filter(String::isNotBlank).joinToString("\n")
+            report(context, "conflict", stage, cause, failure)
             true
         } catch (failure: Exception) {
-            report(context, "error", failure.message ?: failure.javaClass.simpleName)
-            logw("MonoIcon.Theme", "Archive synchronization failed: ${failure.message}")
+            reportException(context, stage, failure, validationDetail)
             false
         }
     }
+
+    private fun describeValidationFailure(result: String?): String = if (result.isNullOrBlank()) {
+        "HyperOS did not authorize the installed icon archive"
+    } else "HyperOS DRM rejected the installed icon archive ($result)"
 }

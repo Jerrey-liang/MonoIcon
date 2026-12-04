@@ -1,7 +1,6 @@
 package com.jerrey.monoicon.hook
 
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.jerrey.monoicon.config.EffectiveIconStyle
@@ -34,17 +33,20 @@ internal object HyperOs4ThemeRenderer {
     fun render(context: Context, directory: File, packages: Set<String>?,
                isCurrent: () -> Boolean = { true }): Map<String, Map<String, File>>? {
         if (!isCurrent()) return null
-        require(packages == null || packages.all { ThemeIconEntries.validPackage(it) })
+        require(packages == null || packages.all { ThemeIconEntries.validPackage(it) }) {
+            "Sync request contains an invalid package name"
+        }
         val pm = context.packageManager
         val catalog = if (packages == null) launcherActivities(pm).groupBy { it.packageName }
             else packages.associateWith { launcherActivities(pm, it) }
         check(packages != null || catalog.isNotEmpty()) { "Launcher catalog unavailable" }
         val settings = HyperOs4RenderSettings.current(context)
         val environment = environment(context, settings)
-        check(directory.mkdirs() || directory.isDirectory)
+        check(directory.mkdirs() || directory.isDirectory) { "Could not access the icon rendering workspace" }
         val cache = ThemePngCache(File(context.cacheDir, "hyperos-theme-png"),
             Files.createTempDirectory(directory.toPath(), "icons-").toFile())
         val output = mutableMapOf<String, Map<String, File>>()
+        var firstSourceFailure: IOException? = null
         for ((pkg, activities) in catalog) {
             if (!isCurrent()) return null
             if (activities.isEmpty()) {
@@ -66,8 +68,19 @@ internal object HyperOs4ThemeRenderer {
                     val cls = activity.name
                     val key = digest(pkg, cls, stamp, activity.iconResource.toString(), activity.themeResource.toString())
                     val png = cache.png(pkg, key, force = packages != null) { file ->
-                        val drawable = renderActivity(settings, icons, activity) ?: return@png false
-                        drawable.writeHyperOsPng(file, SIZE, SIZE)
+                        val drawable = try {
+                            settings.drawable(icons.value, activity, SIZE)
+                        } catch (failure: Exception) {
+                            val reason = "Could not load the APK icon for $pkg, activity $cls"
+                            if (firstSourceFailure == null) firstSourceFailure = IOException(reason, failure)
+                            logw(TAG, "$reason: ${failure.message ?: failure.javaClass.simpleName}")
+                            return@png false
+                        } ?: return@png false
+                        try {
+                            drawable.writeHyperOsPng(file, SIZE, SIZE)
+                        } catch (failure: Exception) {
+                            throw IOException("Could not write the PNG for $pkg, activity $cls", failure)
+                        }
                         true
                     } ?: continue
                     keep += key
@@ -79,17 +92,13 @@ internal object HyperOs4ThemeRenderer {
             output[pkg] = ThemeIconEntries.entries(pkg, main, byActivity)
             cache.retain(pkg, keep)
         }
-        check(packages != null || output.values.any { it.isNotEmpty() }) { "No launcher icons were rendered" }
+        if (packages == null && output.values.all { it.isEmpty() }) {
+            val reason = if (firstSourceFailure == null) "No launcher icon produced a usable glyph"
+                else "No icons were rendered for the ${catalog.size} launcher apps"
+            throw IOException(reason, firstSourceFailure)
+        }
         if (packages == null) cache.retainPackages(catalog.keys)
         return output.takeIf { isCurrent() }
-    }
-
-    private fun renderActivity(settings: HyperOs4RenderSettings, icons: Lazy<HyperOs4ApkIcons>,
-                               activity: ActivityInfo) = try {
-        settings.drawable(icons.value, activity, SIZE)
-    } catch (failure: Exception) {
-        logw(TAG, "Could not load APK icon ${activity.packageName}/${activity.name}: ${failure.message}")
-        null
     }
 
     private fun environment(context: Context, settings: HyperOs4RenderSettings): String {
@@ -142,7 +151,7 @@ internal class ThemePngCache(root: File, batch: File) {
 
     fun png(pkg: String, key: String, force: Boolean, render: (File) -> Boolean): File? {
         val directory = File(root, pkg)
-        check(directory.mkdirs() || directory.isDirectory)
+        check(directory.mkdirs() || directory.isDirectory) { "Could not create the icon cache for $pkg" }
         val cached = File(directory, "$key.png")
         if (force || !ThemeIconZip.isRenderedPng(cached)) {
             val temp = File.createTempFile(".render-", ".tmp", directory)

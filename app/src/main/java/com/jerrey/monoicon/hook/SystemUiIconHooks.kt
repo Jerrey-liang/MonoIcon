@@ -243,8 +243,13 @@ internal object SystemUiIconHooks {
         val key = "$pkg|${width}x$height|$preferences|${ConfigManager.permitsLawniconsFallback(pkg)}|${colors.foreground}|${colors.background}"
         bitmapCache[key]?.get()?.takeIf { !it.isRecycled }?.let { return it }
 
-        val themed = themedDrawable(manager, pkg, null) ?: return null
-        val out = rasterize(themed, width, height, original.density)
+        val source = rawIconFor(manager, pkg) ?: return null
+        val recipe = ThemedIconBuilder.recipe(source, pkg) ?: return null
+        val fixedRecipe = if (recipe.color == 0 || recipe.plate == 0) recipe else ThemedIconBuilder.Recipe(
+            recipe.mask, colors.foreground, colors.background, recipe.source, recipe.tonal, recipe.identity,
+        )
+        val themed = ThemedIconBuilder.drawable(fixedRecipe, preferences, dynamicColors = false)
+        val out = rasterize(themed.drawable, width, height, original.density)
 
         if (bitmapCache.size >= MAX_BITMAP_CACHE) bitmapCache.clear()
         bitmapCache[key] = WeakReference(out)

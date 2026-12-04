@@ -49,8 +49,40 @@ class ConfigurationRuntimeContentComposeTest {
         )
         composeRule.onNodeWithText("System theme icons").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Theme icons synced").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sync stage").assertDoesNotExist()
+        composeRule.onNodeWithText("Cause").assertDoesNotExist()
         composeRule.onNodeWithText("Apply MonoIcon to the current theme").assertDoesNotExist()
         composeRule.onNodeWithText("Restore original theme icons").assertDoesNotExist()
+    }
+
+    @Test
+    fun hyperOs4ShowsLocalizedSyncStageAndMultilineCause() {
+        val cause = "Could not replace the theme archive.\nPermission denied."
+        setContent(
+            ConfigurationRuntime(environment = themeArchiveEnvironment()),
+            themeStatus = "error\nstage=INSTALL_ICONS\n$cause",
+            language = AppLanguage.CHINESE,
+        )
+
+        composeRule.onNodeWithText("主题图标同步失败").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("同步阶段").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("写入普通图标").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("原因").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(cause).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun hyperOs4ShowsLegacySyncCauseWithoutStage() {
+        val cause = "Root access denied"
+        setContent(
+            ConfigurationRuntime(environment = themeArchiveEnvironment()),
+            themeStatus = "error\n$cause",
+        )
+
+        composeRule.onNodeWithText("Theme icon sync failed").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sync stage").assertDoesNotExist()
+        composeRule.onNodeWithText("Cause").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(cause).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -119,10 +151,11 @@ class ConfigurationRuntimeContentComposeTest {
         onAcceptTheme: () -> Unit = {},
         canRecoverOriginal: Boolean = false,
         onRecoverOriginal: () -> Unit = {},
+        language: AppLanguage = AppLanguage.ENGLISH,
     ) {
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
-                CompositionLocalProvider(LocalStrings provides stringsFor(AppLanguage.ENGLISH, false)) {
+                CompositionLocalProvider(LocalStrings provides stringsFor(language, false)) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         ConfigurationRuntimeContent(
                             runtime, loading = false, error = "", onRefresh = {},
@@ -134,6 +167,9 @@ class ConfigurationRuntimeContentComposeTest {
             }
         }
     }
+
+    private fun themeArchiveEnvironment() =
+        environment(LauncherEngine.NATIVE).copy(isHyperOs4 = true, themeArchiveAvailable = true)
 
     private fun environment(engine: LauncherEngine) = LauncherEnvironment(
         engine = engine,

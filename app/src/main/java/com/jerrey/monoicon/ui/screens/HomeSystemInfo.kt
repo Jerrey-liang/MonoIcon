@@ -1,23 +1,35 @@
 // Device/system fields mirror KernelSU HomeViewModel, GPL-3.0-or-later.
 package com.jerrey.monoicon.ui.screens
 
+import android.content.pm.PackageManager
 import android.os.Build
-import android.system.Os
-import com.jerrey.monoicon.BuildConfig
+import com.jerrey.monoicon.ui.UNAVAILABLE_VERSION
+import com.jerrey.monoicon.ui.formatVersion
 import java.util.concurrent.TimeUnit
 
 internal data class HomeSystemInfo(
-    val managerVersion: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-    val kernelVersion: String = "—",
+    val systemUiVersion: String = UNAVAILABLE_VERSION,
+    val launcherVersion: String = UNAVAILABLE_VERSION,
+    val systemFrameworkVersion: String = UNAVAILABLE_VERSION,
     val deviceModel: String = "—",
-    val fingerprint: String = Build.FINGERPRINT,
 ) {
     companion object {
         /** Read-only probes run on Dispatchers.IO; the home page never requests root. */
-        fun load() = HomeSystemInfo(
-            kernelVersion = runCatching { Os.uname().release }.getOrDefault("—"),
+        fun load(packageManager: PackageManager) = HomeSystemInfo(
+            systemUiVersion = installedVersion(packageManager, "com.android.systemui"),
+            launcherVersion = installedVersion(packageManager, "com.miui.home"),
+            systemFrameworkVersion = installedVersion(packageManager, "android"),
             deviceModel = resolveDeviceName(),
         )
+
+        private fun installedVersion(packageManager: PackageManager, packageName: String): String = try {
+            val info = packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            formatVersion(info.versionName, info.longVersionCode)
+        } catch (_: PackageManager.NameNotFoundException) {
+            UNAVAILABLE_VERSION
+        } catch (_: SecurityException) {
+            UNAVAILABLE_VERSION
+        }
 
         private fun resolveDeviceName(): String {
             val property = when (Build.MANUFACTURER.orEmpty().lowercase()) {

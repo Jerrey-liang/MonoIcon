@@ -68,7 +68,7 @@ internal object ThemeIconZip {
                 }
             }
         }
-        require(files.size < MAX_FILES)
+        require(files.size < MAX_FILES) { "Theme patch contains too many icon files" }
         val names = storageNames(files.keys)
         val entries = mutableMapOf<Resource, String>()
         var total = 0L
@@ -77,7 +77,8 @@ internal object ThemeIconZip {
             for ((resource, image) in files) {
                 val size = image.length()
                 total += size
-                require(total <= MAX_ARCHIVE && isRenderedPng(image)) { "Invalid rendered PNG" }
+                require(total <= MAX_ARCHIVE) { "Rendered icons exceed the theme patch size limit" }
+                require(isRenderedPng(image)) { "Invalid rendered PNG for ${resource.name}" }
                 val sha = MessageDigest.getInstance("SHA-256")
                 image.inputStream().buffered().use { input ->
                     zip.putNextEntry(ZipEntry(names.getValue(resource)))
@@ -88,7 +89,7 @@ internal object ThemeIconZip {
             }
             writeIndex(zip, Index(packages.keys, entries))
         }
-        require(file.length() <= MAX_ARCHIVE)
+        require(file.length() <= MAX_ARCHIVE) { "Theme patch exceeds the compressed size limit" }
     }
 
     fun isManaged(file: File): Boolean =
@@ -128,8 +129,9 @@ internal object ThemeIconZip {
                             for ((resource, hash) in wanted) {
                                 val isNew = resource in incoming.hashes
                                 val source = if (isNew) updates else checkNotNull(previous)
-                                val entry = source.getEntry((if (isNew) incomingNames else oldNames).getValue(resource))
-                                copyEntry(source, requireNotNull(entry), zip, names.getValue(resource), hash)
+                                val sourceName = (if (isNew) incomingNames else oldNames).getValue(resource)
+                                val entry = requireNotNull(source.getEntry(sourceName)) { "Theme archive is missing $sourceName" }
+                                copyEntry(source, entry, zip, names.getValue(resource), hash)
                             }
                             writeIndex(zip, Index(wanted.keys.map { it.pkg }.toSet(), wanted))
                         }
@@ -142,18 +144,24 @@ internal object ThemeIconZip {
 
     private fun validateBase(zip: ZipFile) {
         require(zip.getEntry(INDEX) == null) { "Original theme already has MonoIcon metadata" }
-        require(zip.size() <= MAX_FILES)
+        require(zip.size() <= MAX_FILES) { "Original theme archive contains too many files" }
         val names = HashSet<String>()
         var expanded = 0L
         for (entry in zip.entries()) {
             val name = entry.name
-            require(name.isNotEmpty() && name.length <= 1024 && names.add(name))
+            require(name.isNotEmpty() && name.length <= 1024 && names.add(name)) {
+                "Original theme archive contains a duplicate or invalid file name"
+            }
             require(!name.startsWith(SHADOW)) { "Original theme contains reserved MonoIcon resources" }
             require(!name.startsWith('/') && '\\' !in name && name.none { it.code < 32 } &&
-                name.removeSuffix("/").split('/').none { it == ".." || it == "." || it.isEmpty() })
-            require(entry.size in 0..MAX_ARCHIVE && entry.compressedSize in 0..MAX_ARCHIVE)
+                name.removeSuffix("/").split('/').none { it == ".." || it == "." || it.isEmpty() }) {
+                "Original theme archive contains an invalid file path"
+            }
+            require(entry.size in 0..MAX_ARCHIVE && entry.compressedSize in 0..MAX_ARCHIVE) {
+                "Original theme archive contains a file of invalid size"
+            }
             expanded += entry.size
-            require(expanded <= MAX_EXPANDED)
+            require(expanded <= MAX_EXPANDED) { "Original theme archive exceeds the expanded size limit" }
             val upper = name.uppercase(java.util.Locale.ROOT)
             require(!(upper.startsWith("META-INF/") &&
                 listOf(".RSA", ".DSA", ".EC", ".SF").any(upper::endsWith))) { "Signed theme archive" }
@@ -167,16 +175,16 @@ internal object ThemeIconZip {
                 append(resource.pkg).append('\t').append(resource.name).append('\t').append(hash).append('\n')
             }
         }.toByteArray()
-        require(text.size <= MAX_INDEX)
+        require(text.size <= MAX_INDEX) { "MonoIcon theme metadata exceeds the size limit" }
         zip.putNextEntry(ZipEntry(INDEX))
         zip.write(text)
         zip.closeEntry()
     }
 
     private fun readIndex(zip: ZipFile): Index {
-        require(zip.size() <= 2 * MAX_FILES + 2)
+        require(zip.size() <= 2 * MAX_FILES + 2) { "MonoIcon theme archive contains too many files" }
         val index = requireNotNull(zip.getEntry(INDEX)) { "Missing MonoIcon theme metadata" }
-        require(index.size in 0..MAX_INDEX)
+        require(index.size in 0..MAX_INDEX) { "MonoIcon theme metadata has an invalid size" }
         val packages = HashSet<String>()
         val entries = LinkedHashMap<Resource, String>()
         val body = java.io.ByteArrayOutputStream()
@@ -186,16 +194,22 @@ internal object ThemeIconZip {
             val pkg = fields.first()
             validatePackage(pkg)
             if (fields.size == 1) {
-                require(packages.add(pkg))
+                require(packages.add(pkg)) { "MonoIcon theme metadata contains a duplicate package" }
             } else {
-                require(fields.size == 3 && pkg in packages && digestPattern.matches(fields[2]))
+                require(fields.size == 3 && pkg in packages && digestPattern.matches(fields[2])) {
+                    "MonoIcon theme metadata contains an invalid icon entry"
+                }
                 val name = fields[1]
                 validateName(pkg, name)
-                require(entries.size < MAX_FILES && entries.put(Resource(pkg, name), fields[2]) == null)
+                require(entries.size < MAX_FILES && entries.put(Resource(pkg, name), fields[2]) == null) {
+                    "MonoIcon theme metadata contains too many or duplicate icon entries"
+                }
             }
         }
         for (name in storageNames(entries.keys).values) {
-            require(zip.getEntry(name)?.size in pngHeader.size.toLong()..MAX_PNG)
+            require(zip.getEntry(name)?.size in pngHeader.size.toLong()..MAX_PNG) {
+                "MonoIcon theme archive contains a missing or invalid icon file"
+            }
         }
         return Index(packages, entries)
     }
@@ -205,11 +219,13 @@ internal object ThemeIconZip {
     }
 
     private fun validateName(pkg: String, name: String) {
-        require(name.length <= 1024 && name.startsWith(DRAWABLES) && name.endsWith(".png"))
+        require(name.length <= 1024 && name.startsWith(DRAWABLES) && name.endsWith(".png")) {
+            "Invalid icon path in MonoIcon theme archive"
+        }
         val stem = name.removePrefix(DRAWABLES).removeSuffix(".png")
         if (stem == pkg) return
         val cls = if (stem.startsWith("$pkg#")) stem.substringAfter('#') else stem
-        require(stem.startsWith("$pkg#") || stem.startsWith("$pkg."))
+        require(stem.startsWith("$pkg#") || stem.startsWith("$pkg.")) { "Icon path does not match its package name" }
         require(cls.split('.').all { part ->
             part.isNotEmpty() && Character.isJavaIdentifierStart(part.first()) &&
                 part.all { Character.isJavaIdentifierPart(it) && !Character.isIdentifierIgnorable(it) }

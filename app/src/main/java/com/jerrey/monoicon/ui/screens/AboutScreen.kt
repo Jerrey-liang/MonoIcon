@@ -109,7 +109,7 @@ fun AboutScreen(
         links = listOf(
             AboutLink(if (chinese) "在 GitHub 查看源码" else "View source code on GitHub", "https://github.com/Jerrey-liang/MonoIcon"),
             AboutLink(if (chinese) "在 GitHub 提交问题" else "Report an issue on GitHub", "https://github.com/Jerrey-liang/MonoIcon/issues"),
-            AboutLink(if (chinese) "界面来源 · KernelSU" else "Interface source · KernelSU", "https://github.com/tiann/KernelSU"),
+            AboutLink(if (chinese) "界面来源：KernelSU" else "Interface based on KernelSU", "https://github.com/tiann/KernelSU"),
         ),
     )
     val actions = AboutScreenActions(onBack, uriHandler::openUri)

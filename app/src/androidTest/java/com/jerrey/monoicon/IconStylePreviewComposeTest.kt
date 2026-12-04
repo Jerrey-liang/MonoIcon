@@ -18,7 +18,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.theme.mask.MaskStrategy
-import com.jerrey.monoicon.theme.wallpaper.WallpaperProvenance
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import com.jerrey.monoicon.ui.AppLanguage
@@ -41,7 +40,7 @@ class IconStylePreviewComposeTest {
     private val strings = stringsFor(AppLanguage.ENGLISH, false)
     private val wallpaper = WallpaperSnapshot(
         Bitmap.createBitmap(20, 40, Bitmap.Config.ARGB_8888), 0xFF4285F4.toInt(),
-        WallpaperProvenance.WALLPAPER_FILE, WallpaperStatus.READY, 1L, "Test wallpaper",
+        WallpaperStatus.READY,
     )
 
     @Test
@@ -232,15 +231,15 @@ class IconStylePreviewComposeTest {
     }
 
     @Test
-    fun loadingShowsNoInventedIconAndUnavailableWallpaperIsExplained() {
+    fun loadingShowsNoInventedIconAndWallpaperFallbacksAreExplained() {
         val result = CompletableDeferred<List<IconStyleExample>>()
+        val previewWallpaper = mutableStateOf(wallpaper.copy(bitmap = null, status = WallpaperStatus.UNAVAILABLE))
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
                         0, 0, "material_2025", "tonal_spot", false, 0,
-                        wallpaperSnapshot = wallpaper.copy(status = WallpaperStatus.UNAVAILABLE,
-                            provenance = WallpaperProvenance.STABLE_FALLBACK),
+                        wallpaperSnapshot = previewWallpaper.value,
                         loadExamples = { _, _ -> result.await() },
                         renderExamples = { apps, _, _, _, _ -> apps.map { it.mask } },
                     )
@@ -253,7 +252,17 @@ class IconStylePreviewComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("icon-preview-app").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("icon-preview-wallpaper").assertDoesNotExist()
         composeRule.onNodeWithText(strings.iconPreviewUnavailable).assertIsDisplayed()
+
+        composeRule.runOnUiThread { previewWallpaper.value = wallpaper.copy(status = WallpaperStatus.THUMBNAIL) }
+        composeRule.onNodeWithTag("icon-preview-wallpaper").assertIsDisplayed()
+        composeRule.onNodeWithText(strings.iconPreviewWallpaperThumbnail).assertIsDisplayed()
+        composeRule.onNodeWithText(strings.iconPreviewUnavailable).assertDoesNotExist()
+
+        composeRule.runOnUiThread { previewWallpaper.value = wallpaper }
+        composeRule.onNodeWithTag("icon-preview-wallpaper").assertIsDisplayed()
+        composeRule.onNodeWithText(strings.iconPreviewWallpaperThumbnail).assertDoesNotExist()
     }
 
     @Test

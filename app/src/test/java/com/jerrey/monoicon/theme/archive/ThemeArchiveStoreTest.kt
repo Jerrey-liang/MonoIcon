@@ -27,7 +27,7 @@ class ThemeArchiveStoreTest {
     private val defaultIcon = DefaultIconSetting(null)
 
     private fun store(setting: DefaultIconSetting = defaultIcon, sync: (File) -> Unit = {},
-                      refresh: () -> Boolean = setting::refresh) =
+                      refresh: () -> String? = setting::refresh) =
         ThemeArchiveStore(live, state, { _, _ -> }, sync, refresh,
             readDefaultIcon = { setting.value }, writeDefaultIcon = setting::write)
 
@@ -81,9 +81,9 @@ class ThemeArchiveStoreTest {
             value = newValue
         }
 
-        fun refresh(): Boolean {
+        fun refresh(): String? {
             refreshValues.add(value)
-            return refreshSucceeds
+            return if (refreshSucceeds) null else "Configuration unavailable"
         }
     }
 
@@ -139,12 +139,12 @@ class ThemeArchiveStoreTest {
         val update = one(parent, png(1))
         val setting = DefaultIconSetting(null)
         setting.refreshSucceeds = false
-        assertFalse(store(setting).apply(update, true).refreshSucceeded)
+        assertEquals("Configuration unavailable", store(setting).apply(update, true).refreshFailure)
         assertEquals("1", setting.value)
         setting.refreshSucceeds = true
         assertTrue(store(setting).apply(update, true).refreshSucceeded)
         setting.refreshSucceeds = false
-        assertFalse(store(setting).restore().refreshSucceeded)
+        assertEquals("Configuration unavailable", store(setting).restore().refreshFailure)
         assertNull(setting.value)
         setting.refreshSucceeds = true
         assertTrue(store(setting).restore().refreshSucceeded)
@@ -224,13 +224,13 @@ class ThemeArchiveStoreTest {
 
     @Test fun stockThemeWithoutIconsAndFailedRefreshCanBeRetried() {
         var refreshed = false
-        val s = store { refreshed }
+        val s = store { if (refreshed) null else "Notification failed" }
         val update = one(parent, png(1))
-        assertEquals(ThemeArchiveResult(true, false), s.apply(update, true))
+        assertEquals(ThemeArchiveResult(true, false, "Notification failed"), s.apply(update, true))
         refreshed = true
         assertEquals(ThemeArchiveResult(false, true), s.apply(update, true))
         refreshed = false
-        assertEquals(ThemeArchiveResult(true, false), s.restore())
+        assertEquals(ThemeArchiveResult(true, false, "Notification failed"), s.restore())
         assertFalse(live.exists())
         refreshed = true
         assertEquals(ThemeArchiveResult(false, true), s.restore())
@@ -361,7 +361,10 @@ class ThemeArchiveStoreTest {
 
     @Test fun themeServiceRemovalDuringNotificationIsReportedAsConflict() {
         val stock = original("assets.xml" to "original")
-        val s = store { live.delete() }
+        val s = store {
+            live.delete()
+            null
+        }
         assertThrows(ThemeArchiveConflictException::class.java) { s.apply(one(parent, png(1)), true) }
         assertTrue(s.canRecoverMissingOriginal())
         store().recoverMissingOriginal()
@@ -457,7 +460,7 @@ class ThemeArchiveStoreTest {
     @Test fun metadataFailurePreservesOriginal() {
         val stock = original("data.xml" to "original")
         val s = ThemeArchiveStore(live, state, { _, _ -> throw IOException("label unavailable") }, {},
-            { true }, { defaultIcon.value }, defaultIcon::write)
+            { null }, { defaultIcon.value }, defaultIcon::write)
         assertThrows(IOException::class.java) { s.apply(one(parent, png(1)), true) }
         assertArrayEquals(stock, live.readBytes())
         assertEquals(ThemeArchiveStatus.INACTIVE, s.status())
@@ -468,7 +471,7 @@ class ThemeArchiveStoreTest {
         val s = ThemeArchiveStore(live, state, { _, staged ->
             assertEquals(state, staged.parentFile)
             assertEquals(listOf("icons"), theme.list()?.toList())
-        }, {}, { true }, { defaultIcon.value }, defaultIcon::write)
+        }, {}, { null }, { defaultIcon.value }, defaultIcon::write)
         s.apply(one(parent, png(1)), true)
         val abandoned = File(state, "stage-12345.tmp").apply { writeText("interrupted") }
         val unrelated = File(state, "other-12345.tmp").apply { writeText("keep") }

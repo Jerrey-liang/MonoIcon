@@ -7,6 +7,9 @@ import com.jerrey.monoicon.material2025.dynamiccolor.Variant
 import com.jerrey.monoicon.material2025.hct.Hct
 import com.jerrey.monoicon.material2025.palettes.TonalPalette
 import com.jerrey.monoicon.material2025.scheme.SchemeTonalSpot
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
+import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
+import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -19,11 +22,35 @@ class MaterialIconColorEngineTest {
     fun persistedEngineIdsAndDefaultRemainStable() {
         assertEquals("material_2025", IconColorEngineId.MATERIAL_2025.id)
         assertEquals("material_3", IconColorEngineId.MATERIAL_3.id)
+        assertEquals("android_wallpaper", IconColorEngineId.ANDROID_WALLPAPER.id)
         assertEquals(IconColorEngineId.MATERIAL_2025, IconColorEngineId.DEFAULT)
         assertEquals(IconColorEngineId.MATERIAL_3, IconColorEngineId.fromId("material_3"))
+        assertEquals(IconColorEngineId.ANDROID_WALLPAPER, IconColorEngineId.fromId("android_wallpaper"))
         for (unknown in listOf(null, "", "future_engine")) {
             assertEquals(IconColorEngineId.MATERIAL_2025, IconColorEngineId.fromId(unknown))
         }
+    }
+
+    @Test
+    fun runtimeAppliesTheSavedEngineOnlyWhenRootSuppliesTheSeed() {
+        val androidEngine = IconColorEngineId.ANDROID_WALLPAPER
+        val systemSeed = 0xFFFF0000.toInt()
+        val root = WallpaperSnapshot(null, null, WallpaperStatus.UNAVAILABLE, rootColor = seed,
+            systemColorsResolved = true, rootColorsFromAndroid = true)
+        val system = root.copy(systemColor = systemSeed)
+        val pending = root.copy(systemColorsResolved = false)
+
+        fun request(wallpaper: WallpaperSnapshot, mode: WallpaperColorMode, engine: IconColorEngineId = androidEngine) =
+            PixelMonetColorEngine.colorsForSnapshot(wallpaper, false, mode, "tonal_spot", engine).request
+
+        assertEquals(IconColorEngineId.DEFAULT, request(system, WallpaperColorMode.SYSTEM_FIRST).engine)
+        assertEquals(IconColorEngineId.DEFAULT, request(system, WallpaperColorMode.SYSTEM_ONLY, IconColorEngineId.MATERIAL_3).engine)
+        assertEquals(IconColorEngineId.DEFAULT, request(pending, WallpaperColorMode.SYSTEM_FIRST).engine)
+        assertEquals(systemSeed, request(system, WallpaperColorMode.SYSTEM_FIRST).sourceColor)
+        assertEquals(androidEngine, request(root, WallpaperColorMode.SYSTEM_FIRST).engine)
+        assertEquals(seed, request(root, WallpaperColorMode.SYSTEM_FIRST).sourceColor)
+        assertEquals(androidEngine, request(system, WallpaperColorMode.ROOT_ONLY).engine)
+        assertEquals(seed, request(system, WallpaperColorMode.ROOT_ONLY).sourceColor)
     }
 
     @Test

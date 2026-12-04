@@ -22,10 +22,12 @@ internal class LargeIconFileStore(
     private val pending = File(state, "refresh-pending")
 
     fun replace(relative: String, expectedSha: String, rendered: File): Boolean {
-        require(LargeIconResources.validPath(relative) && HASH.matches(expectedSha))
+        require(LargeIconResources.validPath(relative) && HASH.matches(expectedSha)) {
+            "Invalid large-icon resource path or checksum"
+        }
         val live = LargeIconResources.checkedFile(root, relative) ?: return false
         if (liveDigest(live) != expectedSha) return false
-        require(Files.isRegularFile(rendered.toPath(), NOFOLLOW_LINKS))
+        require(Files.isRegularFile(rendered.toPath(), NOFOLLOW_LINKS)) { "Rendered large icon is missing or invalid" }
         val desired = digest(rendered)
         if (desired == expectedSha) return false
 
@@ -33,7 +35,7 @@ internal class LargeIconFileStore(
         val entry = File(state, entryName(relative))
         ensureDirectory(entry)
         val original = readOriginal(entry)
-        check(original == null || original.relative == relative)
+        check(original == null || original.relative == relative) { "Large-icon backup points to another resource" }
         val held = temporary(entry)
         try {
             Files.delete(held.toPath())
@@ -114,7 +116,11 @@ internal class LargeIconFileStore(
             syncDirectory(state)
         }
         val live = unchanged(relative, held, expected) ?: return false
-        Files.move(stage.toPath(), live.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        try {
+            Files.move(stage.toPath(), live.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } catch (e: IOException) {
+            throw IOException("Could not publish large-icon resource $relative", e)
+        }
         syncDirectory(checkNotNull(live.parentFile))
         syncDirectory(checkNotNull(stage.parentFile))
         return true
@@ -157,7 +163,9 @@ internal class LargeIconFileStore(
     private fun readOriginal(entry: File): Original? {
         val record = File(entry, RECORD)
         if (!Files.exists(record.toPath(), NOFOLLOW_LINKS)) return null
-        check(Files.isRegularFile(record.toPath(), NOFOLLOW_LINKS) && record.length() in 1..1024)
+        check(Files.isRegularFile(record.toPath(), NOFOLLOW_LINKS) && record.length() in 1..1024) {
+            "Large-icon backup record is not a regular file of the expected size"
+        }
         val fields = record.readLines()
         check(fields.size == 2 && LargeIconResources.validPath(fields[0]) && HASH.matches(fields[1]) &&
             entry.name == entryName(fields[0])) { "Invalid large-icon backup record" }
@@ -217,7 +225,9 @@ internal class LargeIconFileStore(
     }
 
     private fun checkDirectory(dir: File) {
-        check(dir.canonicalFile == dir.absoluteFile && Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS))
+        check(dir.canonicalFile == dir.absoluteFile && Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS)) {
+            "Invalid private large-icon backup directory: ${dir.name}"
+        }
     }
 
     private fun temporary(dir: File) = File.createTempFile("work-", ".tmp", dir)

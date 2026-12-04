@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DeveloperBoard
-import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -46,22 +48,24 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.jerrey.monoicon.BuildConfig
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.hook.HyperOs4Environment
+import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.safety.LauncherSafety
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
-import com.jerrey.monoicon.ui.ScopeApp
 import com.jerrey.monoicon.ui.XposedState
-import com.jerrey.monoicon.ui.requestScope
+import com.jerrey.monoicon.ui.formatVersion
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
 import com.jerrey.monoicon.ui.stringsFor
 import kotlinx.coroutines.CancellationException
@@ -117,25 +121,20 @@ fun OverviewScreen(
         onDispose { ConfigManager.removeOnConfigChangedListener(listener) }
     }
     var systemInfo by remember { mutableStateOf(HomeSystemInfo()) }
-    var scopeApps by remember { mutableStateOf<List<ScopeApp>>(emptyList()) }
-    var showScope by remember { mutableStateOf(false) }
-    var scopeRequested by remember { mutableStateOf(false) }
-    var scopeRefresh by remember { mutableStateOf(0) }
 
-    LaunchedEffect(context, lifecycleOwner, isActive, scopeRefresh) {
+    LaunchedEffect(context, lifecycleOwner, isActive) {
         if (!isActive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             enabled = ConfigManager.isEnabledFromUi()
             safetyBlocked = ConfigManager.isSafetyBlockedFromUi()
             launch {
-                systemInfo = withContext(Dispatchers.IO) { HomeSystemInfo.load() }
-                scopeApps = withContext(Dispatchers.IO) { ScopeApp.load(context, XposedState.requiredScope) }
+                systemInfo = withContext(Dispatchers.IO) { HomeSystemInfo.load(context.packageManager) }
             }
             ConfigManager.serviceState.collectLatest { service ->
                 repeat(6) { attempt ->
                     val snapshot = withContext(Dispatchers.IO) { XposedState.snapshot(service) }
                     status = snapshot
-                    if (service == null || snapshot.bound || attempt == 5) return@collectLatest
+                    if (service == null || snapshot.active || attempt == 5) return@collectLatest
                     delay(500)
                 }
             }
@@ -148,7 +147,7 @@ fun OverviewScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         HomeUpdateCard(labels)
-        StatusHeroCard(status, enabled, labels, onClick = { showScope = true })
+        StatusHeroCard(status.active, enabled, labels)
         Card(modifier = Modifier.fillMaxWidth()) {
             SwitchPreference(
                 title = strings.masterSwitch,
@@ -213,72 +212,30 @@ fun OverviewScreen(
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
         }
-        SystemInfoCards(systemInfo, labels)
-    }
-
-    WindowDialog(
-        show = showScope,
-        title = strings.lsposedStatus,
-        onDismissRequest = { showScope = false; scopeRefresh++ },
-    ) {
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            if (!status.active) Text(labels.activateHint)
-            XposedState.requiredScope.forEach { packageName ->
-                BasicComponent(
-                    title = when (packageName) {
-                        "com.miui.home" -> strings.scopeAppLauncher
-                        "com.android.systemui" -> strings.scopeAppSystemUi
-                        "system" -> if (chinese) "系统框架" else "System Framework"
-                        else -> packageName
-                    },
-                    summary = "$packageName\n${scopeApps.firstOrNull { it.packageName == packageName }?.versionLabel(strings.versionPrefix) ?: ScopeApp.VERSION_UNAVAILABLE}",
-                    endActions = {
-                        Text(
-                            text = if (status.hasScope(packageName)) strings.scopeGranted else strings.scopeMissing,
-                            color = if (status.hasScope(packageName)) colorScheme.primary else colorScheme.error,
-                            fontSize = 13.sp,
-                        )
-                    },
-                )
-            }
-            val missing = XposedState.requiredScope.filterNot(status::hasScope)
-            if (missing.isNotEmpty() && status.bound) {
-                TextButton(
-                    text = if (scopeRequested) strings.scopeRequested else strings.requestScope,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = { scopeRequested = requestScope(missing) },
-                )
-            }
-            TextButton(
-                text = labels.close,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                onClick = { showScope = false; scopeRefresh++ },
-            )
-        }
+        SystemInfoCards(systemInfo, status.frameworkVersion, labels)
     }
 }
 
-/** KernelSU's intrinsic card, clipped corner icon, text offsets and tilt feedback. */
+/** KernelSU's intrinsic card, clipped corner icon and text offsets. */
 @Composable
-private fun StatusHeroCard(status: XposedState, enabled: Boolean, labels: HomeLabels, onClick: () -> Unit) {
+private fun StatusHeroCard(active: Boolean, enabled: Boolean, labels: HomeLabels) {
     val strings = LocalStrings.current
-    if (!status.active) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(modifier = Modifier.weight(1f), onClick = onClick, pressFeedbackType = PressFeedbackType.Tilt) {
-                BasicComponent(
-                    title = strings.inactive,
-                    summary = labels.activateHint,
-                    startAction = {
-                        Icon(
-                            Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
-                            tint = colorScheme.onBackground,
-                        )
-                    },
-                )
-            }
+    val version = labels.version + formatVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
+    val cardModifier = Modifier.fillMaxWidth().testTag("home-status-hero")
+    if (!active) {
+        Card(modifier = cardModifier) {
+            BasicComponent(
+                title = strings.inactive,
+                summary = "${labels.activateHint}\n$version",
+                startAction = {
+                    Icon(
+                        Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 6.dp),
+                        tint = colorScheme.onBackground,
+                    )
+                },
+            )
         }
         return
     }
@@ -287,7 +244,7 @@ private fun StatusHeroCard(status: XposedState, enabled: Boolean, labels: HomeLa
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = cardModifier,
             colors = CardDefaults.defaultColors(
                 color = when {
                     isDynamicColor -> colorScheme.secondaryContainer
@@ -295,8 +252,6 @@ private fun StatusHeroCard(status: XposedState, enabled: Boolean, labels: HomeLa
                     else -> Color(0xFFDFFAE4)
                 },
             ),
-            onClick = onClick,
-            pressFeedbackType = PressFeedbackType.Tilt,
         ) {
             Box {
                 Box(
@@ -314,7 +269,7 @@ private fun StatusHeroCard(status: XposedState, enabled: Boolean, labels: HomeLa
                     modifier = Modifier.fillMaxSize().padding(16.dp, 10.dp),
                     contentAlignment = Alignment.BottomStart,
                 ) {
-                    Text(text = status.frameworkName ?: "LSPosed", fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(text = "MonoIcon", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
                 Box(
                     modifier = Modifier.fillMaxSize().padding(16.dp, 14.dp),
@@ -327,13 +282,7 @@ private fun StatusHeroCard(status: XposedState, enabled: Boolean, labels: HomeLa
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(1.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "${labels.version}${status.frameworkLabel}-${status.apiVersion}",
-                                modifier = Modifier.weight(1f, fill = false),
-                                fontSize = 15.sp,
-                            )
-                        }
+                        Text(text = version, fontSize = 15.sp)
                     }
                 }
             }
@@ -342,7 +291,9 @@ private fun StatusHeroCard(status: XposedState, enabled: Boolean, labels: HomeLa
 }
 
 @Composable
-private fun SystemInfoCards(systemInfo: HomeSystemInfo, labels: HomeLabels) {
+private fun SystemInfoCards(systemInfo: HomeSystemInfo, lsposedVersion: String, labels: HomeLabels) {
+    val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsStateWithLifecycle()
+    val wallpaperColorStrings = rememberWallpaperColorSourceStrings()
     @Composable
     fun InfoText(icon: ImageVector, title: String, content: String, bottomPadding: Dp = 24.dp) {
         Row(
@@ -358,10 +309,17 @@ private fun SystemInfoCards(systemInfo: HomeSystemInfo, labels: HomeLabels) {
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            InfoText(Icons.Filled.Tag, labels.managerVersion, systemInfo.managerVersion)
-            InfoText(Icons.Filled.DeveloperBoard, labels.kernel, systemInfo.kernelVersion)
+            InfoText(Icons.Filled.Tag, labels.lsposedVersion, lsposedVersion)
+            InfoText(Icons.Filled.Dashboard, labels.systemUiVersion, systemInfo.systemUiVersion)
+            InfoText(Icons.Filled.Home, labels.launcherVersion, systemInfo.launcherVersion)
+            InfoText(Icons.Filled.DeveloperBoard, labels.systemFrameworkVersion, systemInfo.systemFrameworkVersion)
             InfoText(Icons.Filled.Smartphone, labels.deviceModel, systemInfo.deviceModel)
-            InfoText(Icons.Filled.Fingerprint, labels.fingerprint, systemInfo.fingerprint, 0.dp)
+            InfoText(
+                icon = Icons.Filled.Palette,
+                title = wallpaperColorStrings.title,
+                content = wallpaperColorStrings.modeName(wallpaperColorMode),
+                bottomPadding = 0.dp,
+            )
         }
     }
 }
@@ -416,10 +374,11 @@ private class HomeLabels(private val chinese: Boolean) {
     val working = text("工作中", "Working")
     val version = text("版本：", "Version: ")
     val moduleDisabled = text("模块已关闭", "Module disabled")
-    val managerVersion = text("管理器版本", "Manager version")
-    val kernel = text("内核版本", "Kernel version")
+    val lsposedVersion = text("LSPosed版本", "LSPosed version")
+    val systemUiVersion = text("系统界面版本", "System UI version")
+    val launcherVersion = text("桌面版本", "Launcher version")
+    val systemFrameworkVersion = text("系统框架版本", "System framework version")
     val deviceModel = text("设备型号", "Device model")
-    val fingerprint = text("系统指纹", "Fingerprint")
     val close = text("关闭", "Close")
     val activateHint = text("在 LSPosed 中启用 MonoIcon 并激活作用域", "Enable MonoIcon and its scope in LSPosed")
     val updateAvailable = text("发现新版本", "New version available")

@@ -77,7 +77,10 @@ private enum class MainTab(val icon: ImageVector) {
     }
 }
 
-private enum class AppRoute : NavKey { MAIN, LOGS, ABOUT, THEME, LAWNICONS_APPS, ICON_ROUNDNESS, ICON_SIZE, ICON_BORDER, ARTWORK_ROUNDNESS }
+private enum class AppRoute : NavKey {
+    MAIN, LOGS, ABOUT, THEME, LAWNICONS_APPS, ICON_ROUNDNESS, ICON_SIZE, ICON_BORDER, ARTWORK_ROUNDNESS,
+    WALLPAPER_COLOR_SOURCE,
+}
 private data class AppIconRoute(val app: LawniconsApp) : NavKey
 
 // Encode app metadata as separate fields so names containing separators and
@@ -105,7 +108,12 @@ private val RouteSaver = listSaver<NavBackStack, String>(
 )
 
 @Composable
-fun SettingsScreen(variant: String, onVariantChange: (String) -> Unit) {
+fun SettingsScreen(
+    variant: String,
+    onVariantChange: (String) -> Unit,
+    canCustomizeAppIcons: Boolean,
+    onRequestInstalledAppsPermission: (() -> Unit)?,
+) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var language by rememberSaveable { mutableStateOf(AppLanguage.fromId(ConfigManager.getLanguageFromUi())) }
@@ -114,6 +122,11 @@ fun SettingsScreen(variant: String, onVariantChange: (String) -> Unit) {
     val routes = rememberSaveable(saver = RouteSaver) { navBackStackOf(AppRoute.MAIN) }
     fun open(route: AppRoute) { if (route !in routes) routes.add(route) }
     fun back() { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
+    LaunchedEffect(canCustomizeAppIcons) {
+        if (!canCustomizeAppIcons) {
+            while (routes.last() == AppRoute.LAWNICONS_APPS || routes.last() is AppIconRoute) back()
+        }
+    }
     val dismiss = if (settings.swipeDismiss) {
         if (LocalLayoutDirection.current == LayoutDirection.Rtl) NavSwipeDirection.RightToLeft
         else NavSwipeDirection.LeftToRight
@@ -137,7 +150,10 @@ fun SettingsScreen(variant: String, onVariantChange: (String) -> Unit) {
                             onOpenLogs = { open(AppRoute.LOGS) },
                             onOpenAbout = { open(AppRoute.ABOUT) },
                             onOpenTheme = { open(AppRoute.THEME) },
-                            onOpenLawniconsApps = { open(AppRoute.LAWNICONS_APPS) },
+                            canCustomizeAppIcons = canCustomizeAppIcons,
+                            onRequestInstalledAppsPermission = onRequestInstalledAppsPermission,
+                            onOpenLawniconsApps = { if (canCustomizeAppIcons) open(AppRoute.LAWNICONS_APPS) },
+                            onOpenWallpaperColorSource = { open(AppRoute.WALLPAPER_COLOR_SOURCE) },
                             onOpenParameter = { parameter ->
                                 open(when (parameter) {
                                     IconStyleParameter.ROUNDNESS -> AppRoute.ICON_ROUNDNESS
@@ -155,18 +171,18 @@ fun SettingsScreen(variant: String, onVariantChange: (String) -> Unit) {
                             title = settingsText("settings_theme"),
                             onBack = ::back,
                         ) { ThemeSettingsScreen() }
-                        AppRoute.LAWNICONS_APPS -> LawniconsAppsScreen(
-                            onBack = ::back,
-                            onOpenApp = { app -> routes.add(AppIconRoute(app)) },
-                        )
+                        AppRoute.LAWNICONS_APPS -> if (canCustomizeAppIcons) {
+                            LawniconsAppsScreen(onBack = ::back, onOpenApp = { app -> routes.add(AppIconRoute(app)) })
+                        }
                         AppRoute.ICON_ROUNDNESS -> IconStyleParameterScreen(IconStyleParameter.ROUNDNESS, ::back)
                         AppRoute.ICON_SIZE -> IconStyleParameterScreen(IconStyleParameter.SIZE, ::back)
                         AppRoute.ICON_BORDER -> IconStyleParameterScreen(IconStyleParameter.BORDER, ::back)
                         AppRoute.ARTWORK_ROUNDNESS -> IconStyleParameterScreen(IconStyleParameter.ARTWORK_ROUNDNESS, ::back)
+                        AppRoute.WALLPAPER_COLOR_SOURCE -> WallpaperColorSourceScreen(onBack = ::back)
                     }
                 }
                 entry<AppIconRoute>(swipeDismiss = dismiss) { route ->
-                    AppIconSettingsScreen(app = route.app, onBack = ::back)
+                    if (canCustomizeAppIcons) AppIconSettingsScreen(app = route.app, onBack = ::back)
                 }
             }
         }
@@ -211,8 +227,11 @@ private fun MainPages(
     onOpenLogs: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenTheme: () -> Unit,
+    canCustomizeAppIcons: Boolean,
+    onRequestInstalledAppsPermission: (() -> Unit)?,
     onOpenLawniconsApps: () -> Unit,
     onOpenParameter: (IconStyleParameter) -> Unit,
+    onOpenWallpaperColorSource: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val settings by UiPreferences.state.collectAsState()
@@ -298,7 +317,10 @@ private fun MainPages(
                         MainTab.HOME -> OverviewScreen(onOpenLogs = onOpenLogs, onOpenAbout = onOpenAbout, isActive = active)
                         MainTab.ICON_STYLE -> IconStyleScreen(
                             variant, onVariantChange, onOpenLawniconsApps = onOpenLawniconsApps,
+                            canCustomizeAppIcons = canCustomizeAppIcons,
+                            onRequestInstalledAppsPermission = onRequestInstalledAppsPermission,
                             onOpenParameter = onOpenParameter,
+                            onOpenWallpaperColorSource = onOpenWallpaperColorSource,
                         )
                         MainTab.CONFIGURATION -> ConfigurationScreen(isActive = active)
                         MainTab.MODULE -> ModuleSettingsScreen(

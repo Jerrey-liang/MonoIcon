@@ -3,11 +3,13 @@ package com.jerrey.monoicon.theme.archive
 /** For su versions without -M, only operate after the shell proves it already runs in init's
  * global mount namespace. A private mount view can expose a different theme or backup. */
 internal object ThemeRootMount {
+    const val FAILURE = "Cannot verify the global mount namespace"
+
     val guard = """
         this_mnt=$(/system/bin/readlink /proc/self/ns/mnt) &&
         init_mnt=$(/system/bin/readlink /proc/1/ns/mnt) &&
         [ -n "${'$'}this_mnt" ] && [ "${'$'}this_mnt" = "${'$'}init_mnt" ] || {
-            echo 'Cannot verify the global mount namespace'
+            echo '$FAILURE'
             exit 69
         }
     """.trimIndent()

@@ -145,7 +145,8 @@ object LawniconsAppsRepository {
     private fun queryLauncherActivities(pm: PackageManager, intent: Intent) =
         pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
             .filter { it.activityInfo?.let { info ->
-                info.enabled && info.applicationInfo.enabled && info.exported
+                // The query already applies user overrides. ActivityInfo.enabled holds the manifest default.
+                info.applicationInfo.enabled && info.exported
             } == true }
 
     private fun selectRepresentativeLauncher(

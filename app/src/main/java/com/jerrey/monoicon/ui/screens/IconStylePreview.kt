@@ -17,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
@@ -59,7 +61,6 @@ import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
-import com.jerrey.monoicon.theme.wallpaper.WallpaperProvenance
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import com.jerrey.monoicon.ui.LocalStrings
@@ -113,14 +114,16 @@ fun IconStylePreview(
     val strings = LocalStrings.current
     val preferenceStrings = rememberIconPreferencesStrings()
     val context = LocalContext.current
-    val view = LocalView.current
     val repositorySnapshot by WallpaperSourceRepository.state.collectAsState()
+    val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
     val wallpaper = wallpaperSnapshot ?: repositorySnapshot
+    val engine = IconColorEngineId.fromId(colorEngineId).forWallpaper(wallpaper, wallpaperColorMode)
+    val seedColor = wallpaper.seedColor(wallpaperColorMode, engine)
     val dark = isSystemInDarkTheme()
-    val colors = remember(wallpaper.seedColor, dark, colorEngineId, variantId) {
+    val colors = remember(seedColor, dark, engine, variantId) {
         MaterialIconColorEngine.iconColorsForSource(
-            wallpaper.seedColor, dark, Material2025ColorEngine.variantFromId(variantId),
-            IconColorEngineId.fromId(colorEngineId),
+            seedColor, dark, Material2025ColorEngine.variantFromId(variantId),
+            engine,
         )
     }
     var reload by remember { mutableIntStateOf(0) }
@@ -131,7 +134,6 @@ fun IconStylePreview(
     var examples by remember(context, sourceKey) { mutableStateOf<List<IconStyleExample>>(emptyList()) }
     var loading by remember(context, sourceKey) { mutableStateOf(true) }
     var failed by remember(context, sourceKey) { mutableStateOf(false) }
-    var region by remember { mutableStateOf<PreviewRegion?>(null) }
     LaunchedEffect(context, wallpaperSnapshot == null) {
         if (wallpaperSnapshot == null) WallpaperSourceRepository.init(context)
     }
@@ -175,10 +177,7 @@ fun IconStylePreview(
             failed = true
         }
     }
-    val actualWallpaper = wallpaper.bitmap?.takeIf {
-        wallpaper.provenance != WallpaperProvenance.STABLE_FALLBACK
-    }
-    val wallpaperPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
+    val actualWallpaper = wallpaper.bitmap
 
     Column(
         modifier = modifier.testTag("icon-style-preview").semantics {
@@ -197,41 +196,15 @@ fun IconStylePreview(
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
-        Card(modifier = Modifier.fillMaxWidth().animateContentSize(
-            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)),
-            insideMargin = PaddingValues(0.dp)) {
-            Box(
-                modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
-                    val position = coordinates.positionInWindow()
-                    val windowLocation = IntArray(2)
-                    view.rootView.getLocationOnScreen(windowLocation)
-                    val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-                    region = PreviewRegion(
-                        position.x + windowLocation[0] - bounds.left,
-                        position.y + windowLocation[1] - bounds.top,
-                        bounds.width(), bounds.height(),
-                    )
-                },
+        WallpaperPreviewCard(actualWallpaper, "icon-preview-wallpaper") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (actualWallpaper != null && region != null) {
-                    val viewport = region!!
-                    Canvas(Modifier.matchParentSize().testTag("icon-preview-wallpaper")) {
-                        val projection = wallpaperPreviewProjection(
-                            actualWallpaper.width, actualWallpaper.height,
-                            viewport.displayWidth, viewport.displayHeight, viewport.left, viewport.top,
-                        )
-                        drawContext.canvas.nativeCanvas.drawBitmap(actualWallpaper, null,
-                            RectF(projection.left, projection.top, projection.right, projection.bottom), wallpaperPaint)
-                    }
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    // Changing apps or sources must never keep an obsolete frame on screen.
-                    // Geometry updates retain their completed frame and are not crossfaded.
-                    val preview = rendered?.takeIf { it.sourceToken === sourceToken }
-                    Crossfade(targetState = preview != null, animationSpec = tween(180), label = "preview-ready") { ready ->
+                // Changing apps or sources must never keep an obsolete frame on screen.
+                // Geometry updates retain their completed frame and are not crossfaded.
+                val preview = rendered?.takeIf { it.sourceToken === sourceToken }
+                Crossfade(targetState = preview != null, animationSpec = tween(180), label = "preview-ready") { ready ->
                     if (!ready || preview == null) {
                         Box(Modifier.fillMaxWidth().height(if (singleIcon) 90.dp else 180.dp), contentAlignment = Alignment.Center) {
                             Text(
@@ -246,35 +219,34 @@ fun IconStylePreview(
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        preview.examples.zip(preview.icons).chunked(3).forEachIndexed { rowIndex, row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEachIndexed { columnIndex, (example, icon) ->
-                                    val label = if (example.bundledSample) strings.iconPreviewLawniconsSample else example.label
-                                    val sourceDescription = when {
-                                        example.lawnicons -> strings.lawniconsPreview
-                                        example.source == MaskStrategy.SOURCE_NATIVE -> preferenceStrings.nativeStyle + " · " + strings.iconPreview
-                                        else -> strings.monoiconPreview
+                            preview.examples.zip(preview.icons).chunked(3).forEachIndexed { rowIndex, row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    row.forEachIndexed { columnIndex, (example, icon) ->
+                                        val label = if (example.bundledSample) strings.iconPreviewLawniconsSample else example.label
+                                        val sourceDescription = when {
+                                            example.lawnicons -> strings.lawniconsPreview
+                                            example.source == MaskStrategy.SOURCE_NATIVE -> preferenceStrings.nativeStyle
+                                            else -> strings.monoiconPreview
+                                        }
+                                        val description = (label ?: (strings.iconPreview + " " + (rowIndex * 3 + columnIndex + 1))) +
+                                            ", " + sourceDescription
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Image(icon, description, Modifier.size(64.dp).testTag("icon-preview-${example.identity}"))
+                                            Text(
+                                                text = label.orEmpty(),
+                                                style = MiuixTheme.textStyles.footnote1.copy(
+                                                    shadow = if (actualWallpaper != null) Shadow(Color.Black, Offset(0f, 1f), 3f) else null,
+                                                ),
+                                                color = if (actualWallpaper != null) Color.White else MiuixTheme.colorScheme.onSurface,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
+                                            )
+                                        }
                                     }
-                                    val description = (label ?: (strings.iconPreview + " " + (rowIndex * 3 + columnIndex + 1))) +
-                                        ", " + sourceDescription
-                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Image(icon, description, Modifier.size(64.dp).testTag("icon-preview-${example.identity}"))
-                                        Text(
-                                            text = label.orEmpty(),
-                                            style = MiuixTheme.textStyles.footnote1.copy(
-                                                shadow = if (actualWallpaper != null) Shadow(Color.Black, Offset(0f, 1f), 3f) else null,
-                                            ),
-                                            color = if (actualWallpaper != null) Color.White else MiuixTheme.colorScheme.onSurface,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
-                                        )
-                                    }
+                                    if (!singleIcon) repeat(3 - row.size) { Box(Modifier.weight(1f)) }
                                 }
-                                if (!singleIcon) repeat(3 - row.size) { Box(Modifier.weight(1f)) }
                             }
                         }
-                        }
-                    }
                     }
                 }
             }
@@ -285,12 +257,73 @@ fun IconStylePreview(
                 onClick = { reload++ },
                 modifier = Modifier.fillMaxWidth(),
             )
-        } else if (!loading && wallpaper.status == WallpaperStatus.UNAVAILABLE) {
-            Text(strings.iconPreviewUnavailable, style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
-        } else if (wallpaper.status == WallpaperStatus.CACHED) {
-            Text(strings.iconPreviewCached, style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 12.dp))
+        } else if (!loading) {
+            WallpaperPreviewNote(wallpaper.status)
         }
     }
+}
+
+/** Draw the same display-relative crop behind either preview's content. */
+@Composable
+internal fun WallpaperPreviewCard(
+    bitmap: Bitmap?,
+    imageTag: String,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val wallpaperPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
+    var region by remember { mutableStateOf<PreviewRegion?>(null) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().animateContentSize(
+            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        ),
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
+                val position = coordinates.positionInWindow()
+                val windowLocation = IntArray(2)
+                view.rootView.getLocationOnScreen(windowLocation)
+                val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+                region = PreviewRegion(
+                    position.x + windowLocation[0] - bounds.left,
+                    position.y + windowLocation[1] - bounds.top,
+                    bounds.width(), bounds.height(),
+                )
+            },
+        ) {
+            val viewport = region
+            if (bitmap != null && viewport != null) {
+                Canvas(Modifier.matchParentSize().testTag(imageTag)) {
+                    val projection = wallpaperPreviewProjection(
+                        bitmap.width, bitmap.height,
+                        viewport.displayWidth, viewport.displayHeight, viewport.left, viewport.top,
+                    )
+                    drawContext.canvas.nativeCanvas.drawBitmap(
+                        bitmap, null, RectF(projection.left, projection.top, projection.right, projection.bottom),
+                        wallpaperPaint,
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun WallpaperPreviewNote(status: WallpaperStatus) {
+    val strings = LocalStrings.current
+    val note = when (status) {
+        WallpaperStatus.THUMBNAIL -> strings.iconPreviewWallpaperThumbnail
+        WallpaperStatus.UNAVAILABLE -> strings.iconPreviewUnavailable
+        WallpaperStatus.LOADING, WallpaperStatus.READY -> return
+    }
+    Text(
+        text = note,
+        style = MiuixTheme.textStyles.footnote1,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(horizontal = 12.dp),
+    )
 }

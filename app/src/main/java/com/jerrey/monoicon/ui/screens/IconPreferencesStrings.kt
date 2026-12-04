@@ -13,6 +13,8 @@ internal class IconPreferencesStrings(private val chinese: Boolean) {
     val defaultStyle = text("默认图标风格", "Default icon style")
     val defaultStyleSummary = text("设置应用默认优先使用的图标资源", "Choose the preferred icon source for apps")
     val perAppTitle = text("应用图标定制", "App icon customization")
+    val perAppPermissionRequired = text("需授权读取已安装应用列表", "Permission to read installed apps is required")
+    val perAppGrantPermission = text("授权读取已安装应用列表", "Allow access to installed apps")
     val generatedBorderOnly = text("仅作用于 MonoIcon 生成图标", "For MonoIcon generated icons only")
     val artworkRoundness = text("图案圆角", "Artwork roundness")
     val artworkRoundnessSummary = text("调整 MonoIcon 生成图标内层图案的圆角", "Round the inner artwork of MonoIcon generated icons")
@@ -55,8 +57,8 @@ internal class IconPreferencesStrings(private val chinese: Boolean) {
     val resetApp = text("全部恢复默认", "Reset all to defaults")
     fun originalIconDescription(label: String) = text("$label，应用原始图标", "$label, original app icon")
     fun resultCount(count: Int) = text("$count 个应用", if (count == 1) "1 app" else "$count apps")
-    fun defaultValue(value: Int) = "$followDefault · $value%"
-    fun customValue(value: Int) = "$custom · $value%"
+    fun defaultValue(value: Int) = "$followDefault ($value%)"
+    fun customValue(value: Int) = "$custom ($value%)"
     fun currentSource(style: IconSourceStyle) = text("当前资源：${styleName(style)}", "Current source: ${styleName(style)}")
     fun styleName(style: IconSourceStyle): String = when (style) {
         IconSourceStyle.NATIVE -> nativeStyle

@@ -28,7 +28,7 @@ class ThemeIconRefreshTest {
     @Test fun alternateResetAndBestEffortBroadcastDoNotHideConfigurationDelivery() {
         val calls = mutableListOf<String>()
         val errors = mutableMapOf<String, Throwable>()
-        val ok = ThemeIconRefresh.request(
+        val failure = ThemeIconRefresh.request(
             broadcast = { throw IOException("receiver unavailable") },
             warn = { name, error -> errors[name] = error },
             resolve = { name ->
@@ -37,7 +37,7 @@ class ThemeIconRefreshTest {
                 Api::class.java
             },
         )
-        assertTrue(ok)
+        assertNull(failure)
         assertTrue(calls.indexOf("miui.content.res.ThemeResourcesSystem") > calls.indexOf("miui.content.res.ThemeResources"))
         assertTrue(errors.values.any { it is ClassNotFoundException })
         assertEquals("receiver unavailable", errors["ACTION_THEME_CHANGED broadcast"]?.message)
@@ -47,7 +47,7 @@ class ThemeIconRefreshTest {
         var broadcast = false
         val calls = mutableListOf<String>()
         val errors = mutableListOf<String>()
-        val ok = ThemeIconRefresh.request(
+        val failure = ThemeIconRefresh.request(
             broadcast = { broadcast = true },
             warn = { name, _ -> errors += name },
             resolve = { name ->
@@ -56,7 +56,10 @@ class ThemeIconRefreshTest {
                 Api::class.java
             },
         )
-        assertFalse(ok)
+        assertEquals(
+            "MiuiConfiguration.sendThemeConfigurationChangeMsg(8): ClassNotFoundException: android.content.res.MiuiConfiguration",
+            failure,
+        )
         assertTrue(broadcast)
         assertFalse("miui.content.res.ThemeResourcesSystem" in calls)
         assertEquals(listOf("MiuiConfiguration.sendThemeConfigurationChangeMsg(8)"), errors)

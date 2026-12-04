@@ -10,7 +10,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 
 enum class ThemeArchiveStatus { INACTIVE, ACTIVE, CONFLICT }
-data class ThemeArchiveResult(val changed: Boolean, val refreshSucceeded: Boolean)
+data class ThemeArchiveResult(val changed: Boolean, val refreshSucceeded: Boolean, val refreshFailure: String? = null)
 class ThemeArchiveConflictException : IOException("The active icon theme changed outside MonoIcon")
 
 /** All calls are serialized by the root helper's process-wide file lock. The write-ahead record
@@ -20,7 +20,7 @@ internal class ThemeArchiveStore(
     private val stateDir: File,
     private val preserveAttributes: (reference: File, staged: File) -> Unit,
     private val syncDirectory: (File) -> Unit,
-    private val refresh: () -> Boolean,
+    private val refresh: () -> String?,
     private val readDefaultIcon: () -> String?,
     private val writeDefaultIcon: (String?) -> Unit,
 ) {
@@ -199,16 +199,22 @@ internal class ThemeArchiveStore(
             writeRecord(record)
             // Theme Manager doesn't use our lock. Check again immediately before publication.
             if (fingerprint(target) != current.live) throw ThemeArchiveConflictException()
-            when {
-                stage == null -> Files.delete(target.toPath())
-                current.live == ABSENT -> {
-                    try {
-                        Files.createLink(target.toPath(), stage.toPath())
-                    } catch (_: java.nio.file.FileAlreadyExistsException) {
-                        throw ThemeArchiveConflictException()
+            try {
+                when {
+                    stage == null -> Files.delete(target.toPath())
+                    current.live == ABSENT -> {
+                        try {
+                            Files.createLink(target.toPath(), stage.toPath())
+                        } catch (_: java.nio.file.FileAlreadyExistsException) {
+                            throw ThemeArchiveConflictException()
+                        }
                     }
+                    else -> Files.move(stage.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
                 }
-                else -> atomicReplace(stage, target)
+            } catch (e: ThemeArchiveConflictException) {
+                throw e
+            } catch (e: IOException) {
+                throw IOException("Could not publish the system theme icon archive", e)
             }
             syncDirectory(parent)
             if (stage != null) {
@@ -236,10 +242,10 @@ internal class ThemeArchiveStore(
         }
         if (record.refresh) {
             verifyLive(record.after)
-            val notified = refresh()
+            val failure = refresh()
             // Theme services may reject or replace a module while handling its notification.
             verifyLive(record.after)
-            if (!notified) return ThemeArchiveResult(changed || settingChanged, false)
+            if (failure != null) return ThemeArchiveResult(changed || settingChanged, false, failure)
         }
         if (record.after == record.original) {
             clearRecord()
@@ -281,7 +287,9 @@ internal class ThemeArchiveStore(
             val unmanaged = live == ABSENT || !ThemeIconZip.isManaged(target)
             return Snapshot(live, null, if (unmanaged) ThemeArchiveStatus.INACTIVE else ThemeArchiveStatus.CONFLICT)
         }
-        require(Files.isRegularFile(journal.toPath(), NOFOLLOW_LINKS) && journal.length() in 1..256)
+        require(Files.isRegularFile(journal.toPath(), NOFOLLOW_LINKS) && journal.length() in 1..256) {
+            "MonoIcon theme journal is not a regular file of the expected size"
+        }
         val fields = journal.readText().trimEnd().split('\n')
         require((fields.size == 4 || fields.size == 6) && fields.take(3).all { it == ABSENT || HASH.matches(it) } &&
             fields[3] in setOf("0", "1") && (fields.size == 4 ||
@@ -340,7 +348,7 @@ internal class ThemeArchiveStore(
     private fun fingerprint(file: File): String {
         if (!Files.exists(file.toPath(), NOFOLLOW_LINKS)) return ABSENT
         require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.length() <= ThemeIconZip.MAX_ARCHIVE) {
-            "Invalid theme file"
+            "Theme file is not a regular file of the expected size: ${file.name}"
         }
         val sha = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -350,7 +358,7 @@ internal class ThemeArchiveStore(
                 val count = input.read(buffer)
                 if (count == -1) break
                 total += count
-                require(total <= ThemeIconZip.MAX_ARCHIVE)
+                require(total <= ThemeIconZip.MAX_ARCHIVE) { "Theme file exceeds the size limit: ${file.name}" }
                 sha.update(buffer, 0, count)
             }
         }
@@ -366,7 +374,7 @@ internal class ThemeArchiveStore(
                     val count = input.read(buffer)
                     if (count == -1) break
                     total += count
-                    require(total <= ThemeIconZip.MAX_ARCHIVE)
+                    require(total <= ThemeIconZip.MAX_ARCHIVE) { "Theme file exceeds the size limit: ${source.name}" }
                     out.write(buffer, 0, count)
                 }
             }
@@ -375,7 +383,11 @@ internal class ThemeArchiveStore(
     }
 
     private fun atomicReplace(from: File, to: File) {
-        Files.move(from.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        try {
+            Files.move(from.toPath(), to.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } catch (e: IOException) {
+            throw IOException("Could not replace theme state file ${to.name}", e)
+        }
     }
 
     private companion object {

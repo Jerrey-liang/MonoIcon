@@ -15,6 +15,7 @@ import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.theme.render.IconShape
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import com.jerrey.monoicon.theme.mask.MaskStrategy
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,6 +51,7 @@ class ConfigManagerUiBridgeInstrumentedTest {
         }
         saved["service"] = serviceState().value
         serviceState().value = null
+        refreshWallpaperColorSettings()
     }
 
     @After
@@ -58,6 +60,7 @@ class ConfigManagerUiBridgeInstrumentedTest {
         saved.forEach { (name, value) ->
             if (name == "service") serviceState().value = value else field(name).set(null, value)
         }
+        refreshWallpaperColorSettings()
         configListeners().addAll(savedListeners)
         local.edit().clear().commit()
         remote.edit().clear().commit()
@@ -213,6 +216,34 @@ class ConfigManagerUiBridgeInstrumentedTest {
         assertTrue(local.getStringSet("pending_remote_keys", emptySet())!!.isEmpty())
         assertTrue(local.getBoolean("notification_icons", false))
         assertTrue(remote.getBoolean("notification_icons", false))
+    }
+
+    @Test
+    fun wallpaperColorModeSurvivesOfflineWritesAndDelayedServiceBind() {
+        val key = ConfigManager.KEY_WALLPAPER_COLOR_MODE
+        val observed = mutableListOf<String?>()
+        listen { observed += it }
+        assertEquals(WallpaperColorMode.SYSTEM_ONLY, ConfigManager.getWallpaperColorMode())
+
+        remote.edit().putString(key, WallpaperColorMode.ROOT_ONLY.id).commit()
+        ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_FIRST)
+        assertEquals(listOf(key), observed)
+        assertEquals(WallpaperColorMode.SYSTEM_FIRST, ConfigManager.wallpaperColorMode.value)
+        assertEquals(WallpaperColorMode.SYSTEM_FIRST.id, local.getString(key, null))
+        assertTrue(key in local.getStringSet("pending_remote_keys", emptySet()).orEmpty())
+
+        ConfigManager::class.java.getDeclaredMethod("reconcileUiPreferences", SharedPreferences::class.java)
+            .apply { isAccessible = true }.invoke(ConfigManager, remote)
+        field("uiRemotePrefs").set(null, remote)
+        refreshWallpaperColorSettings()
+        assertEquals(WallpaperColorMode.SYSTEM_FIRST.id, remote.getString(key, null))
+        assertEquals(WallpaperColorMode.SYSTEM_FIRST, ConfigManager.wallpaperColorMode.value)
+        assertFalse(key in local.getStringSet("pending_remote_keys", emptySet()).orEmpty())
+
+        ConfigManager.setColorEngineId("android_wallpaper")
+        assertEquals("android_wallpaper", local.getString(ConfigManager.KEY_COLOR_ENGINE_ID, null))
+        assertEquals("android_wallpaper", remote.getString(ConfigManager.KEY_COLOR_ENGINE_ID, null))
+        assertEquals("android_wallpaper", ConfigManager.getWallpaperColorSettings().engine.id)
     }
 
     @Test
@@ -423,6 +454,11 @@ class ConfigManagerUiBridgeInstrumentedTest {
     private fun listen(listener: (String?) -> Unit) {
         listeners += listener
         ConfigManager.addOnConfigChangedListener(listener)
+    }
+
+    private fun refreshWallpaperColorSettings() {
+        ConfigManager::class.java.getDeclaredMethod("updateUiWallpaperColorSettings")
+            .apply { isAccessible = true }.invoke(ConfigManager)
     }
 
     @Suppress("UNCHECKED_CAST")

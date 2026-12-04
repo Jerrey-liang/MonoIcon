@@ -2,7 +2,6 @@ package com.jerrey.monoicon.theme.render
 
 import android.app.Activity
 import android.app.Application
-import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -133,21 +132,18 @@ object LauncherPaletteSnapshot {
         }
     }
 
-    private fun wallpaperChanged() {
-        PixelMonetColorEngine.invalidate()
-        refresh()
-    }
-
-    private val colorsListener = WallpaperManager.OnColorsChangedListener { _, _ -> wallpaperChanged() }
     private val configurationListener = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) = refresh()
         override fun onLowMemory() = Unit
     }
-    private val wallpaperReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) = wallpaperChanged()
+    private val overlayReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            PixelMonetColorEngine.invalidate()
+            refresh()
+        }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key in setOf("variant_id", "color_engine_id", "lawnicons_enabled",
+        if (key == null || key in setOf("variant_id", ConfigManager.KEY_COLOR_ENGINE_ID, ConfigManager.KEY_WALLPAPER_COLOR_MODE, "lawnicons_enabled",
                 "lawnicons_disabled_packages", "circle_icons", "icon_roundness_percent", "icon_size_percent",
                 "generated_icon_border_percent", "generated_artwork_roundness_percent",
                 "generated_artwork_follow_icon_roundness", "default_icon_source_style", "app_icon_overrides")) {
@@ -173,28 +169,13 @@ object LauncherPaletteSnapshot {
             LauncherIconRenderer.clear()
             refresh()
         }
-        registerSafely("wallpaper colors") {
-            WallpaperManager.getInstance(context).addOnColorsChangedListener(colorsListener, mainHandler)
-        }
         registerSafely("configuration") { context.registerComponentCallbacks(configurationListener) }
         if (context is Application) {
             registerSafely("activity resume") { context.registerActivityLifecycleCallbacks(activityListener) }
         }
-        registerSafely("wallpaper broadcast") {
-            context.registerReceiver(
-                wallpaperReceiver,
-                IntentFilter(Intent.ACTION_WALLPAPER_CHANGED).apply {
-                    // The same additional actions observed by HyperOS 3's
-                    // DesktopWallpaperManager for gallery/video wallpapers.
-                    addAction("miui.gallery.action.WALLPAPER_CHANGED")
-                    addAction("android.intent.action.UPDATE_DESKTOP_VIDEO_WALLPAPER")
-                },
-                Context.RECEIVER_EXPORTED,
-            )
-        }
         registerSafely("overlay broadcast") {
             context.registerReceiver(
-                wallpaperReceiver,
+                overlayReceiver,
                 IntentFilter(OVERLAY_CHANGED).apply { addDataScheme("package") },
                 Context.RECEIVER_EXPORTED,
             )

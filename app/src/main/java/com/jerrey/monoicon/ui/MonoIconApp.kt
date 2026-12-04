@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
+import com.jerrey.monoicon.ui.settings.InstalledAppsPermission
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.jerrey.monoicon.ui.settings.rememberUiSettings
@@ -27,7 +28,10 @@ import com.jerrey.monoicon.ui.theme.paletteStyleForVariant
  * separate theme, scale and update preferences, as in KernelSU.
  */
 @Composable
-fun MonoIconApp() {
+fun MonoIconApp(
+    canCustomizeAppIcons: Boolean = InstalledAppsPermission.isGranted(LocalContext.current),
+    onRequestInstalledAppsPermission: (() -> Unit)? = null,
+) {
     val settings = rememberUiSettings()
     val context = LocalContext.current
     LaunchedEffect(context) {
@@ -36,7 +40,8 @@ fun MonoIconApp() {
     val systemDensity = LocalDensity.current
     var variant by remember { mutableStateOf(ConfigManager.getVariantIdFromUi()) }
     val wallpaper by WallpaperSourceRepository.state.collectAsState()
-    val seedColor = wallpaper.seedColor
+    val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
+    val seedColor = wallpaper.seedColor(wallpaperColorMode)
 
     MonoIconTheme(
         seedColor = seedColor,
@@ -47,6 +52,8 @@ fun MonoIconApp() {
             SettingsScreen(
                 variant = variant,
                 onVariantChange = { variant = it },
+                canCustomizeAppIcons = canCustomizeAppIcons,
+                onRequestInstalledAppsPermission = onRequestInstalledAppsPermission,
             )
         }
     }

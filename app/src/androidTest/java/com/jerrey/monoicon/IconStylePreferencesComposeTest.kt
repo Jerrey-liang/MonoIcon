@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -17,9 +18,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,6 +39,9 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
+import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
+import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import com.jerrey.monoicon.ui.screens.LawniconsApp
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
@@ -42,6 +49,7 @@ import com.jerrey.monoicon.ui.MonoIconApp
 import com.jerrey.monoicon.ui.screens.IconStyleScreen
 import com.jerrey.monoicon.ui.screens.KernelPage
 import com.jerrey.monoicon.ui.screens.LawniconsAppsScreen
+import com.jerrey.monoicon.ui.screens.WallpaperColorSourceScreen
 import com.jerrey.monoicon.ui.settings.UiPreferences
 import com.jerrey.monoicon.ui.settings.UiSettings
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
@@ -129,6 +137,67 @@ class IconStylePreferencesComposeTest {
     }
 
     @Test
+    fun wallpaperColorSourceOpensItsOwnPageFromIconStyle() {
+        composeRule.setContent { MonoIconApp() }
+        val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        composeRule.onNode(tabRole and hasText(strings.iconStyle)).performClick()
+        composeRule.onNodeWithTag("open-wallpaper-color-source").performScrollTo().performClick()
+        composeRule.onNodeWithTag("wallpaper-color-source-page").assertIsDisplayed()
+        composeRule.onNodeWithText("Wallpaper preview").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(strings.back).performClick()
+        composeRule.onNodeWithTag("open-wallpaper-color-source").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun wallpaperColorSourceSelectsOneModeAndPreviewsItsSeedColors() {
+        val originalMode = ConfigManager.wallpaperColorMode.value
+        val wallpaper = mutableStateOf(WallpaperSnapshot(
+            bitmap = Bitmap.createBitmap(20, 40, Bitmap.Config.ARGB_8888),
+            systemColor = 0xFF123456.toInt(),
+            status = WallpaperStatus.READY,
+            rootColor = 0xFFABCDEF.toInt(),
+            systemSecondaryColors = listOf(0xFF52789A.toInt()),
+            rootSecondaryColors = listOf(0xFFFEDCBA.toInt()),
+            systemColorsResolved = true,
+        ))
+        fun option(mode: WallpaperColorMode) = composeRule.onNodeWithTag("wallpaper-color-mode-${mode.id}")
+        fun assertColors(first: String, second: String) {
+            composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(0)
+            composeRule.onNodeWithTag("wallpaper-seed-preview").assert(hasAnyDescendant(hasText(first)))
+            composeRule.onNodeWithTag("wallpaper-seed-preview").assert(hasAnyDescendant(hasText(second)))
+        }
+
+        try {
+            ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_ONLY)
+            composeRule.setContent {
+                MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
+                    CompositionLocalProvider(LocalStrings provides strings) {
+                        WallpaperColorSourceScreen(onBack = {}, wallpaperSnapshot = wallpaper.value)
+                    }
+                }
+            }
+            composeRule.onNodeWithTag("wallpaper-color-source-image").assertIsDisplayed()
+            composeRule.onNodeWithTag("icon-style-preview").assertDoesNotExist()
+
+            WallpaperColorMode.entries.forEach { mode ->
+                option(mode).performScrollTo().performClick()
+                composeRule.runOnIdle { assertEquals(mode, ConfigManager.wallpaperColorMode.value) }
+                WallpaperColorMode.entries.forEach { candidate ->
+                    option(candidate).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, candidate == mode))
+                }
+                if (mode == WallpaperColorMode.ROOT_ONLY) assertColors("#ABCDEF", "#FEDCBA")
+                else assertColors("#123456", "#52789A")
+            }
+
+            option(WallpaperColorMode.SYSTEM_FIRST).performScrollTo().performClick()
+            composeRule.runOnUiThread { wallpaper.value = wallpaper.value.copy(systemColor = null) }
+            assertColors("#ABCDEF", "#FEDCBA")
+        } finally {
+            ConfigManager.setWallpaperColorMode(originalMode)
+        }
+    }
+
+    @Test
     fun allFourDefaultStylesPersist() {
         showStyleScreen()
         for ((label, style) in listOf(
@@ -144,19 +213,68 @@ class IconStylePreferencesComposeTest {
     }
 
     @Test
-    fun bothColourEnginesAreSelectableAndKeepThePaletteVariant() {
+    fun allColourEnginesAreSelectableAndKeepThePaletteVariant() {
         assertEquals("material_2025", ConfigManager.getColorEngineIdFromUi())
-        showStyleScreen()
-        composeRule.onNodeWithTag("icon-color-engine").performScrollTo().performClick()
-        composeRule.onNodeWithText(strings.colorEngineMaterial3).performClick()
-        composeRule.runOnIdle { assertEquals("material_3", ConfigManager.getColorEngineIdFromUi()) }
-        composeRule.onNodeWithTag("icon-color-style").performScrollTo().performClick()
-        composeRule.onNodeWithText(strings.colorVariants[3]).performClick()
-        composeRule.onNodeWithTag("icon-color-engine").performScrollTo().performClick()
-        composeRule.onNodeWithText(strings.colorEngine2025).performClick()
-        composeRule.runOnIdle {
-            assertEquals("material_2025", ConfigManager.getColorEngineIdFromUi())
-            assertEquals("vibrant", ConfigManager.getVariantIdFromUi())
+        val originalMode = ConfigManager.wallpaperColorMode.value
+        try {
+            ConfigManager.setWallpaperColorMode(WallpaperColorMode.ROOT_ONLY)
+            showStyleScreen()
+            composeRule.onNodeWithTag("icon-color-style").performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.colorVariants[3]).performClick()
+
+            for ((label, id) in listOf(
+                strings.colorEngineMaterial3 to "material_3",
+                strings.colorEngineAndroidWallpaper to "android_wallpaper",
+                strings.colorEngine2025 to "material_2025",
+            )) {
+                composeRule.onNodeWithTag("icon-color-engine").performScrollTo().performClick()
+                composeRule.onNodeWithText(label).performClick()
+                composeRule.runOnIdle {
+                    assertEquals(id, ConfigManager.getColorEngineIdFromUi())
+                    assertEquals("vibrant", ConfigManager.getVariantIdFromUi())
+                }
+            }
+        } finally {
+            ConfigManager.setWallpaperColorMode(originalMode)
+        }
+    }
+
+    @Test
+    fun colourEngineFollowsTheResolvedWallpaperSourceAndRetainsItsChoice() {
+        val originalMode = ConfigManager.wallpaperColorMode.value
+        val wallpaper = mutableStateOf(WallpaperSnapshot(null, null, WallpaperStatus.LOADING))
+        val engine = composeRule.onNodeWithTag("icon-color-engine")
+
+        try {
+            ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_FIRST)
+            showStyleScreen(wallpaper)
+            engine.performScrollTo().assertIsNotEnabled().assert(hasText(strings.colorEngineRootRequired))
+
+            composeRule.runOnUiThread {
+                wallpaper.value = wallpaper.value.copy(systemColor = 0xFF123456.toInt(), systemColorsResolved = true)
+            }
+            engine.assertIsNotEnabled()
+
+            composeRule.runOnUiThread {
+                wallpaper.value = wallpaper.value.copy(systemColor = null, rootColorLoading = true)
+            }
+            engine.assertIsEnabled().performClick()
+            composeRule.onNodeWithText(strings.colorEngineAndroidWallpaper).performClick()
+            composeRule.runOnIdle { assertEquals("android_wallpaper", ConfigManager.getColorEngineIdFromUi()) }
+
+            composeRule.runOnUiThread {
+                wallpaper.value = wallpaper.value.copy(rootColor = 0xFFABCDEF.toInt(), rootColorLoading = false)
+                ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_ONLY)
+            }
+            engine.assertIsNotEnabled()
+
+            composeRule.runOnUiThread {
+                wallpaper.value = WallpaperSnapshot(null, null, WallpaperStatus.LOADING)
+                ConfigManager.setWallpaperColorMode(WallpaperColorMode.ROOT_ONLY)
+            }
+            engine.assertIsEnabled().assert(hasText(strings.colorEngineAndroidWallpaper))
+        } finally {
+            ConfigManager.setWallpaperColorMode(originalMode)
         }
     }
 
@@ -280,13 +398,13 @@ class IconStylePreferencesComposeTest {
             ProgressBarRangeInfo(43f, 0f..100f)))
     }
 
-    private fun showStyleScreen() {
+    private fun showStyleScreen(wallpaper: State<WallpaperSnapshot>? = null) {
         val variant = mutableStateOf("tonal_spot")
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     KernelPage(title = strings.iconStyle) {
-                        IconStyleScreen(variant.value, { variant.value = it })
+                        IconStyleScreen(variant.value, { variant.value = it }, wallpaperSnapshot = wallpaper?.value)
                     }
                 }
             }

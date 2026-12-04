@@ -336,7 +336,7 @@ fun AppIconSettingsScreen(
                         val followCustom = overrides.generatedArtworkFollowIconRoundness != null
                         OverlayDropdownPreference(
                             title = words.artworkFollowIconRoundness,
-                            summary = "${if (followCustom) words.custom else words.followDefault} · ${if (effective.generatedArtworkFollowIconRoundness) words.on else words.off}",
+                            summary = "${if (followCustom) words.custom else words.followDefault} (${if (effective.generatedArtworkFollowIconRoundness) words.on else words.off})",
                             items = listOf(words.followDefault, words.custom),
                             selectedIndex = if (followCustom) 1 else 0,
                             startAction = { IconStylePreferenceIcon(Icons.Rounded.RoundedCorner) },

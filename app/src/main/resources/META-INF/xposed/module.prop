@@ -1,6 +1,6 @@
 name=MonoIcon
-version=2.5.0
-versionCode=7
+version=2.6.0
+versionCode=8
 author=Jerrey
 description=Convert HyperOS app icons to monochrome Material You themed icons
 minApiVersion=102
