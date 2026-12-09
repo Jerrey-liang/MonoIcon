@@ -246,6 +246,12 @@ class IconThemeHook : XposedModule() {
         CircleIconHooks.install(this, cl)
         // Phase 10: recents task icons — same themed drawable as the desktop.
         HookRegistry.install("RecentsIcon", required = false) { installRecentsIcon(cl) }
+        // App-drawer search: the suggestion panel shown when the search field is
+        // focused sets the ShortcutInfo's own icon on a plain ImageView, so it
+        // never reaches ShortcutIcon.setIconDrawable (Hook 5).
+        HookRegistry.install("DrawerSearchSuggestions", required = false) {
+            installDrawerSearchSuggestions(cl)
+        }
 
         android.util.Log.i(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
         android.util.Log.i(TAG, HookRegistry.statusReport())
@@ -880,6 +886,66 @@ class IconThemeHook : XposedModule() {
             if (isMonoAnimationDrawable(bField.get(layer) as? Drawable)) return true
         } catch (_: Throwable) { }
         return false
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // App-drawer search suggestions (ZeroMaskAdapter)
+    //
+    // `RecommendAppsViewHolder.onBindHolder(AppInfo, int)` copies
+    // `AppInfo.getIconDrawable()` — the launcher's original colored icon — into
+    // the holder's `icon` ImageView; `lambda$onBindHolder$0(AppInfo, Drawable)`
+    // does the same later when the icon had to be fetched first. Neither goes
+    // through ShortcutIcon, so after either returns the ImageView is re-themed
+    // with the same raw-APK pipeline the desktop uses.
+    // ═══════════════════════════════════════════════════════════════
+
+    private fun installDrawerSearchSuggestions(cl: ClassLoader) {
+        val holderClass = cl.loadClass(
+            "com.miui.home.launcher.allapps.search.ZeroMaskAdapter\$RecommendAppsViewHolder"
+        )
+        val appInfoClass = cl.loadClass("com.miui.home.launcher.AppInfo")
+        val iconField = holderClass.getDeclaredField("icon").apply { isAccessible = true }
+        val bind = holderClass.getDeclaredMethod("onBindHolder", appInfoClass, Integer.TYPE)
+        deoptimize(bind)
+        HookRegistry.intercept(this, bind) { chain: Chain ->
+            val result = chain.proceed()
+            themeSuggestionIcon(iconField, chain.thisObject, chain.getArg(0))
+            result
+        }
+        // Synthetic lambda name can change between launcher builds: best effort.
+        runCatching {
+            val late = holderClass.getDeclaredMethod(
+                "lambda\$onBindHolder\$0", appInfoClass, Drawable::class.java,
+            )
+            deoptimize(late)
+            HookRegistry.intercept(this, late) { chain: Chain ->
+                val result = chain.proceed()
+                themeSuggestionIcon(iconField, chain.thisObject, chain.getArg(0))
+                result
+            }
+        }
+    }
+
+    private fun themeSuggestionIcon(iconField: java.lang.reflect.Field, holder: Any?, info: Any?) {
+        if (!ConfigManager.isEnabled()) return
+        try {
+            val image = iconField.get(holder) as? android.widget.ImageView ?: return
+            if (image.drawable is ColoredMonochromeDrawable) return
+            val identity = IdentityResolver.resolveLauncherInfo(info) ?: return
+            ConfigManager.refreshIconPreferences()
+            val request = LauncherIconRequest(
+                identity.component, identity.user, image.resources.displayMetrics.densityDpi,
+                image.resources.configuration.hashCode(),
+            )
+            val raw = LauncherLargeIconSource.capture(image.context, request) { captured, drawable ->
+                extractEarlyIconColor(captured, drawable, "RawAPKResource")
+            } ?: return
+            val themed = LauncherIconRenderer.build(request, raw) ?: return
+            image.setImageDrawable(themed.drawable)
+        } catch (t: Throwable) {
+            // never break the suggestion panel: it keeps the original icon
+            logd(TAG) { "[DrawerSearch] theming failed: ${t.message}" }
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════
