@@ -165,6 +165,14 @@ class AospMonochromeMaskStrategy(
      * Closest available equivalent to AOSP's BaseIconFactory.iconBitmapSize.
      */
     private fun aospTargetSize(source: Drawable, display: Drawable): Int {
+        // Some APKs ship 2000px+ launcher icons. A mask that large is never shown
+        // at that size (a 2x2 icon is about 500px) but costs ~20 MB, which is
+        // more than the whole generated-icon cache, so it was re-rendered on the
+        // UI thread at every bind. Cap it at the largest on-screen size.
+        return rawTargetSize(source, display).coerceAtMost(MAX_TARGET_SIZE)
+    }
+
+    private fun rawTargetSize(source: Drawable, display: Drawable): Int {
         val bitmap = (source as? BitmapDrawable)?.bitmap
         if (bitmap != null && !bitmap.isRecycled) {
             return maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
@@ -201,6 +209,9 @@ class AospMonochromeMaskStrategy(
 
     companion object {
         private const val TAG = "MonoIcon.AospMask"
+
+        /** Largest mask edge ever drawn: a 2x2 launcher icon is about 500 px. */
+        private const val MAX_TARGET_SIZE = 512
 
         internal fun hasUsableGlyph(mask: Bitmap, tonal: Boolean = false): Boolean {
             val pixels = IntArray(mask.width * mask.height)
