@@ -42,6 +42,7 @@ import com.jerrey.monoicon.ui.settings.rememberNavigationBadges
 import com.jerrey.monoicon.ui.settings.settingsText
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
+import com.jerrey.monoicon.ui.systemPrefersJapanese
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -117,7 +118,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val activity = LocalActivity.current
     var language by rememberSaveable { mutableStateOf(AppLanguage.fromId(ConfigManager.getLanguageFromUi())) }
-    val strings = stringsFor(language, systemPrefersChinese(context))
+    val strings = stringsFor(language, systemPrefersChinese(context), systemPrefersJapanese(context))
     val settings by UiPreferences.state.collectAsState()
     val routes = rememberSaveable(saver = RouteSaver) { navBackStackOf(AppRoute.MAIN) }
     fun open(route: AppRoute) { if (route !in routes) routes.add(route) }

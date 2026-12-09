@@ -12,7 +12,8 @@ import androidx.compose.runtime.compositionLocalOf
 enum class AppLanguage(val id: String) {
     SYSTEM("system"),
     CHINESE("zh"),
-    ENGLISH("en");
+    ENGLISH("en"),
+    JAPANESE("ja");
 
     companion object {
         fun fromId(id: String?): AppLanguage =
@@ -42,6 +43,7 @@ data class AppStrings(
     val languageSystem: String,
     val languageChinese: String,
     val languageEnglish: String,
+    val languageJapanese: String,
     val lawnicons: String,
     val lawniconsSummary: String,
     val lawniconsApps: String,
@@ -106,7 +108,7 @@ data class AppStrings(
     val back: String,
 )
 
-private val ZH = AppStrings(
+internal val ZH = AppStrings(
     overview = "主页",
     moduleSettings = "模块设置",
     iconStyle = "图标样式",
@@ -124,6 +126,7 @@ private val ZH = AppStrings(
     languageSystem = "跟随系统",
     languageChinese = "简体中文",
     languageEnglish = "English",
+    languageJapanese = "日本語",
     lawnicons = "Lawnicons 图标优先",
     lawniconsSummary = "为已选择的应用优先使用内置 Lawnicons 图标",
     lawniconsApps = "应用图标定制",
@@ -188,7 +191,7 @@ private val ZH = AppStrings(
     back = "返回",
 )
 
-private val EN = AppStrings(
+internal val EN = AppStrings(
     overview = "Home",
     moduleSettings = "Module settings",
     iconStyle = "Icon style",
@@ -206,6 +209,7 @@ private val EN = AppStrings(
     languageSystem = "System default",
     languageChinese = "简体中文",
     languageEnglish = "English",
+    languageJapanese = "日本語",
     lawnicons = "Prefer Lawnicons",
     lawniconsSummary = "Prefer the bundled Lawnicons glyphs for selected apps",
     lawniconsApps = "App icon customization",
@@ -270,12 +274,41 @@ private val EN = AppStrings(
     back = "Back",
 )
 
-/** Strings for [language], resolving [AppLanguage.SYSTEM] to the given system locale. */
-fun stringsFor(language: AppLanguage, systemIsChinese: Boolean): AppStrings = when (language) {
+/**
+ * Japanese strings. Starts as the English set so the app builds while the
+ * translation is filled in field by field with `EN.copy(...)`.
+ */
+internal val JA: AppStrings = EN.copy()
+
+/**
+ * Strings for [language], resolving [AppLanguage.SYSTEM] to the given system
+ * locale. Chinese wins over Japanese if a caller reports both.
+ */
+fun stringsFor(
+    language: AppLanguage,
+    systemIsChinese: Boolean,
+    systemIsJapanese: Boolean = false,
+): AppStrings = when (language) {
     AppLanguage.CHINESE -> ZH
     AppLanguage.ENGLISH -> EN
-    AppLanguage.SYSTEM -> if (systemIsChinese) ZH else EN
+    AppLanguage.JAPANESE -> JA
+    AppLanguage.SYSTEM -> when {
+        systemIsChinese -> ZH
+        systemIsJapanese -> JA
+        else -> EN
+    }
 }
+
+/** Language of a strings set, for screens that keep their own per-language tables. */
+enum class UiLanguage { CHINESE, JAPANESE, ENGLISH }
+
+/** Resolves which [UiLanguage] these strings are. Anything unrecognised is English. */
+val AppStrings.uiLanguage: UiLanguage
+    get() = when (this) {
+        ZH -> UiLanguage.CHINESE
+        JA -> UiLanguage.JAPANESE
+        else -> UiLanguage.ENGLISH
+    }
 
 /** Current UI strings; provided by the app root and read by every screen. */
 val LocalStrings = compositionLocalOf { ZH }
