@@ -72,6 +72,23 @@ object IdentityResolver {
     }
 
     /**
+     * Same as [resolveLauncher] for a surface that holds the ShortcutInfo itself
+     * rather than a ShortcutIcon view (e.g. the app-drawer search suggestions).
+     */
+    fun resolveLauncherInfo(info: Any?): LauncherIdentity? {
+        if (info == null) return null
+        return try {
+            val infoClass = info.javaClass
+            val component = methodOf(infoClass, "getComponentName")?.invoke(info) as? ComponentName
+                ?: return null
+            val user = methodOf(infoClass, "getUser")?.invoke(info) as? UserHandle ?: return null
+            LauncherIdentity("${component.packageName}/${component.className}", user)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
      * Slow path: the ShortcutInfo class is only discoverable from a live
      * instance, so the plan is built on the first bind that reaches one.
      *
