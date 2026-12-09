@@ -218,7 +218,7 @@ internal fun hookStatusText(status: String, hit: Boolean?, language: UiLanguage)
     fun word(zh: String, ja: String, en: String) = language.pick(zh, ja, en)
     return when (status.lowercase()) {
         "installed" -> when (hit) {
-            true -> word("已安装并触发", "インストール済みで実行を確認", "Installed and observed")
+            true -> word("已安装并触发", "実行確認済み", "Installed and observed")
             false -> word("已安装，尚未触发", "インストール済み、初回実行を待機中", "Installed, awaiting first hit")
             null -> word("已安装", "インストール済み", "Installed")
         }

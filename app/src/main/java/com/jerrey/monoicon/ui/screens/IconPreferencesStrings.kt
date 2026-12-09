@@ -14,12 +14,12 @@ internal class IconPreferencesStrings(private val uiLanguage: UiLanguage) {
         UiLanguage.JAPANESE -> ja
         UiLanguage.ENGLISH -> en
     }
-    val defaultStyle = text("默认图标风格", "Default icon style", "デフォルトのアイコンスタイル")
+    val defaultStyle = text("默认图标风格", "Default icon style", "標準スタイル")
     val defaultStyleSummary = text("设置应用默认优先使用的图标资源", "Choose the preferred icon source for apps", "アプリに優先して使用するアイコンの取得元を設定します")
     val perAppTitle = text("应用图标定制", "App icon customization", "アプリアイコンのカスタマイズ")
     val perAppPermissionRequired = text("需授权读取已安装应用列表", "Permission to read installed apps is required", "インストール済みアプリの一覧を読み取る権限が必要です")
     val perAppGrantPermission = text("授权读取已安装应用列表", "Allow access to installed apps", "インストール済みアプリへのアクセスを許可")
-    val generatedBorderOnly = text("仅作用于 MonoIcon 生成图标", "For MonoIcon generated icons only", "MonoIcon で生成されたアイコンにのみ適用されます")
+    val generatedBorderOnly = text("仅作用于 MonoIcon 生成图标", "For MonoIcon generated icons only", "MonoIcon 生成アイコンのみ")
     val artworkRoundness = text("图案圆角", "Artwork roundness", "図柄の角丸")
     val artworkRoundnessSummary = text("调整 MonoIcon 生成图标内层图案的圆角", "Round the inner artwork of MonoIcon generated icons", "MonoIcon で生成されたアイコンの内側の図柄の角丸を調整します")
     val artworkNoRoundness = text("无圆角", "No rounding", "角丸なし")
@@ -35,8 +35,8 @@ internal class IconPreferencesStrings(private val uiLanguage: UiLanguage) {
     fun followDefaultStyle(style: IconSourceStyle) = text("跟随默认(${styleName(style)})", "Follow default (${styleName(style)})", "デフォルトに従う(${styleName(style)})")
     val customMatchesDefault = text("独立设置，当前与默认风格相同", "Custom setting; currently matches the default style", "個別設定です。現在はデフォルトのスタイルと同じです")
     val custom = text("自定义", "Custom", "カスタム")
-    val nativeStyle = text("应用原生", "App native", "アプリのネイティブ")
-    val nativeGeneratedStyle = text("原生 → MonoIcon", "Native → MonoIcon", "ネイティブ → MonoIcon")
+    val nativeStyle = text("应用原生", "App native", "アプリ標準")
+    val nativeGeneratedStyle = text("原生 → MonoIcon", "Native → MonoIcon", "アプリ標準 → MonoIcon")
     val lawniconsStyle = "Lawnicons"
     val generatedStyle = text("MonoIcon 生成", "MonoIcon generated", "MonoIcon 生成")
     val iconStyle = text("图标风格", "Icon style", "アイコンスタイル")
@@ -72,10 +72,10 @@ internal class IconPreferencesStrings(private val uiLanguage: UiLanguage) {
     }
     fun styleSummary(style: IconSourceStyle, allowLawniconsFallback: Boolean = true): String = when (style) {
         IconSourceStyle.NATIVE -> if (allowLawniconsFallback)
-            text("优先使用应用自带的主题化图标；缺失时使用 Lawnicons，再缺失时由 MonoIcon 生成", "Prefer the app's native themed icon, then Lawnicons, then MonoIcon generation", "アプリ内蔵のテーマ対応アイコンを優先し、ない場合は Lawnicons を使用し、それもない場合は MonoIcon で生成します")
-        else text("优先使用应用自带的主题化图标；缺失时由 MonoIcon 生成", "Prefer the app's native themed icon, then MonoIcon generation", "アプリ内蔵のテーマ対応アイコンを優先し、ない場合は MonoIcon で生成します")
-        IconSourceStyle.NATIVE_GENERATED -> text("优先使用应用自带的主题化图标；缺失时直接由 MonoIcon 生成", "Prefer the app's native themed icon, then MonoIcon generation directly", "アプリ内蔵のテーマ対応アイコンを優先し、ない場合はすぐに MonoIcon で生成します")
-        IconSourceStyle.LAWNICONS -> text("优先使用 Lawnicons；缺失时依次使用应用原生主题化图标、MonoIcon 生成", "Prefer Lawnicons, then the app's native themed icon, then MonoIcon generation", "Lawnicons を優先し、ない場合は順にアプリ内蔵のテーマ対応アイコン、MonoIcon で生成します")
+            text("优先使用应用自带的主题化图标；缺失时使用 Lawnicons，再缺失时由 MonoIcon 生成", "Prefer the app's native themed icon, then Lawnicons, then MonoIcon generation", "アプリ内蔵、Lawnicons、MonoIcon 生成の順に使います")
+        else text("优先使用应用自带的主题化图标；缺失时由 MonoIcon 生成", "Prefer the app's native themed icon, then MonoIcon generation", "アプリ内蔵、MonoIcon 生成の順に使います")
+        IconSourceStyle.NATIVE_GENERATED -> text("优先使用应用自带的主题化图标；缺失时直接由 MonoIcon 生成", "Prefer the app's native themed icon, then MonoIcon generation directly", "アプリ内蔵を優先し、なければ MonoIcon で生成します")
+        IconSourceStyle.LAWNICONS -> text("优先使用 Lawnicons；缺失时依次使用应用原生主题化图标、MonoIcon 生成", "Prefer Lawnicons, then the app's native themed icon, then MonoIcon generation", "Lawnicons、アプリ内蔵、MonoIcon 生成の順に使います")
         IconSourceStyle.GENERATED -> text("始终由 MonoIcon 处理应用原始图标", "Always let MonoIcon process the app's original icon", "常に MonoIcon でアプリの元のアイコンを処理します")
     }
 }
