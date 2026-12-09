@@ -354,6 +354,14 @@ class IconThemeHook : XposedModule() {
      * Silent no-op when the hook target is not a View (e.g. Hook 7).
      */
     private fun ensurePackageChangeReceiver(view: Any?) {
+        // The cache key carries the VIEW's density and configuration, which differ
+        // from the application context's, so the prewarm must use a view context.
+        if (!prewarmStarted.get()) {
+            val viewContext = (view as? android.view.View)?.context
+            if (viewContext != null && prewarmStarted.compareAndSet(false, true)) {
+                startIconPrewarm(viewContext)
+            }
+        }
         if (packageReceiverRegistered) return
         val context = try {
             (view as? android.view.View)?.context
@@ -362,6 +370,8 @@ class IconThemeHook : XposedModule() {
         } ?: return
         initializeLauncherResources(context)
     }
+
+    private val prewarmStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun initializeLauncherResources(context: Context) {
         synchronized(packageReceiverLock) {
@@ -379,6 +389,42 @@ class IconThemeHook : XposedModule() {
                 // isolation — registration must never crash the launcher
             }
         }
+    }
+
+    /**
+     * Captures and renders every launchable icon on a background thread right
+     * after the launcher starts, so the first drawer scroll binds from cache
+     * instead of rendering masks on the UI thread. Same request shape as the
+     * bind path ([context] is the view context the hook sees); best effort.
+     */
+    private fun startIconPrewarm(context: Context) {
+        Thread({
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java)
+                    ?: return@Thread
+                val userManager = context.getSystemService(android.os.UserManager::class.java)
+                    ?: return@Thread
+                val density = context.resources.displayMetrics.densityDpi
+                val configHash = context.resources.configuration.hashCode()
+                for (user in userManager.userProfiles) {
+                    for (info in launcherApps.getActivityList(null, user)) {
+                        val component = info.componentName
+                        val request = LauncherIconRequest(
+                            "${component.packageName}/${component.className}", user, density, configHash,
+                        )
+                        val raw = LauncherLargeIconSource.capture(context, request) { capturedInfo, drawable ->
+                            extractEarlyIconColor(capturedInfo, drawable, "RawAPKResource")
+                        }
+                        // Only the exact view-shaped request is rendered ahead:
+                        // IconProvider captures use another density/configuration.
+                        if (raw != null) LauncherIconRenderer.prewarm(request, raw)
+                    }
+                }
+            } catch (_: Throwable) {
+                // best effort: binds still render on demand
+            }
+        }, "MonoIcon-Prewarm").apply { isDaemon = true }.start()
     }
 
     /**

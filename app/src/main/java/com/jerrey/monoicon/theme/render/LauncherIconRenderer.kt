@@ -109,6 +109,23 @@ object LauncherIconRenderer {
     }
 
     /**
+     * Renders the recipe for a freshly captured raw icon on the calling
+     * (worker) thread, so the UI-thread [build] that follows is a cache hit.
+     * [source] must be the same raw drawable [build] will receive, because the
+     * cache key reads its bounds and size. Never throws.
+     */
+    fun prewarm(request: LauncherIconRequest, source: Drawable) {
+        try {
+            ConfigManager.refreshIconPreferences()
+            results.getOrCreate(keyOf(request, source)) {
+                ThemedIconBuilder.recipe(source, request.identity)
+            }
+        } catch (_: Throwable) {
+            // Best effort: the UI-thread build still renders on a miss.
+        }
+    }
+
+    /**
      * Runs [capture] at most once for [request] while a capture is in flight.
      *
      * A null result is never retained, so a component whose icon failed to load
