@@ -27,8 +27,13 @@ import com.jerrey.monoicon.config.ConfigManager
  */
 object LauncherIconRenderer {
 
-    /** Fraction of the heap the generated icons may occupy (mirrors MonochromeCache). */
-    private const val MAX_WEIGHT_DIVISOR = 16
+    /**
+     * Fraction of the heap the generated icons may occupy. It must hold every
+     * launchable icon's mask (about 30 MB for ~150 apps): a smaller budget makes
+     * a fast drawer fling evict masks it is about to need and re-render them on
+     * the UI thread.
+     */
+    private const val MAX_WEIGHT_DIVISOR = 6
 
     /** Bounds for both tiers: a launcher shows far fewer icons than this at once. */
     private const val MAX_ENTRIES = 512
@@ -106,6 +111,23 @@ object LauncherIconRenderer {
             ThemedIconBuilder.recipe(source, request.identity)
         } ?: return null
         return ThemedIconBuilder.drawable(recipe)
+    }
+
+    /**
+     * Renders the recipe for a freshly captured raw icon on the calling
+     * (worker) thread, so the UI-thread [build] that follows is a cache hit.
+     * [source] must be the same raw drawable [build] will receive, because the
+     * cache key reads its bounds and size. Never throws.
+     */
+    fun prewarm(request: LauncherIconRequest, source: Drawable) {
+        try {
+            ConfigManager.refreshIconPreferences()
+            results.getOrCreate(keyOf(request, source)) {
+                ThemedIconBuilder.recipe(source, request.identity)
+            }
+        } catch (_: Throwable) {
+            // Best effort: the UI-thread build still renders on a miss.
+        }
     }
 
     /**
