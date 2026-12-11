@@ -19,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.AppIconOverrides
-import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.UiLanguage
@@ -57,14 +55,13 @@ fun IconStyleParameterScreen(parameter: IconStyleParameter, onBack: () -> Unit) 
     var border by remember { mutableIntStateOf((ConfigManager.getGeneratedIconBorderRatioFromUi() * 100).roundToInt()) }
     var artworkRoundness by remember { mutableIntStateOf(ConfigManager.getGeneratedArtworkRoundnessPercentFromUi()) }
     var artworkFollowRoundness by remember { mutableStateOf(ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi()) }
-    var sourceStyle by remember { mutableStateOf(ConfigManager.getDefaultIconSourceStyleFromUi()) }
+    var sourceChain by remember { mutableStateOf(ConfigManager.getDefaultIconSourceChainFromUi()) }
     var colorEngine by remember { mutableStateOf(ConfigManager.getColorEngineIdFromUi()) }
     var variant by remember { mutableStateOf(ConfigManager.getVariantIdFromUi()) }
     var dragging by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var restartHint by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val allowLawniconsFallback = ConfigManager.permitsLawniconsFallbackFromUi(null, AppIconOverrides())
     DisposableEffect(parameter) {
         val listener: (String?) -> Unit = { key ->
             scope.launch {
@@ -73,10 +70,10 @@ fun IconStyleParameterScreen(parameter: IconStyleParameter, onBack: () -> Unit) 
                 if (!dragging || parameter != IconStyleParameter.BORDER) border = (ConfigManager.getGeneratedIconBorderRatioFromUi() * 100).roundToInt()
                 if (!dragging || parameter != IconStyleParameter.ARTWORK_ROUNDNESS) artworkRoundness = ConfigManager.getGeneratedArtworkRoundnessPercentFromUi()
                 artworkFollowRoundness = ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi()
-                sourceStyle = ConfigManager.getDefaultIconSourceStyleFromUi()
+                sourceChain = ConfigManager.getDefaultIconSourceChainFromUi()
                 colorEngine = ConfigManager.getColorEngineIdFromUi()
                 variant = ConfigManager.getVariantIdFromUi()
-                if (key == null || key == "default_icon_source_style" || key == "lawnicons_enabled") revision++
+                if (key == null) revision++
             }
         }
         ConfigManager.addOnConfigChangedListener(listener)
@@ -93,9 +90,7 @@ fun IconStyleParameterScreen(parameter: IconStyleParameter, onBack: () -> Unit) 
                 sizePercent = size,
                 colorEngineId = colorEngine,
                 variantId = variant,
-                lawniconsEnabled = sourceStyle == IconSourceStyle.LAWNICONS,
-                sourceStyle = sourceStyle,
-                allowLawniconsFallback = allowLawniconsFallback,
+                sourceChain = sourceChain,
                 configRevision = revision,
                 generatedIconBorderRatio = border / 100f,
                 generatedArtworkRadiusFraction = if (artworkFollowRoundness) 0.25f + roundness / 400f else artworkRoundness / 200f,

@@ -33,8 +33,7 @@ object BuiltinThemes {
     /**
      * AOSP Default — matches AOSP android15-release's themed icon pipeline.
      *
-     * Mask: unified AospMonochromeMaskStrategy (NATIVE > AOSP edge-flip,
-     * same for desktop and folder previews — same as AOSP).
+     * Mask: the configured source chain, shared by desktop and folder previews.
      * Color: AOSP themed-icon tone mapping (primary 30/90, secondary 20).
      */
     val PIXEL_DEFAULT = ThemeDefinition(

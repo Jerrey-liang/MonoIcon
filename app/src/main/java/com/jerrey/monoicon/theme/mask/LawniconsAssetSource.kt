@@ -138,7 +138,7 @@ internal class ApkAssetBundle(private val apkPath: String) : LawniconsBundle {
 }
 
 /**
- * Lawnicons 掩码查找层（LAWNICONS → NATIVE → AOSP → LUMA）。
+ * Lawnicons 掩码查找层。
  *
  * ## 几何约定（重要）
  * bundle 内的 PNG 由**原始 SVG**直接渲染为 768×768（内容占画布约 67–83%），
@@ -158,7 +158,7 @@ internal class ApkAssetBundle(private val apkPath: String) : LawniconsBundle {
  * 是按 adaptive 前景约定绘制的，×1.5 才正确）。
  *
  * 任何失败（未初始化、assets 缺失、解码失败、entry 缺失）都返回 null，
- * 由策略层继续走既有 AOSP 分支 —— 该层永远不能让图标消失。
+ * 由图标来源调度逻辑继续尝试下一来源。
  */
 object LawniconsAssetSource {
 
@@ -284,6 +284,10 @@ object LawniconsAssetSource {
         val cacheKey = "lawnicons|${loaded.version()}|$asset|$size"
         cache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { return it }
         val mask = decodeMask(asset, size) { loaded.open(it) } ?: return null
+        if (!AospMonochromeMaskStrategy.hasUsableGlyph(mask)) {
+            mask.recycle()
+            return null
+        }
         cache.put(cacheKey, mask)
         return mask
     }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -13,13 +14,14 @@ import android.util.LruCache
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LabMonochromeExtractor
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
-import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
-import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
+import com.jerrey.monoicon.theme.mask.PackageIconEligibility
+import com.jerrey.monoicon.theme.mask.PerfectIcons
 import java.text.Collator
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +38,11 @@ data class LawniconsApp(
     val identity: String,
     val hasNativeMonochrome: Boolean = false,
     val hasLawnicons: Boolean = false,
+    val hasPerfectIcons: Boolean = false,
 )
 
 /** Package queries and icon generation never run on the Compose/UI thread. */
 object LawniconsAppsRepository {
-    private const val PREVIEW_SIZE = 192
     private val previewWorkers = Semaphore(2)
     private val previewGeneration = AtomicLong()
     private data class OriginalIconKey(val generation: Long, val identity: String, val size: Int)
@@ -56,7 +58,7 @@ object LawniconsAppsRepository {
         val generation: Long,
         val identity: String,
         val settings: EffectiveIconStyle,
-        val allowLawniconsFallback: Boolean,
+        val perfectRevision: Long,
         val foreground: Int,
         val background: Int,
     )
@@ -75,7 +77,7 @@ object LawniconsAppsRepository {
             val size = context.resources.getDimensionPixelSize(android.R.dimen.app_icon_size).coerceAtLeast(1)
             val key = OriginalIconKey(previewGeneration.get(), app.identity, size)
             originalIcons.get(key)?.let { return@withPermit it }
-            val source = runCatching { loadSourceIcon(context.packageManager, app) }
+            val source = runCatching { loadSourceIcon(context.packageManager, app.packageName, app.identity) }
                 .getOrElse { context.packageManager.defaultActivityIcon.mutate() }
             val drawable = prepareOriginalIcon(source, size)
             Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
@@ -105,7 +107,7 @@ object LawniconsAppsRepository {
             val identity = ComponentName(pkg, info.name).flattenToString()
             val label = runCatching { entry.loadLabel(pm).toString() }.getOrDefault(pkg).ifBlank { pkg }
             val app = LawniconsApp(pkg, label, identity)
-            readAppResources(pm, app)
+            readAppResources(appContext, app, info)
         }
         val collator = Collator.getInstance()
         apps.sortedWith { first, second ->
@@ -123,7 +125,7 @@ object LawniconsAppsRepository {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
         val launchers = queryLauncherActivities(pm, intent)
         if (launchers.isEmpty()) {
-            app.copy(hasNativeMonochrome = false, hasLawnicons = false)
+            app.copy(hasNativeMonochrome = false, hasLawnicons = false, hasPerfectIcons = false)
         } else {
             val entry = selectRepresentativeLauncher(pm, app.packageName, launchers)
             val info = entry.activityInfo
@@ -132,7 +134,7 @@ object LawniconsAppsRepository {
                     .ifBlank { app.packageName },
                 identity = ComponentName(info.packageName, info.name).flattenToString(),
             )
-            readAppResources(pm, refreshed)
+            readAppResources(appContext, refreshed, info)
         }
     }
 
@@ -163,10 +165,16 @@ object LawniconsAppsRepository {
         } ?: entries.first()
     }
 
-    private fun readAppResources(pm: PackageManager, app: LawniconsApp): LawniconsApp {
-        val native = runCatching { hasUsableNativeMonochrome(loadSourceIcon(pm, app)) }.getOrDefault(false)
-        return app.copy(hasNativeMonochrome = native,
-            hasLawnicons = LawniconsAssetSource.hasAvailableMask(app.identity))
+    private fun readAppResources(context: Context, app: LawniconsApp, activity: ActivityInfo): LawniconsApp {
+        val native = runCatching {
+            hasUsableNativeMonochrome(loadSourceIcon(context.packageManager, app.packageName, activity))
+        }.getOrDefault(false)
+        return app.copy(
+            hasNativeMonochrome = native,
+            hasLawnicons = LawniconsAssetSource.hasAvailableMask(app.identity),
+            hasPerfectIcons = PackageIconEligibility.usesApplicationIcon(activity) &&
+                PerfectIcons.isSupported(context, app.packageName),
+        )
     }
 
     /** Match the render pipeline: empty and solid monochrome placeholders are not authored sources. */
@@ -193,47 +201,39 @@ object LawniconsAppsRepository {
             previewWorkers.withPermit {
                 currentCoroutineContext().ensureActive()
                 initializeColors(context.applicationContext)
-                LawniconsAssetSource.init(context.applicationContext)
                 val colors = PixelMonetColorEngine.getIconColors()
                 // Resolve drafts against global defaults, including individual resets.
                 val settings = overrides.resolve(ConfigManager.getEffectiveIconStyleFromUi(null))
-                val allowLawnicons = ConfigManager.permitsLawniconsFallbackFromUi(app.identity, overrides)
-                val key = PreviewKey(previewGeneration.get(), app.identity, settings, allowLawnicons,
+                val perfectRevision = if (IconSource.PERFECT_ICONS in settings.sourceChain.enabled)
+                    PerfectIcons.revision(app.packageName) else 0L
+                val key = PreviewKey(previewGeneration.get(), app.identity, settings, perfectRevision,
                     colors.foreground, colors.background)
                 previews.get(key)?.let { return@withPermit it }
-                val source = loadSourceIcon(context.packageManager, app)
-                val generated = AospMonochromeMaskStrategy(
-                    generatedBorderRatio = settings.generatedBorderRatio,
-                    sourceStyle = settings.style,
-                    allowLawniconsFallback = allowLawnicons,
-                ).generate(source, app.identity)
-                val mask = generated?.mask
-                val drawable = if (mask == null) source else ColoredMonochromeDrawable(
-                    mask, colors.foreground, colors.background,
+                val examples = IconStylePreviewRepository.loadAppExample(context, app, settings.sourceChain)
+                val bitmap = IconStylePreviewRepository.renderExamples(
+                    examples, colors,
                     roundnessPercent = settings.roundnessPercent,
-                    generatedArtworkRadiusFraction = settings.generatedArtworkRadiusFraction,
                     sizePercent = settings.sizePercent,
-                    dynamicColors = false,
-                    generatedBorderRatio = settings.generatedBorderRatio,
-                    adjustGeneratedBorder = adjustsGeneratedBorder(generated.source),
-                    tonal = generated.tonal,
-                )
+                    generatedIconBorderRatio = settings.generatedBorderRatio,
+                    generatedArtworkRadiusFraction = settings.generatedArtworkRadiusFraction,
+                ).singleOrNull() ?: return@withPermit null
                 currentCoroutineContext().ensureActive()
-                Bitmap.createBitmap(PREVIEW_SIZE, PREVIEW_SIZE, Bitmap.Config.ARGB_8888).also { bitmap ->
-                    drawable.setBounds(0, 0, PREVIEW_SIZE, PREVIEW_SIZE)
-                    drawable.draw(Canvas(bitmap))
-                    if (key.generation == previewGeneration.get()) previews.put(key, bitmap)
-                }
+                if (key.generation == previewGeneration.get()) previews.put(key, bitmap)
+                bitmap
             }
         }
 
-    private fun loadSourceIcon(pm: PackageManager, app: LawniconsApp): Drawable {
-        val component = ComponentName.unflattenFromString(app.identity)
-        val activity = component?.let {
+    internal fun findActivityInfo(pm: PackageManager, identity: String): ActivityInfo? =
+        ComponentName.unflattenFromString(identity)?.let {
             runCatching { pm.getActivityInfo(it, PackageManager.ComponentInfoFlags.of(0)) }.getOrNull()
         }
+
+    internal fun loadSourceIcon(pm: PackageManager, packageName: String, identity: String): Drawable =
+        loadSourceIcon(pm, packageName, findActivityInfo(pm, identity))
+
+    internal fun loadSourceIcon(pm: PackageManager, packageName: String, activity: ActivityInfo?): Drawable {
         val info = activity?.applicationInfo
-            ?: pm.getApplicationInfo(app.packageName, PackageManager.ApplicationInfoFlags.of(0))
+            ?: pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
         val iconId = activity?.iconResource?.takeIf { it != 0 } ?: info.icon
         // Preserve the original AdaptiveIconDrawable layers, matching export.
         return if (iconId != 0) pm.getResourcesForApplication(info).getDrawable(iconId, null).mutate()

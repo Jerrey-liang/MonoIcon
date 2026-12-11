@@ -11,7 +11,9 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
 import com.jerrey.monoicon.config.EffectiveIconStyle
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.legacyIconSourceChain
 import com.jerrey.monoicon.theme.render.IconShape
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import com.jerrey.monoicon.theme.mask.MaskStrategy
@@ -78,7 +80,7 @@ class ConfigManagerUiBridgeInstrumentedTest {
             .commit()
 
         assertFalse(ConfigManager.isEnabled())
-        assertFalse(ConfigManager.isLawniconsEnabled())
+        assertFalse(IconSource.LAWNICONS in ConfigManager.getEffectiveIconStyle(null).sourceChain.enabled)
         assertTrue("legacy notification opt-out no longer disables app icons", ConfigManager.isNotificationIconsEnabled())
         assertTrue(ConfigManager.isNotificationIconsEnabledFromUi())
         assertEquals(IconShape.CIRCLE, ConfigManager.iconShape())
@@ -141,8 +143,9 @@ class ConfigManagerUiBridgeInstrumentedTest {
         ConfigManager.setEnabled(false)
         ConfigManager.setThemeId("test_theme")
         ConfigManager.setVariantId("  EXPRESSIVE  ")
-        ConfigManager.setLawniconsEnabled(false)
-        ConfigManager.setLawniconsEnabledForPackage("app.disabled", false)
+        val chain = IconSourceChain.DEFAULT.move(IconSource.PERFECT_ICONS, -1)
+        ConfigManager.setDefaultIconSourceChain(chain)
+        ConfigManager.setAppIconOverrides("app.disabled", AppIconOverrides(chain.withEnabled(IconSource.PERFECT_ICONS, false)))
         ConfigManager.setColorEngineId(" MATERIAL_3 ")
         ConfigManager.setCircleIconsEnabled(true)
         ConfigManager.setGeneratedArtworkRoundnessPercent(42)
@@ -151,14 +154,15 @@ class ConfigManagerUiBridgeInstrumentedTest {
         ConfigManager.setLanguage("zh")
 
         assertEquals(
-            listOf("enabled", "theme_id", "variant_id", "lawnicons_enabled", "lawnicons_disabled_packages", "color_engine_id", "circle_icons", "generated_artwork_roundness_percent", "generated_artwork_follow_icon_roundness", "notification_icons", "ui_language"),
+            listOf("enabled", "theme_id", "variant_id", "default_icon_source_chain", "app_icon_overrides", "color_engine_id", "circle_icons", "generated_artwork_roundness_percent", "generated_artwork_follow_icon_roundness", "notification_icons", "ui_language"),
             observed,
         )
         assertEquals("expressive", local.getString("variant_id", null))
         assertFalse(local.getBoolean("enabled", true))
         assertTrue(local.getBoolean("circle_icons", false))
-        assertFalse(local.getBoolean("lawnicons_enabled", true))
-        assertEquals(setOf("app.disabled"), local.getStringSet("lawnicons_disabled_packages", emptySet()))
+        assertEquals(chain.encode(), local.getString(ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, null))
+        assertEquals(chain.withEnabled(IconSource.PERFECT_ICONS, false),
+            ConfigManager.getAppIconOverridesFromUi("app.disabled").sourceChain)
         assertEquals("material_3", ConfigManager.getColorEngineId())
         assertTrue("legacy setter migrates notification icons to enabled", local.getBoolean("notification_icons", false))
         assertEquals("test_theme", local.getString("theme_id", null))
@@ -259,28 +263,25 @@ class ConfigManagerUiBridgeInstrumentedTest {
     }
 
     @Test
-    fun offlinePerAppChoicesSurviveGlobalOffAndDelayedBind() {
-        assertTrue("new matches are allowed by default", ConfigManager.isLawniconsEnabledForPackageFromUi("app.new"))
-        ConfigManager.setLawniconsEnabledForPackage("app.disabled/.Main", false)
-        ConfigManager.setLawniconsEnabledForPackage("app.other", false)
-        val snapshot = ConfigManager.getLawniconsDisabledPackagesFromUi()
-        ConfigManager.setLawniconsEnabled(false)
-        assertTrue("global off retains app selection", ConfigManager.isLawniconsEnabledForPackageFromUi("app.new"))
-        assertFalse(ConfigManager.isLawniconsEnabledForPackage("app.new"))
-        ConfigManager.setLawniconsEnabledForPackage("app.other", true)
-        assertEquals("getter returns a stable copy", setOf("app.disabled", "app.other"), snapshot)
+    fun offlinePackageEditsMergeWithLegacyRemoteExclusionsAndExplicitResets() {
+        val global = IconSourceChain.DEFAULT.withEnabled(IconSource.LAWNICONS, false)
+        val onlyPack = IconSourceChain(listOf(IconSource.LAWNICONS))
+        ConfigManager.setDefaultIconSourceChain(global)
+        ConfigManager.setAppIconOverrides("app.offline/.Main", AppIconOverrides(onlyPack))
+        ConfigManager.setAppIconOverrides("app.reset", AppIconOverrides())
         ConfigManager.setColorEngineId("material_3")
-        remote.edit().putStringSet("lawnicons_disabled_packages", setOf("app.remote")).commit()
+        remote.edit().putStringSet("lawnicons_disabled_packages", setOf("app.remote", "app.reset")).commit()
+        bindRemote()
 
-        ConfigManager::class.java.getDeclaredMethod("reconcileUiPreferences", SharedPreferences::class.java)
-            .apply { isAccessible = true }.invoke(ConfigManager, remote)
-        field("uiRemotePrefs").set(null, remote)
-        assertEquals(setOf("app.disabled"), remote.getStringSet("lawnicons_disabled_packages", emptySet()))
+        assertEquals(onlyPack, ConfigManager.getEffectiveIconStyle("app.offline").sourceChain)
+        assertEquals(legacyIconSourceChain("native_generated"), ConfigManager.getAppIconOverridesFromUi("app.remote").sourceChain)
+        assertFalse(ConfigManager.getAppIconOverridesFromUi("app.reset").hasOverrides)
+        assertEquals(global, ConfigManager.getEffectiveIconStyle("app.reset").sourceChain)
+        assertEquals(setOf("app.remote", "app.offline"),
+            AppIconOverridesCodec.decode(remote.getString("app_icon_overrides", "").orEmpty()).keys)
+        assertFalse(remote.contains("lawnicons_disabled_packages"))
+        assertFalse(local.contains("pending_app_icon_packages"))
         assertEquals("material_3", remote.getString("color_engine_id", null))
-        ConfigManager.setLawniconsEnabled(true)
-        assertFalse(ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
-        assertTrue(ConfigManager.isLawniconsEnabledForPackage("app.other"))
-        assertFalse(ConfigManager.isLawniconsEnabledForPackage("unknown"))
         ConfigManager.setColorEngineId("not_a_supported_engine")
         assertEquals("material_2025", ConfigManager.getColorEngineIdFromUi())
     }
@@ -305,127 +306,125 @@ class ConfigManagerUiBridgeInstrumentedTest {
     }
 
     @Test
-    fun freshSourceDefaultsToNativeAndExplicitLegacyChoicesRemainCompatible() {
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getDefaultIconSourceStyleFromUi())
-        assertTrue(ConfigManager.permitsLawniconsFallback(null))
-        assertFalse("reading defaults must not persist a user selection", local.contains("default_icon_source_style"))
-        local.edit().putBoolean("lawnicons_enabled", true).commit()
-        assertEquals(IconSourceStyle.LAWNICONS, ConfigManager.getDefaultIconSourceStyleFromUi())
-        local.edit().putBoolean("lawnicons_enabled", false).commit()
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getDefaultIconSourceStyleFromUi())
-        assertFalse(ConfigManager.permitsLawniconsFallback(null))
-        for (style in IconSourceStyle.entries) {
-            ConfigManager.setDefaultIconSourceStyle(style)
-            ConfigManager.setLawniconsEnabled(true)
-            assertEquals(style, ConfigManager.getDefaultIconSourceStyleFromUi())
-            ConfigManager.setLawniconsEnabled(false)
-            assertEquals(style, ConfigManager.getDefaultIconSourceStyleFromUi())
+    fun readingOrBindingFreshPreferencesDoesNotCreateAnExplicitOldOrNewChoice() {
+        val key = ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getDefaultIconSourceChainFromUi())
+        bindRemote()
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getEffectiveIconStyle(null).sourceChain)
+        for (prefs in listOf(local, remote)) {
+            assertFalse(prefs.contains(key))
+            assertFalse(prefs.contains("default_icon_source_style"))
+            assertFalse(prefs.contains("lawnicons_enabled"))
         }
+        for ((flag, id) in listOf(true to "lawnicons", false to "native_generated")) {
+            remote.edit().putBoolean("lawnicons_enabled", flag).commit()
+            assertEquals(legacyIconSourceChain(id), ConfigManager.getDefaultIconSourceChainFromUi())
+        }
+        for (id in listOf("native", "native_generated", "lawnicons", "generated")) {
+            remote.edit().putString("default_icon_source_style", id).commit()
+            assertEquals(legacyIconSourceChain(id), ConfigManager.getDefaultIconSourceChainFromUi())
+        }
+        val reordered = IconSourceChain.DEFAULT.move(IconSource.GENERATED, -2).withEnabled(IconSource.NATIVE, false)
+        ConfigManager.setDefaultIconSourceChain(reordered)
+        assertEquals(reordered, ConfigManager.getDefaultIconSourceChainFromUi())
+        assertEquals(reordered.encode(), remote.getString(key, null))
+    }
+
+    @Test
+    fun remoteSourcesMigrateIntoBothStoresAndOfflineSourceEditsWinOnRebind() {
+        val key = ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN
+        local.edit().putString(key, IconSourceChain.DEFAULT.encode()).commit()
+        remote.edit().putString("default_icon_source_style", "lawnicons")
+            .putBoolean("lawnicons_enabled", false).commit()
+        bindRemote()
+        val old = requireNotNull(legacyIconSourceChain("lawnicons"))
+        for (prefs in listOf(local, remote)) {
+            assertEquals(old.encode(), prefs.getString(key, null))
+            assertFalse(prefs.contains("default_icon_source_style"))
+            assertFalse(prefs.contains("lawnicons_enabled"))
+        }
+        field("uiRemotePrefs").set(null, null)
+        val custom = IconSourceChain(listOf(IconSource.PERFECT_ICONS, IconSource.NATIVE))
+        ConfigManager.setDefaultIconSourceChain(custom)
+        bindRemote()
+        assertEquals(custom, ConfigManager.getDefaultIconSourceChainFromUi())
+        assertEquals(custom.encode(), remote.getString(key, null))
+    }
+
+    @Test
+    fun anOlderRemoteSwitchDoesNotEraseAnExplicitLocalStyleOrGeometry() {
+        val pkg = "com.example.legacy"
+        local.edit().putString("default_icon_source_style", "generated")
+            .putString("app_icon_overrides", AppIconOverridesCodec.encode(mapOf(
+                pkg to AppIconOverrides(roundnessPercent = 70),
+                "com.example.other" to AppIconOverrides(sizePercent = 25),
+            ))).commit()
+        remote.edit().putBoolean("lawnicons_enabled", true)
+            .putStringSet("lawnicons_disabled_packages", setOf(pkg)).commit()
+        bindRemote()
+        assertEquals(legacyIconSourceChain("generated"), ConfigManager.getDefaultIconSourceChainFromUi())
+        assertEquals(AppIconOverrides(legacyIconSourceChain("native_generated"), roundnessPercent = 70),
+            ConfigManager.getAppIconOverridesFromUi(pkg))
+        assertEquals(AppIconOverrides(sizePercent = 25), ConfigManager.getAppIconOverridesFromUi("com.example.other"))
+    }
+
+    @Test
+    fun editsMadeAcrossTheUpgradeReplayTheAlreadyPendingTable() {
+        local.edit().putString("app_icon_overrides", "app.first\tnative\t\t45\t")
+            .putStringSet("pending_remote_keys", setOf("app_icon_overrides")).commit()
+        ConfigManager.setAppIconOverrides("app.second", AppIconOverrides(IconSourceChain.DEFAULT))
+        remote.edit().putString("app_icon_overrides", "app.first\tgenerated\t\t10\t").commit()
+        bindRemote()
+        assertEquals(AppIconOverrides(legacyIconSourceChain("native"), sizePercent = 45),
+            ConfigManager.getAppIconOverridesFromUi("app.first"))
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getAppIconOverridesFromUi("app.second").sourceChain)
     }
 
     @Test
     fun sourceAndPerAppOverridesSurviveOfflineBindingAndResetIndependently() {
+        val other = "com.example.other"
+        val old = "com.example.old"
         local.edit().putBoolean("lawnicons_enabled", false)
-            .putStringSet("lawnicons_disabled_packages", setOf("com.example.old", "com.example.other")).commit()
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getDefaultIconSourceStyleFromUi())
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getAppIconOverridesFromUi("com.example.old").style)
-        ConfigManager.setDefaultIconSourceStyle(IconSourceStyle.GENERATED)
+            .putStringSet("lawnicons_disabled_packages", setOf(old, other)).commit()
+        val direct = requireNotNull(legacyIconSourceChain("native_generated"))
+        assertEquals(direct, ConfigManager.getDefaultIconSourceChainFromUi())
+        assertEquals(direct, ConfigManager.getAppIconOverridesFromUi(old).sourceChain)
+        val custom = IconSourceChain(listOf(IconSource.PERFECT_ICONS, IconSource.GENERATED))
+        ConfigManager.setDefaultIconSourceChain(custom)
         ConfigManager.setIconRoundnessPercent(37)
         ConfigManager.setIconSizePercent(66)
-        ConfigManager.setAppIconOverrides("com.example.old/Main", AppIconOverrides(sizePercent = 0, borderPercent = 0))
-        ConfigManager::class.java.getDeclaredMethod("reconcileUiPreferences", SharedPreferences::class.java)
-            .apply { isAccessible = true }.invoke(ConfigManager, remote)
-        field("uiRemotePrefs").set(null, remote)
-        assertEquals("generated", remote.getString("default_icon_source_style", null))
+        ConfigManager.setAppIconOverrides("$old/Main",
+            ConfigManager.getAppIconOverridesFromUi(old).copy(sizePercent = 0, borderPercent = 0))
+        bindRemote()
+        assertEquals(custom.encode(), remote.getString(ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, null))
         assertEquals(local.all["app_icon_overrides"], remote.all["app_icon_overrides"])
-        assertEquals(EffectiveIconStyle(IconSourceStyle.NATIVE_GENERATED, 37, 0, 0),
-            ConfigManager.getEffectiveIconStyle("com.example.old/Main"))
-        ConfigManager.setAppIconOverrides("com.example.old", AppIconOverrides())
-        assertFalse(ConfigManager.getAppIconOverridesFromUi("com.example.old").hasOverrides)
-        assertEquals(EffectiveIconStyle(IconSourceStyle.GENERATED, 37, 66, 100),
-            ConfigManager.getEffectiveIconStyle("com.example.old"))
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getAppIconOverridesFromUi("com.example.other").style)
+        assertEquals(EffectiveIconStyle(direct, 37, 0, 0), ConfigManager.getEffectiveIconStyle("$old/Main"))
+        ConfigManager.setAppIconOverrides(old, AppIconOverrides())
+        assertFalse(ConfigManager.getAppIconOverridesFromUi(old).hasOverrides)
+        assertEquals(EffectiveIconStyle(custom, 37, 66, 100), ConfigManager.getEffectiveIconStyle(old))
+        assertEquals(direct, ConfigManager.getAppIconOverridesFromUi(other).sourceChain)
     }
 
     @Test
-    fun geometryOnlyEditPreservesLegacyExclusionUntilStyleReset() {
-        val pkg = "com.example.legacy"
-        local.edit().putStringSet("lawnicons_disabled_packages", setOf(pkg)).commit()
-        val original = ConfigManager.getAppIconOverridesFromUi(pkg)
-        val draft = original.copy(roundnessPercent = 65)
-        assertFalse(ConfigManager.permitsLawniconsFallbackFromUi(pkg, draft))
-        ConfigManager.setAppIconOverrides(pkg, draft)
-        assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-        assertTrue(pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
-        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(roundnessPercent = 65))
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-        assertTrue(pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
-        ConfigManager.setAppIconOverrides(pkg, draft, replaceLegacySource = true)
-        assertFalse("explicit direct native style still skips Lawnicons after legacy migration",
-            ConfigManager.permitsLawniconsFallback(pkg))
-        assertFalse(pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
-        ConfigManager.setAppIconOverrides(pkg, draft.copy(style = null))
-        assertTrue(ConfigManager.permitsLawniconsFallback(pkg))
-        assertEquals(65, ConfigManager.getAppIconOverridesFromUi(pkg).roundnessPercent)
-    }
-
-    @Test
-    fun savedLegacyNativeGeometryKeepsBundleExclusionUntilExplicitSourceSelection() {
-        val pkg = "com.example.oldnative"
-        for (previousStyle in listOf(IconSourceStyle.NATIVE, IconSourceStyle.LAWNICONS)) {
-            local.edit().putStringSet("lawnicons_disabled_packages", setOf(pkg))
-                .putString("app_icon_overrides", AppIconOverridesCodec.encode(mapOf(
-                    pkg to AppIconOverrides(style = previousStyle, sizePercent = 42))))
-                .commit()
+    fun savedLegacyGeometryKeepsItsEffectiveSourceUntilTheUserEditsOrResetsIt() {
+        val pkg = "com.example.old"
+        for (id in listOf("native", "lawnicons", "generated")) {
+            local.edit().clear().putStringSet("lawnicons_disabled_packages", setOf(pkg))
+                .putString("app_icon_overrides", "$pkg\t$id\t\t42\t").commit()
             val migrated = ConfigManager.getAppIconOverridesFromUi(pkg)
-            assertEquals(IconSourceStyle.NATIVE_GENERATED, migrated.style)
-            assertEquals(42, migrated.sizePercent)
-            assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-            assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-            assertFalse(ConfigManager.permitsLawniconsFallbackFromUi(pkg, migrated))
-            ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(style = previousStyle, sizePercent = 55))
-            assertTrue("editing old saved geometry alone retains its bundle exclusion",
-                pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
-            assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-            ConfigManager.setAppIconOverrides(pkg, migrated.copy(roundnessPercent = 65))
-            assertTrue(pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
-            assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-            ConfigManager.setAppIconOverrides(pkg, migrated.copy(style = previousStyle), replaceLegacySource = true)
-            assertEquals(previousStyle, ConfigManager.getEffectiveIconStyle(pkg).style)
-            assertTrue(ConfigManager.permitsLawniconsFallback(pkg))
-            assertFalse(pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
+            val expected = legacyIconSourceChain(if (id == "generated") id else "native_generated")
+            assertEquals(AppIconOverrides(expected, sizePercent = 42), migrated)
+            val geometry = migrated.copy(roundnessPercent = 65)
+            ConfigManager.setAppIconOverrides(pkg, geometry)
+            assertEquals(expected, ConfigManager.getEffectiveIconStyle(pkg).sourceChain)
+            val custom = IconSourceChain(listOf(IconSource.LAWNICONS, IconSource.PERFECT_ICONS))
+            ConfigManager.setAppIconOverrides(pkg, geometry.copy(sourceChain = custom))
+            assertEquals(custom, ConfigManager.getEffectiveIconStyle(pkg).sourceChain)
+            ConfigManager.setAppIconOverrides(pkg, geometry.copy(sourceChain = null))
+            assertEquals(IconSourceChain.DEFAULT, ConfigManager.getEffectiveIconStyle(pkg).sourceChain)
+            assertEquals(AppIconOverrides(roundnessPercent = 65, sizePercent = 42),
+                ConfigManager.getAppIconOverridesFromUi(pkg))
         }
-    }
-
-    @Test
-    fun authoredFallbackStylesPermitBundleLookupForDefaultsAndPerAppDrafts() {
-        val pkg = "com.example.source"
-        for (style in IconSourceStyle.entries) {
-            ConfigManager.setDefaultIconSourceStyle(style)
-            assertEquals(style.permitsLawniconsFallback, ConfigManager.permitsLawniconsFallback(pkg))
-            assertEquals(style.permitsLawniconsFallback,
-                ConfigManager.permitsLawniconsFallbackFromUi(pkg, AppIconOverrides()))
-            for (override in IconSourceStyle.entries) {
-                val draft = AppIconOverrides(style = override)
-                assertEquals(override.permitsLawniconsFallback,
-                    ConfigManager.permitsLawniconsFallbackFromUi(pkg, draft))
-                ConfigManager.setAppIconOverrides(pkg, draft)
-                assertEquals(override, ConfigManager.getEffectiveIconStyle(pkg).style)
-                assertEquals(override.permitsLawniconsFallback, ConfigManager.permitsLawniconsFallback(pkg))
-            }
-            ConfigManager.setAppIconOverrides(pkg, AppIconOverrides())
-        }
-        ConfigManager.setDefaultIconSourceStyle(IconSourceStyle.LAWNICONS)
-        ConfigManager.setLawniconsEnabledForPackage(pkg, false)
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-        assertTrue("resetting the source draft follows Lawnicons and will replace the legacy exclusion",
-            ConfigManager.permitsLawniconsFallbackFromUi(pkg, AppIconOverrides()))
-        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(style = IconSourceStyle.NATIVE), replaceLegacySource = true)
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertTrue("explicit native chain replaces the legacy bundle exclusion", ConfigManager.permitsLawniconsFallback(pkg))
-        assertFalse(pkg in ConfigManager.getLawniconsDisabledPackagesFromUi())
     }
 
     @Test
@@ -449,6 +448,12 @@ class ConfigManagerUiBridgeInstrumentedTest {
             ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(roundnessPercent = 0, sizePercent = 100))
             draw().also { assertEquals(255, Color.alpha(it.getPixel(40, 4))); it.recycle() }
         } finally { mask.recycle() }
+    }
+
+    private fun bindRemote() {
+        ConfigManager::class.java.getDeclaredMethod("reconcileUiPreferences", SharedPreferences::class.java)
+            .apply { isAccessible = true }.invoke(ConfigManager, remote)
+        field("uiRemotePrefs").set(null, remote)
     }
 
     private fun listen(listener: (String?) -> Unit) {

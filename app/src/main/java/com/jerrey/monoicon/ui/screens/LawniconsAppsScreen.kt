@@ -106,7 +106,7 @@ fun LawniconsAppsScreen(
     var searchTopPadding by remember { mutableStateOf(12.dp) }
     val query = searchStatus.searchText
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    var styleFilter by rememberSaveable { mutableIntStateOf(0) }
+    var sourcePriorityFilter by rememberSaveable { mutableIntStateOf(0) }
     var roundnessFilter by rememberSaveable { mutableIntStateOf(0) }
     var sizeFilter by rememberSaveable { mutableIntStateOf(0) }
     var borderFilter by rememberSaveable { mutableIntStateOf(0) }
@@ -114,10 +114,15 @@ fun LawniconsAppsScreen(
     var artworkFollowRoundnessFilter by rememberSaveable { mutableIntStateOf(0) }
     var nativeFilter by rememberSaveable { mutableIntStateOf(0) }
     var lawniconsFilter by rememberSaveable { mutableIntStateOf(0) }
+    var perfectIconsFilter by rememberSaveable { mutableIntStateOf(0) }
     val filters = AppIconFilters(
-        OverrideFilter.entries[styleFilter], OverrideFilter.entries[roundnessFilter],
-        OverrideFilter.entries[sizeFilter], OverrideFilter.entries[borderFilter],
-        ResourceFilter.entries[nativeFilter], ResourceFilter.entries[lawniconsFilter],
+        sourcePriority = OverrideFilter.entries[sourcePriorityFilter],
+        roundness = OverrideFilter.entries[roundnessFilter],
+        size = OverrideFilter.entries[sizeFilter],
+        border = OverrideFilter.entries[borderFilter],
+        native = ResourceFilter.entries[nativeFilter],
+        lawnicons = ResourceFilter.entries[lawniconsFilter],
+        perfectIcons = ResourceFilter.entries[perfectIconsFilter],
         artworkRoundness = OverrideFilter.entries[artworkRoundnessFilter],
         artworkFollowRoundness = OverrideFilter.entries[artworkFollowRoundnessFilter],
     )
@@ -197,20 +202,27 @@ fun LawniconsAppsScreen(
                     Column {
                         val overrideItems = listOf(words.all, words.defaultFilter, words.custom)
                         val resourceItems = listOf(words.all, words.available, words.unavailable)
-                        FilterPreference(words.iconStyle, "style", overrideItems, styleFilter) { styleFilter = it }
+                        FilterPreference(words.sourcePriority, "source-priority", overrideItems, sourcePriorityFilter) { sourcePriorityFilter = it }
                         FilterPreference(strings.iconRoundness, "roundness", overrideItems, roundnessFilter) { roundnessFilter = it }
                         FilterPreference(words.artworkRoundness, "artwork-roundness", overrideItems, artworkRoundnessFilter) { artworkRoundnessFilter = it }
                         FilterPreference(words.artworkFollowIconRoundness, "artwork-follow-roundness", overrideItems, artworkFollowRoundnessFilter) { artworkFollowRoundnessFilter = it }
                         FilterPreference(strings.iconSize, "size", overrideItems, sizeFilter) { sizeFilter = it }
                         FilterPreference(strings.iconBorderSize, "border", overrideItems, borderFilter) { borderFilter = it }
                         FilterPreference(words.hasNative, "native", resourceItems, nativeFilter) { nativeFilter = it }
+                        FilterPreference(words.hasPerfectIcons, "perfect-icons", resourceItems, perfectIconsFilter) { perfectIconsFilter = it }
                         FilterPreference(words.hasLawnicons, "lawnicons", resourceItems, lawniconsFilter) { lawniconsFilter = it }
                         TextButton(
                             text = words.clearFilters,
                             onClick = {
-                                styleFilter = 0; roundnessFilter = 0; sizeFilter = 0
-                                borderFilter = 0; nativeFilter = 0; lawniconsFilter = 0
-                                artworkRoundnessFilter = 0; artworkFollowRoundnessFilter = 0
+                                sourcePriorityFilter = 0
+                                roundnessFilter = 0
+                                sizeFilter = 0
+                                borderFilter = 0
+                                nativeFilter = 0
+                                lawniconsFilter = 0
+                                perfectIconsFilter = 0
+                                artworkRoundnessFilter = 0
+                                artworkFollowRoundnessFilter = 0
                             },
                             modifier = Modifier.fillMaxWidth().padding(12.dp).testTag("app-icon-clear-filters"),
                         )

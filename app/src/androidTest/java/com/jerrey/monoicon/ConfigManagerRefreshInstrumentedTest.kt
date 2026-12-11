@@ -11,7 +11,9 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.legacyIconSourceChain
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
 import java.lang.reflect.Proxy
@@ -38,8 +40,7 @@ class ConfigManagerRefreshInstrumentedTest {
     private val saved = mutableMapOf<String, Any?>()
     private lateinit var prefs: SharedPreferences
     private val timestampFields = listOf(
-        "lastRefreshMs", "lastLawniconsRefreshMs", "lastCircleRefreshMs",
-        "lastLawniconsPackagesRefreshMs", "lastWallpaperColorSettingsRefreshMs",
+        "lastRefreshMs", "lastCircleRefreshMs", "lastWallpaperColorSettingsRefreshMs",
         "lastGeneratedIconBorderRefreshMs",
         "lastGeneratedArtworkAppearanceRefreshMs",
         "lastIconOverridesRefreshMs",
@@ -47,7 +48,6 @@ class ConfigManagerRefreshInstrumentedTest {
     private val cachedDefaults = mapOf(
         "cachedEnabled" to true,
         "hookSafetyBlocked" to false,
-        "cachedLawniconsEnabled" to true,
         "cachedCircleIconsEnabled" to false,
         "cachedGeneratedArtworkFollowIconRoundness" to false,
     )
@@ -62,6 +62,7 @@ class ConfigManagerRefreshInstrumentedTest {
         ) { _, method, arguments ->
             when (method.name) {
                 "getBoolean", "getString", "getStringSet", "getInt" -> values[arguments!![0] as String] ?: arguments[1]
+                "getAll" -> values.toMap()
                 "contains" -> values.containsKey(arguments!![0] as String)
                 else -> error("Unexpected preference operation: ${method.name}")
             }
@@ -87,10 +88,9 @@ class ConfigManagerRefreshInstrumentedTest {
             saved[name] = cached.get()
             cached.set(if (name == "cachedGeneratedIconBorder") 100 else 0)
         }
-        mapOf("lastLawniconsValue" to true, "lastCircleValue" to false,
-            "cachedLawniconsDisabledPackages" to emptySet<String>(),
+        mapOf("lastCircleValue" to false,
             "cachedWallpaperColorSettings" to ConfigManager.WallpaperColorSettings(),
-            "cachedDefaultIconSourceStyle" to null, "cachedAppIconOverrides" to emptyMap<String, AppIconOverrides>())
+            "cachedIconSourceSettings" to ConfigManager.IconSourceSettings())
             .forEach { (name, default) ->
                 val previous = field(name)
                 saved[name] = previous.get(null)
@@ -114,95 +114,77 @@ class ConfigManagerRefreshInstrumentedTest {
 
     @Test
     fun hookOverridesRefreshBeforeRecipeLookupAndSurviveBinderFailure() {
+        val generated = IconSourceChain(listOf(IconSource.GENERATED))
+        val native = requireNotNull(legacyIconSourceChain("native"))
         values["default_icon_source_style"] = "native"
         values["icon_roundness_percent"] = 20
         values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(
-            "com.example.a" to AppIconOverrides(IconSourceStyle.GENERATED, sizePercent = 0, borderPercent = 12),
+            "com.example.a" to AppIconOverrides(generated, sizePercent = 0, borderPercent = 12),
         ))
         val effective = ConfigManager.getEffectiveIconStyle("com.example.a/Main")
-        assertEquals(IconSourceStyle.GENERATED, effective.style)
+        assertEquals(generated, effective.sourceChain)
         assertEquals(20, effective.roundnessPercent)
         assertEquals(0, effective.sizePercent)
         assertEquals(12, effective.borderPercent)
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getEffectiveIconStyle("com.example.other").style)
+        assertEquals(native, ConfigManager.getEffectiveIconStyle("com.example.other").sourceChain)
         MonochromeCache.shared.put("override-refresh-test", Bitmap.createBitmap(4, 4, Bitmap.Config.ALPHA_8))
         values["app_icon_overrides"] = ""
         expire("lastIconOverridesRefreshMs")
         ConfigManager.refreshIconPreferences()
         assertEquals(null, MonochromeCache.shared.get("override-refresh-test"))
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getEffectiveIconStyle("com.example.a").style)
+        assertEquals(native, ConfigManager.getEffectiveIconStyle("com.example.a").sourceChain)
         val unavailable: () -> SharedPreferences? = { error("Binder unavailable") }
         field("remotePrefsProvider").set(null, unavailable)
         expire("lastIconOverridesRefreshMs")
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getEffectiveIconStyle("com.example.a").style)
+        assertEquals(native, ConfigManager.getEffectiveIconStyle("com.example.a").sourceChain)
     }
 
     @Test
     fun remoteSourceDefaultsAndLegacyChoicesMatchUiSemanticsWithoutWritingPreferences() {
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getEffectiveIconStyle(null).style)
-        assertTrue(ConfigManager.permitsLawniconsFallback(null))
-        assertFalse(values.containsKey("default_icon_source_style"))
-        values["lawnicons_enabled"] = true
-        expire("lastIconOverridesRefreshMs")
-        assertEquals(IconSourceStyle.LAWNICONS, ConfigManager.getEffectiveIconStyle(null).style)
-        values["lawnicons_enabled"] = false
-        expire("lastIconOverridesRefreshMs")
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(null).style)
-        assertFalse(ConfigManager.permitsLawniconsFallback(null))
-        for (style in IconSourceStyle.entries) {
-            values["default_icon_source_style"] = style.id
-            values["lawnicons_enabled"] = true
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getEffectiveIconStyle(null).sourceChain)
+        assertFalse(values.containsKey(ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN))
+        for ((flag, id) in listOf(true to "lawnicons", false to "native_generated")) {
+            values["lawnicons_enabled"] = flag
             expire("lastIconOverridesRefreshMs")
-            assertEquals(style, ConfigManager.getEffectiveIconStyle(null).style)
-            values["lawnicons_enabled"] = false
-            expire("lastIconOverridesRefreshMs")
-            assertEquals(style, ConfigManager.getEffectiveIconStyle(null).style)
+            assertEquals(legacyIconSourceChain(id), ConfigManager.getEffectiveIconStyle(null).sourceChain)
         }
+        for (mode in listOf("native", "native_generated", "lawnicons", "generated")) {
+            values["default_icon_source_style"] = mode
+            expire("lastIconOverridesRefreshMs")
+            assertEquals(legacyIconSourceChain(mode), ConfigManager.getEffectiveIconStyle(null).sourceChain)
+        }
+        val reordered = IconSourceChain.DEFAULT.move(IconSource.LAWNICONS, -2).withEnabled(IconSource.NATIVE, false)
+        values[ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN] = reordered.encode()
+        expire("lastIconOverridesRefreshMs")
+        assertEquals(reordered, ConfigManager.getEffectiveIconStyle(null).sourceChain)
     }
 
     @Test
-    fun runtimeBundleLookupFollowsSourceChoiceAndKeepsLegacyDirectNativeExclusions() {
+    fun remotePerAppSourceChangesAndLegacyExclusionsResolveThroughOneSnapshot() {
         val pkg = "com.example.source"
-        for (style in IconSourceStyle.entries) {
-            values["default_icon_source_style"] = style.id
-            values["app_icon_overrides"] = ""
-            expire("lastIconOverridesRefreshMs")
-            assertEquals(style.permitsLawniconsFallback, ConfigManager.permitsLawniconsFallback(pkg))
-            for (override in IconSourceStyle.entries) {
-                values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(pkg to AppIconOverrides(style = override)))
-                expire("lastIconOverridesRefreshMs")
-                assertEquals(override, ConfigManager.getEffectiveIconStyle(pkg).style)
-                assertEquals(override.permitsLawniconsFallback, ConfigManager.permitsLawniconsFallback(pkg))
-            }
-        }
-        values["default_icon_source_style"] = IconSourceStyle.LAWNICONS.id
-        values["app_icon_overrides"] = ""
+        values["default_icon_source_style"] = "lawnicons"
         values["lawnicons_disabled_packages"] = setOf(pkg)
+        val direct = requireNotNull(legacyIconSourceChain("native_generated"))
+        for (mode in listOf("", "native", "lawnicons")) {
+            values["app_icon_overrides"] = "$pkg\t$mode\t\t60\t"
+            expire("lastIconOverridesRefreshMs")
+            val effective = ConfigManager.getEffectiveIconStyle("$pkg/.Main")
+            assertEquals(direct, effective.sourceChain)
+            assertEquals(60, effective.sizePercent)
+        }
+        val selected = IconSourceChain(listOf(IconSource.PERFECT_ICONS, IconSource.LAWNICONS))
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(pkg to AppIconOverrides(selected)))
         expire("lastIconOverridesRefreshMs")
-        expire("lastLawniconsPackagesRefreshMs")
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(pkg to AppIconOverrides(sizePercent = 60)))
+        assertEquals(selected, ConfigManager.getEffectiveIconStyle(pkg).sourceChain)
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(emptyMap())
         expire("lastIconOverridesRefreshMs")
-        assertEquals(IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertEquals(60, ConfigManager.getEffectiveIconStyle(pkg).sizePercent)
-        assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(pkg to AppIconOverrides(style = IconSourceStyle.NATIVE)))
-        expire("lastIconOverridesRefreshMs")
-        assertEquals("An old saved native style does not erase its legacy exclusion",
-            IconSourceStyle.NATIVE_GENERATED, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertFalse(ConfigManager.permitsLawniconsFallback(pkg))
-        values["lawnicons_disabled_packages"] = emptySet<String>()
-        expire("lastLawniconsPackagesRefreshMs")
-        assertEquals(IconSourceStyle.NATIVE, ConfigManager.getEffectiveIconStyle(pkg).style)
-        assertTrue("an explicit source selection clears the legacy exclusion", ConfigManager.permitsLawniconsFallback(pkg))
+        assertEquals(legacyIconSourceChain("lawnicons"), ConfigManager.getEffectiveIconStyle(pkg).sourceChain)
     }
 
     @Test
     fun concurrentHooksRefreshEachFlagOnce() {
         val readers = listOf(
             ConfigManager::isEnabled to true,
-            ConfigManager::isLawniconsEnabled to true,
             ConfigManager::isCircleIconsEnabled to false,
         )
         val executor = Executors.newFixedThreadPool(8)
@@ -281,14 +263,14 @@ class ConfigManagerRefreshInstrumentedTest {
     @Test
     fun perAppAndEngineRefreshClearCachedMasksBeforeRecipeLookup() {
         values["lawnicons_disabled_packages"] = setOf("app.disabled")
-        assertFalse(ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
-        assertTrue(ConfigManager.isLawniconsEnabledForPackage("app.new"))
+        assertFalse(usesLawnicons("app.disabled"))
+        assertTrue(usesLawnicons("app.new"))
         values["lawnicons_disabled_packages"] = emptySet<String>()
-        assertFalse("cached choice remains during the refresh window", ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
+        assertFalse("cached choice remains during the refresh window", usesLawnicons("app.disabled"))
         MonochromeCache.shared.put("per-app-refresh-test", Bitmap.createBitmap(4, 4, Bitmap.Config.ALPHA_8))
-        expire("lastLawniconsPackagesRefreshMs")
+        expire("lastIconOverridesRefreshMs")
         ConfigManager.refreshIconPreferences()
-        assertTrue(ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
+        assertTrue(usesLawnicons("app.disabled"))
         assertEquals(0, MonochromeCache.shared.size)
 
         values["color_engine_id"] = "material_3"
@@ -315,13 +297,13 @@ class ConfigManagerRefreshInstrumentedTest {
     fun unavailableRemotePreferencesRetainAppChoicesAndEngine() {
         values["lawnicons_disabled_packages"] = setOf("app.disabled")
         values["color_engine_id"] = "material_3"
-        assertFalse(ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
+        assertFalse(usesLawnicons("app.disabled"))
         assertEquals("material_3", ConfigManager.getColorEngineId())
         val unavailable: () -> SharedPreferences? = { error("Binder unavailable") }
         field("remotePrefsProvider").set(null, unavailable)
-        expire("lastLawniconsPackagesRefreshMs")
+        expire("lastIconOverridesRefreshMs")
         expire("lastWallpaperColorSettingsRefreshMs")
-        assertFalse(ConfigManager.isLawniconsEnabledForPackage("app.disabled"))
+        assertFalse(usesLawnicons("app.disabled"))
         assertEquals("material_3", ConfigManager.getColorEngineId())
     }
 
@@ -436,6 +418,9 @@ class ConfigManagerRefreshInstrumentedTest {
             drawable.callback = null
         }
     }
+
+    private fun usesLawnicons(pkg: String): Boolean =
+        IconSource.LAWNICONS in ConfigManager.getEffectiveIconStyle(pkg).sourceChain.enabled
 
     private fun expire(name: String) {
         (field(name).get(null) as AtomicLong).set(SystemClock.elapsedRealtime() - 1_000L)

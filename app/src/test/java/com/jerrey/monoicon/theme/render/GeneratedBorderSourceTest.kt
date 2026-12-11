@@ -18,9 +18,10 @@ class GeneratedBorderSourceTest {
         }
     }
 
-    @Test fun nativeAndLawniconsArtworkKeepTheirAuthoredGeometry() {
+    @Test fun authoredArtworkKeepsItsGeometry() {
         assertFalse(adjustsGeneratedBorder(MaskStrategy.SOURCE_NATIVE))
         assertFalse(adjustsGeneratedBorder(MaskStrategy.SOURCE_LAWNICONS))
+        assertFalse(adjustsGeneratedBorder(MaskStrategy.SOURCE_PERFECT_ICONS))
     }
 
     @Test fun unknownSourcesDoNotEnableArtworkZoom() {

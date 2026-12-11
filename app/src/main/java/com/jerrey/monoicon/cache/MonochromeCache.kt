@@ -3,6 +3,7 @@ package com.jerrey.monoicon.cache
 import android.graphics.Bitmap
 import android.util.LruCache
 import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.theme.mask.MaskStrategy
 
 private const val TAG = "MonoIcon.MonoCache"
 
@@ -90,6 +91,7 @@ class MonochromeCache(
             SOURCE_AOSP_ADAPTIVE_SILHOUETTE -> "AOSP_ADAPTIVE_SILHOUETTE"
             SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
             SOURCE_LAWNICONS -> "LAWNICONS"
+            MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
             else -> "LUMA"
         }
         return "$themeId|$context|$identity|${w}x${h}@$fp|$src"

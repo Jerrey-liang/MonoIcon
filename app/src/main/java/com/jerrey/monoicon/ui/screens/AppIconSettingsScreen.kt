@@ -32,10 +32,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
-import com.jerrey.monoicon.theme.mask.MaskStrategy
-import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
 import com.jerrey.monoicon.ui.LocalStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -48,25 +46,13 @@ import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private data class AppPreviewSourceKey(
-    val style: IconSourceStyle,
-    val allowLawniconsFallback: Boolean,
-    val revision: Int,
-)
-
-private data class AppPreviewSource(
-    val key: AppPreviewSourceKey,
-    val style: IconSourceStyle?,
-    val borderSupported: Boolean,
-)
-
 /** An app's draft uses the same wallpaper, mask renderer and pinned host as global controls. */
 @Composable
 fun AppIconSettingsScreen(
     app: LawniconsApp,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    loadExample: suspend (Context, LawniconsApp, IconSourceStyle, Boolean) -> List<IconStyleExample> =
+    loadExample: suspend (Context, LawniconsApp, IconSourceChain) -> List<IconStyleExample> =
         IconStylePreviewRepository::loadAppExample,
     renderExamples: (suspend (List<IconStyleExample>, IconThemeColors, Int, Int, Float) -> List<Bitmap>)? = null,
     loadAppResources: suspend (Context, LawniconsApp) -> LawniconsApp =
@@ -81,41 +67,23 @@ fun AppIconSettingsScreen(
     var defaults by remember { mutableStateOf(ConfigManager.getEffectiveIconStyleFromUi(null)) }
     var colorEngine by remember { mutableStateOf(ConfigManager.getColorEngineIdFromUi()) }
     var variant by remember { mutableStateOf(ConfigManager.getVariantIdFromUi()) }
-    var allowLawniconsFallback by remember(app.packageName) {
-        mutableStateOf(ConfigManager.permitsLawniconsFallbackFromUi(app.identity, overrides))
-    }
     var dragging by remember(app.packageName) { mutableStateOf<IconStyleParameter?>(null) }
     var revision by remember(app.packageName) { mutableIntStateOf(0) }
-    var resources by remember(app.packageName, app.identity) { mutableStateOf(app) }
-    var confirmedResourceRevision by remember(app.identity) { mutableStateOf<Int?>(null) }
-    var resourceLookupFailed by remember(app.identity, revision) { mutableStateOf(false) }
     var restartHint by rememberSaveable(app.packageName) { mutableStateOf(false) }
     val effective = overrides.resolve(defaults)
+    val perfectRevision = rememberPerfectIconsRevision(effective.sourceChain, app.packageName)
     // A -> B -> A is a new load, even if A had previously supported a border.
     // Geometry changes retain the capability already confirmed by the real mask.
-    var loadedSource by remember(app.identity, effective.style, allowLawniconsFallback, revision) {
-        mutableStateOf<AppPreviewSource?>(null)
+    var sourceResult by remember(app.identity, effective.sourceChain, revision, perfectRevision) {
+        mutableStateOf<List<IconStyleExample>?>(null)
     }
-    val previewSourceKey = AppPreviewSourceKey(effective.style, allowLawniconsFallback, revision)
-    val currentSource = loadedSource?.takeIf { it.key == previewSourceKey }
-    val borderSupported = currentSource?.borderSupported == true
-    val resourcesConfirmed = confirmedResourceRevision == revision
-    val defaultFallback = defaults.style.permitsLawniconsFallback
-    val resolvedDefault = if (effective.style == defaults.style && allowLawniconsFallback == defaultFallback) {
-        currentSource?.style ?: resolvedAppIconSource(resources, defaults.style, defaultFallback)
-    } else resolvedAppIconSource(resources, defaults.style, defaultFallback)
-    val availableStyles = if (resourcesConfirmed) customIconSourceStyles(resources, resolvedDefault) else emptyList()
-    val resolvedOverride = overrides.style?.let { preferred ->
-        currentSource?.style ?: resolvedAppIconSource(resources, preferred, allowLawniconsFallback)
-    }
-    val customMatchesDefault = overrides.style != null && resolvedOverride == resolvedDefault
-    val followDefaultLabel = if (resourcesConfirmed) words.followDefaultStyle(resolvedDefault) else
-        "${words.followDefault}(${if (resourceLookupFailed) words.sourceUnavailable else words.sourceLoading})"
+    val currentSource = sourceResult?.firstOrNull()
+    val borderSupported = currentSource?.generatedBorderSupported == true
+    val inheritedPriority = overrides.sourceChain == null
 
-    fun save(value: AppIconOverrides, replaceLegacySource: Boolean = false) {
+    fun save(value: AppIconOverrides) {
         overrides = value.normalized()
-        ConfigManager.setAppIconOverrides(app.packageName, overrides, replaceLegacySource)
-        allowLawniconsFallback = ConfigManager.permitsLawniconsFallbackFromUi(app.identity, overrides)
+        ConfigManager.setAppIconOverrides(app.packageName, overrides)
         restartHint = true
     }
 
@@ -134,7 +102,6 @@ fun AppIconSettingsScreen(
                 defaults = ConfigManager.getEffectiveIconStyleFromUi(null)
                 colorEngine = ConfigManager.getColorEngineIdFromUi()
                 variant = ConfigManager.getVariantIdFromUi()
-                allowLawniconsFallback = ConfigManager.permitsLawniconsFallbackFromUi(app.identity, overrides)
                 if (key == null) revision++
             }
         }
@@ -180,50 +147,32 @@ fun AppIconSettingsScreen(
                 sizePercent = effective.sizePercent,
                 colorEngineId = colorEngine,
                 variantId = variant,
-                lawniconsEnabled = effective.style == IconSourceStyle.LAWNICONS,
-                sourceStyle = effective.style,
-                allowLawniconsFallback = allowLawniconsFallback,
+                sourceChain = effective.sourceChain,
                 configRevision = revision,
+                sourceAssetRevision = perfectRevision,
                 generatedIconBorderRatio = effective.generatedBorderRatio,
                 generatedArtworkRadiusFraction = effective.generatedArtworkRadiusFraction,
-                loadExamples = { context, _ ->
-                    // Retry also discards old capabilities before querying resources.
-                    loadedSource = null
-                    // Refresh resource metadata even when generating the preview fails.
-                    // Source revisions include package updates and activity resumes.
-                    resourceLookupFailed = false
+                loadExamples = { context, chain ->
+                    sourceResult = null
                     val refreshed = try {
                         loadAppResources(context, app)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        confirmedResourceRevision = null
-                        resourceLookupFailed = true
-                        app.copy(hasNativeMonochrome = false, hasLawnicons = false)
+                        app
                     }
                     currentCoroutineContext().ensureActive()
-                    resources = refreshed
-                    if (!resourceLookupFailed) confirmedResourceRevision = revision
                     val examples = try {
-                        loadExample(context, refreshed, effective.style, allowLawniconsFallback)
+                        loadExample(context, refreshed, chain)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
                         currentCoroutineContext().ensureActive()
-                        loadedSource = AppPreviewSource(previewSourceKey, null, false)
+                        sourceResult = emptyList()
                         throw failure
                     }
                     currentCoroutineContext().ensureActive()
-                    val first = examples.firstOrNull()
-                    val source = when {
-                        first == null -> null
-                        first.lawnicons || first.source == MaskStrategy.SOURCE_LAWNICONS -> IconSourceStyle.LAWNICONS
-                        first.source == MaskStrategy.SOURCE_NATIVE -> IconSourceStyle.NATIVE
-                        adjustsGeneratedBorder(first.source) -> IconSourceStyle.GENERATED
-                        else -> null
-                    }
-                    loadedSource = AppPreviewSource(previewSourceKey, source,
-                        first != null && !first.lawnicons && adjustsGeneratedBorder(first.source))
+                    sourceResult = examples
                     examples
                 },
                 renderExamples = renderExamples,
@@ -238,25 +187,29 @@ fun AppIconSettingsScreen(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = PageSpacing.titleStart).padding(bottom = 12.dp))
         }
-        item(key = "app-style") {
+        item(key = "app-source-priority") {
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)) {
-                OverlayDropdownPreference(
-                    title = words.iconStyle,
-                    summary = (when {
-                        currentSource == null -> words.sourceLoading
-                        currentSource.style != null -> words.currentSource(currentSource.style)
+                SwitchPreference(
+                    title = words.inheritSourcePriority,
+                    summary = when {
+                        currentSource != null -> words.currentSource(currentSource.iconSource)
+                        sourceResult == null -> words.sourceLoading
                         else -> words.sourceUnavailable
-                    }) + if (customMatchesDefault && resourcesConfirmed) "\n${words.customMatchesDefault}" else "",
+                    },
+                    checked = inheritedPriority,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Style) },
-                    items = listOf(followDefaultLabel) + availableStyles.map(words::styleName),
-                    selectedIndex = (overrides.style?.takeIf { it in availableStyles } ?: resolvedOverride)
-                        ?.let { availableStyles.indexOf(it) + 1 } ?: 0,
-                    enabled = resourcesConfirmed,
-                    modifier = Modifier.testTag("app-icon-style-${app.packageName}"),
-                    onSelectedIndexChange = { index ->
-                        save(overrides.copy(style = availableStyles.getOrNull(index - 1)), replaceLegacySource = true)
+                    modifier = Modifier.testTag("app-icon-follow-global-${app.packageName}"),
+                    onCheckedChange = { inherit ->
+                        save(overrides.copy(sourceChain = if (inherit) null else defaults.sourceChain))
                     },
                 )
+                AnimatedIconSettingsContent(visible = !inheritedPriority) {
+                    IconSourcePriority(
+                        chain = effective.sourceChain,
+                        tag = "app-icon-source-${app.packageName}",
+                        onChange = { if (overrides.sourceChain != null) save(overrides.copy(sourceChain = it)) },
+                    )
+                }
             }
         }
         for (parameter in IconStyleParameter.entries) {
@@ -364,7 +317,7 @@ fun AppIconSettingsScreen(
                 Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)) {
                     TextButton(
                         text = words.resetApp,
-                        onClick = { dragging = null; save(AppIconOverrides(), replaceLegacySource = true) },
+                        onClick = { dragging = null; save(AppIconOverrides()) },
                         modifier = Modifier.fillMaxWidth().padding(12.dp).testTag("app-icon-reset-${app.packageName}"),
                     )
                 }

@@ -91,7 +91,8 @@ private val RouteSaver = listSaver<NavBackStack, String>(
         when (route) {
             is AppIconRoute -> "APP_ICON|" + route.app.let { app ->
                 listOf(app.packageName, app.label, app.identity,
-                    app.hasNativeMonochrome.toString(), app.hasLawnicons.toString()).joinToString("|") {
+                    app.hasNativeMonochrome.toString(), app.hasLawnicons.toString(),
+                    app.hasPerfectIcons.toString()).joinToString("|") {
                     Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8))
                 }
             }
@@ -103,7 +104,8 @@ private val RouteSaver = listSaver<NavBackStack, String>(
             val fields = saved.removePrefix("APP_ICON|").split('|').map {
                 String(Base64.getUrlDecoder().decode(it), Charsets.UTF_8)
             }
-            AppIconRoute(LawniconsApp(fields[0], fields[1], fields[2], fields[3].toBoolean(), fields[4].toBoolean()))
+            AppIconRoute(LawniconsApp(fields[0], fields[1], fields[2], fields[3].toBoolean(),
+                fields[4].toBoolean(), fields.getOrNull(5).toBoolean()))
         } else AppRoute.valueOf(saved)
     }.toTypedArray()) },
 )

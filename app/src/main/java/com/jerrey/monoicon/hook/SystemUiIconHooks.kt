@@ -9,11 +9,14 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.BitmapDrawable
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.loge
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
+import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import io.github.libxposed.api.XposedInterface
@@ -240,10 +243,12 @@ internal object SystemUiIconHooks {
         // Refresh before looking up a finished bitmap: a hit otherwise skips mask generation.
         val preferences = ConfigManager.getEffectiveIconStyle(pkg)
         val colors = PixelMonetColorEngine.getIconColors()
-        val key = "$pkg|${width}x$height|$preferences|${ConfigManager.permitsLawniconsFallback(pkg)}|${colors.foreground}|${colors.background}"
+        val perfectRevision = if (IconSource.PERFECT_ICONS in preferences.sourceChain.enabled)
+            PerfectIcons.revision(pkg) else 0L
+        val key = "$pkg|${width}x$height|$preferences|$perfectRevision|${colors.foreground}|${colors.background}"
         bitmapCache[key]?.get()?.takeIf { !it.isRecycled }?.let { return it }
 
-        val source = rawIconFor(manager, pkg) ?: return null
+        val source = rawIconFor(manager, pkg) ?: BitmapDrawable(contextOf(manager)?.resources, original)
         val recipe = ThemedIconBuilder.recipe(source, pkg) ?: return null
         val fixedRecipe = if (recipe.color == 0 || recipe.plate == 0) recipe else ThemedIconBuilder.Recipe(
             recipe.mask, colors.foreground, colors.background, recipe.source, recipe.tonal, recipe.identity,
@@ -299,6 +304,7 @@ internal object SystemUiIconHooks {
         try {
             PixelMonetColorEngine.init(context)
             LawniconsAssetSource.init(context)
+            AospMonochromeMaskStrategy.initialize(context)
             HyperOs4SystemEvents.register(context)
             initialised = true
             android.util.Log.i(TAG, "initialised in ${context.packageName}")

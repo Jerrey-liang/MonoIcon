@@ -374,6 +374,7 @@ class IconThemeHook : XposedModule() {
                     runCatching { getRemotePreferences("monoicon_config") }.getOrNull(),
                 )
                 com.jerrey.monoicon.theme.mask.LawniconsAssetSource.init(appContext)
+                com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy.initialize(appContext)
                 packageReceiverRegistered = true
             } catch (_: Throwable) {
                 // isolation — registration must never crash the launcher
@@ -1041,6 +1042,7 @@ class IconThemeHook : XposedModule() {
             SOURCE_AOSP_ADAPTIVE_SILHOUETTE -> "AOSP_ADAPTIVE_SILHOUETTE"
             SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
             SOURCE_LAWNICONS -> "LAWNICONS"
+            com.jerrey.monoicon.theme.mask.MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
             else -> "LUMA"
         }
         logd(TAG_MASK,

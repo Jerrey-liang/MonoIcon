@@ -15,12 +15,12 @@ internal object HyperOs4ThemeLargeIcons {
         for ((pkg, assets) in catalog.groupBy { it.pkg }) {
             if (!isCurrent()) return null
             val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
-            val activities = launcherActivities(pm, pkg).sortedByDescending { it.name == main }
-            val app = activities.firstOrNull()?.applicationInfo ?: continue
+            val activities = launcherActivities(pm, pkg)
+            val activity = activities.firstOrNull { it.name == main } ?: activities.firstOrNull() ?: continue
             val size = assets.maxOf { minOf(it.width, it.height) }
             val drawable = try {
-                HyperOs4ApkIcons(context, app, settings.value.configuration).use { resources ->
-                    activities.firstNotNullOfOrNull { settings.value.drawable(resources, it, size) }
+                HyperOs4ApkIcons(context, activity.applicationInfo, settings.value.configuration).use { resources ->
+                    settings.value.drawable(context, resources, activity, size)
                 }
             } catch (failure: Exception) {
                 throw IOException("Could not load the large icon source for $pkg", failure)

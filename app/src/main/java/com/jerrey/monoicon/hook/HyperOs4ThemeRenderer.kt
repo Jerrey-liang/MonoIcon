@@ -2,10 +2,15 @@ package com.jerrey.monoicon.hook
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.os.Build
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.archive.ThemeIconZip
+import com.jerrey.monoicon.theme.mask.MaskStrategy
+import com.jerrey.monoicon.theme.mask.PackageIconEligibility
+import com.jerrey.monoicon.theme.mask.PerfectIcons
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -30,8 +35,11 @@ internal object HyperOs4ThemeRenderer {
      * An absent package has an empty entry map, so the installer can remove all its old entries.
      */
     @Synchronized
-    fun render(context: Context, directory: File, packages: Set<String>?,
-               isCurrent: () -> Boolean = { true }): Map<String, Map<String, File>>? {
+    fun render(
+        context: Context, directory: File, packages: Set<String>?,
+        perfectPackages: Set<String> = PerfectIcons.cachedPackages(context),
+        isCurrent: () -> Boolean = { true },
+    ): Map<String, Map<String, File>>? {
         if (!isCurrent()) return null
         require(packages == null || packages.all { ThemeIconEntries.validPackage(it) }) {
             "Sync request contains an invalid package name"
@@ -56,40 +64,66 @@ internal object HyperOs4ThemeRenderer {
             }
             val app = activities.first().applicationInfo
             val apk = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-            val stamp = apkStamp(environment, settings.appearance(pkg), apk.longVersionCode,
+            val appearance = settings.appearance(pkg)
+            val usesPerfectIcons = IconSource.PERFECT_ICONS in appearance.sourceChain.enabled &&
+                PerfectIcons.isSupported(context, pkg)
+            val perfectRevision = PerfectIcons.UPSTREAM_COMMIT.takeIf { usesPerfectIcons && pkg in perfectPackages }.orEmpty()
+            val stamp = apkStamp(environment, appearance, apk.longVersionCode,
                 apk.lastUpdateTime, app.publicSourceDir, app.splitPublicSourceDirs)
             val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
             val icons = lazy { HyperOs4ApkIcons(context, app, settings.configuration) }
             val byActivity = linkedMapOf<String, File>()
             val keep = mutableSetOf<String>()
+            fun renderPng(
+                identity: String, key: String, packageDefault: Boolean, perfectOnly: Boolean = false,
+                recover: () -> Drawable? = { null },
+                load: () -> Drawable,
+            ): File? {
+                val retryPerfect = packageDefault && usesPerfectIcons && perfectRevision.isEmpty()
+                return cache.png(pkg, key, force = packages != null || retryPerfect) { file ->
+                    val raw = try {
+                        load()
+                    } catch (failure: Exception) {
+                        val reason = "Could not load the APK icon for $identity"
+                        if (firstSourceFailure == null) firstSourceFailure = IOException(reason, failure)
+                        logw(TAG, "$reason: ${failure.message ?: failure.javaClass.simpleName}")
+                        runCatching(recover).getOrNull()
+                    }
+                    val themed = settings.build(context, raw, identity, packageDefault, SIZE)
+                    if (perfectOnly && themed?.source != MaskStrategy.SOURCE_PERFECT_ICONS) return@png false
+                    val drawable = themed?.drawable ?: raw ?: return@png false
+                    try {
+                        drawable.writeHyperOsPng(file, SIZE, SIZE)
+                    } catch (failure: Exception) {
+                        throw IOException("Could not write the PNG for $identity", failure)
+                    }
+                    true
+                }?.also { keep += key }
+            }
+            val primary = activities.firstOrNull { it.name == main } ?: activities.first()
+            val packageIcon: File?
             try {
+                // An explicit launcher activity can have different artwork from the application.
+                // Keep its usual package fallback until Perfect Icons actually resolves.
+                packageIcon = if (usesPerfectIcons && !PackageIconEligibility.usesApplicationIcon(primary)) {
+                    val key = digest(pkg, "package", stamp, perfectRevision, app.icon.toString(), app.theme.toString())
+                    renderPng(pkg, key, packageDefault = true, perfectOnly = true) { icons.value.applicationDrawable() }
+                } else null
                 for (activity in activities) {
                     if (!isCurrent()) return null
                     val cls = activity.name
-                    val key = digest(pkg, cls, stamp, activity.iconResource.toString(), activity.themeResource.toString())
-                    val png = cache.png(pkg, key, force = packages != null) { file ->
-                        val drawable = try {
-                            settings.drawable(icons.value, activity, SIZE)
-                        } catch (failure: Exception) {
-                            val reason = "Could not load the APK icon for $pkg, activity $cls"
-                            if (firstSourceFailure == null) firstSourceFailure = IOException(reason, failure)
-                            logw(TAG, "$reason: ${failure.message ?: failure.javaClass.simpleName}")
-                            return@png false
-                        } ?: return@png false
-                        try {
-                            drawable.writeHyperOsPng(file, SIZE, SIZE)
-                        } catch (failure: Exception) {
-                            throw IOException("Could not write the PNG for $pkg, activity $cls", failure)
-                        }
-                        true
-                    } ?: continue
-                    keep += key
+                    val packageDefault = PackageIconEligibility.usesApplicationIcon(activity)
+                    val revision = if (packageDefault) perfectRevision else ""
+                    val key = digest(pkg, cls, stamp, revision, activity.iconResource.toString(), activity.themeResource.toString())
+                    val png = renderPng("$pkg/$cls", key, packageDefault,
+                        recover = { pm.getDrawable(pkg, activity.iconResource, app) }) { icons.value.drawable(activity) }
+                        ?: continue
                     byActivity[cls] = png
                 }
             } finally {
                 if (icons.isInitialized()) icons.value.close()
             }
-            output[pkg] = ThemeIconEntries.entries(pkg, main, byActivity)
+            output[pkg] = ThemeIconEntries.entries(pkg, main, byActivity, packageIcon)
             cache.retain(pkg, keep)
         }
         if (packages == null && output.values.all { it.isEmpty() }) {
@@ -117,7 +151,11 @@ internal object HyperOs4ThemeRenderer {
 
     internal fun apkStamp(environment: String, appearance: EffectiveIconStyle, version: Long, updated: Long,
                           base: String, splits: Array<String>?): String =
-        digest(environment, appearance.toString(), version.toString(), updated.toString(), base, *splits.orEmpty())
+        digest(environment, appearance.sourceChain.encode(), appearance.roundnessPercent.toString(),
+            appearance.sizePercent.toString(), appearance.borderPercent.toString(),
+            appearance.generatedArtworkRoundnessPercent.toString(),
+            appearance.generatedArtworkFollowIconRoundness.toString(),
+            version.toString(), updated.toString(), base, *splits.orEmpty())
 
     private fun digest(vararg parts: String): String {
         val bytes = parts.joinToString("") { "${it.length}:$it" }.toByteArray(Charsets.UTF_8)
@@ -131,8 +169,10 @@ internal object ThemeIconEntries {
 
     fun validPackage(pkg: String): Boolean = pkg.length <= 255 && packagePattern.matches(pkg)
 
-    fun entries(pkg: String, main: String?, rendered: Map<String, File>): Map<String, File> = buildMap {
-        val fallback = rendered[main] ?: rendered.values.firstOrNull() ?: return@buildMap
+    fun entries(
+        pkg: String, main: String?, rendered: Map<String, File>, packageIcon: File? = null,
+    ): Map<String, File> = buildMap {
+        val fallback = packageIcon ?: rendered[main] ?: rendered.values.firstOrNull() ?: return@buildMap
         val prefix = ThemeIconZip.DRAWABLES
         put("$prefix$pkg.png", fallback)
         for ((activity, file) in rendered) {

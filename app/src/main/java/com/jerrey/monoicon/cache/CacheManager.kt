@@ -4,6 +4,7 @@ import com.jerrey.monoicon.color.IconColorCache
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.identity.IdentityResolver
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.render.LauncherIconRenderer
 import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
 
@@ -49,6 +50,7 @@ object CacheManager {
     fun invalidatePackage(packageName: String) {
         if (packageName.isBlank()) return
         LauncherIconRenderer.invalidatePackage(packageName)
+        PackageIconEligibility.invalidatePackage(packageName)
         val prefix = packageName + "/"
         IconDrawableCache.removeByPrefix(prefix)
         IconColorCache.removeByPrefix(prefix)

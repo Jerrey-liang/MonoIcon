@@ -16,7 +16,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -38,6 +39,7 @@ import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 class IconStylePreviewComposeTest {
     @get:Rule val composeRule = createComposeRule()
     private val strings = stringsFor(AppLanguage.ENGLISH, false)
+    private val baseChain = IconSourceChain(enabled = setOf(IconSource.NATIVE, IconSource.GENERATED))
     private val wallpaper = WallpaperSnapshot(
         Bitmap.createBitmap(20, 40, Bitmap.Config.ARGB_8888), 0xFF4285F4.toInt(),
         WallpaperStatus.READY,
@@ -52,22 +54,18 @@ class IconStylePreviewComposeTest {
         val renders = CopyOnWriteArrayList<Pair<List<String>, Float>>()
         val mask = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         val mixed = listOf(
-            IconStyleExample("generated-app", "Generated", mask, false,
-                source = MaskStrategy.SOURCE_AOSP_LEGACY),
-            IconStyleExample("native-app", "Native", mask, false,
-                source = MaskStrategy.SOURCE_NATIVE),
-            IconStyleExample("lawnicons-app", "Lawnicons", mask, true,
-                source = MaskStrategy.SOURCE_LAWNICONS),
-            IconStyleExample("framework:42", "Framework", mask, false,
-                source = MaskStrategy.SOURCE_AOSP_LEGACY),
-            IconStyleExample("sample-app", "Sample", mask, false, bundledSample = true,
-                source = MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("generated-app", "Generated", mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("native-app", "Native", mask, MaskStrategy.SOURCE_NATIVE),
+            IconStyleExample("lawnicons-app", "Lawnicons", mask, MaskStrategy.SOURCE_LAWNICONS),
+            IconStyleExample("perfect-app", "Perfect", mask, MaskStrategy.SOURCE_PERFECT_ICONS),
+            IconStyleExample("framework:42", "Framework", mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("sample-app", "Sample", mask, MaskStrategy.SOURCE_AOSP_LEGACY, bundledSample = true),
         )
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", false, 0,
+                        0, 0, "material_2025", "tonal_spot", baseChain, 0,
                         generatedIconBorderRatio = border.floatValue,
                         wallpaperSnapshot = wallpaper,
                         generatedBorderOnly = generatedBorderOnly.value,
@@ -79,7 +77,7 @@ class IconStylePreviewComposeTest {
                         },
                         renderExamples = { apps, _, _, _, borderRatio ->
                             renders += apps.map { it.identity } to borderRatio
-                            apps.map { it.mask }
+                            apps.map { it.bitmap }
                         },
                     )
                 }
@@ -98,7 +96,7 @@ class IconStylePreviewComposeTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("icon-preview-generated-app").fetchSemanticsNodes().isNotEmpty()
         }
-        for (identity in listOf("native-app", "lawnicons-app", "framework:42", "sample-app")) {
+        for (identity in listOf("native-app", "lawnicons-app", "perfect-app", "framework:42", "sample-app")) {
             composeRule.onNodeWithTag("icon-preview-$identity").assertDoesNotExist()
         }
         composeRule.runOnIdle {
@@ -129,12 +127,12 @@ class IconStylePreviewComposeTest {
         val frames = CopyOnWriteArrayList<Triple<Int, Int, Float>>()
         val palettes = CopyOnWriteArrayList<Pair<Int, Int>>()
         var loads = 0
-        val examples = listOf(IconStyleExample("test-app", "Test app", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), false))
+        val examples = listOf(IconStyleExample("test-app", "Test app", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), MaskStrategy.SOURCE_AOSP_LEGACY))
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        roundness.intValue, size.intValue, "material_2025", variant.value, false, 0,
+                        roundness.intValue, size.intValue, "material_2025", variant.value, baseChain, 0,
                         generatedIconBorderRatio = border.floatValue,
                         generatedArtworkRadiusFraction = artworkRadius.floatValue,
                         wallpaperSnapshot = wallpaper,
@@ -180,11 +178,13 @@ class IconStylePreviewComposeTest {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", enabled.value, 0,
+                        0, 0, "material_2025", "tonal_spot", baseChain.withEnabled(IconSource.LAWNICONS, enabled.value), 0,
                         wallpaperSnapshot = wallpaper,
-                        loadExamples = { _, pack ->
+                        loadExamples = { _, chain ->
+                            val pack = IconSource.LAWNICONS in chain.enabled
                             loads += pack
-                            listOf(IconStyleExample("sample", null, mask, pack, bundledSample = pack))
+                            val source = if (pack) MaskStrategy.SOURCE_LAWNICONS else MaskStrategy.SOURCE_NATIVE
+                            listOf(IconStyleExample("sample", null, mask, source, bundledSample = pack))
                         },
                         renderExamples = { apps, _, _, _, _ -> apps.map { mask } },
                     )
@@ -194,39 +194,37 @@ class IconStylePreviewComposeTest {
         composeRule.waitUntil(5_000) { loads.contains(false) }
         composeRule.runOnUiThread { enabled.value = true }
         composeRule.waitUntil(5_000) { loads.contains(true) }
-        composeRule.onNodeWithContentDescription(strings.iconPreviewLawniconsSample + ", " + strings.lawniconsPreview)
+        composeRule.onNodeWithContentDescription("Lawnicons 3 example, Lawnicons 3")
             .assertIsDisplayed()
     }
 
     @Test
-    fun switchingBetweenNativeStrategiesAndGeneratedReloadsSourcesWithoutAToggleChange() {
-        val sourceStyle = mutableStateOf(IconSourceStyle.NATIVE)
-        val loadedStyles = CopyOnWriteArrayList<IconSourceStyle>()
-        val persistedStyle = ConfigManager.getDefaultIconSourceStyleFromUi()
+    fun reorderingSourcesReloadsPreviewWithoutChangingPreferences() {
+        val sourceChain = mutableStateOf(baseChain)
+        val loadedChains = CopyOnWriteArrayList<IconSourceChain>()
+        val persistedChain = ConfigManager.getDefaultIconSourceChainFromUi()
+        val reordered = baseChain.move(IconSource.GENERATED, -3)
         val mask = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", false, 0,
+                        0, 0, "material_2025", "tonal_spot", sourceChain.value, 0,
                         wallpaperSnapshot = wallpaper,
-                        sourceStyle = sourceStyle.value,
-                        loadExamples = { _, _ ->
-                            loadedStyles += sourceStyle.value
-                            listOf(IconStyleExample("style-example", "Example", mask, false))
+                        loadExamples = { _, chain ->
+                            loadedChains += chain
+                            listOf(IconStyleExample("style-example", "Example", mask, MaskStrategy.SOURCE_AOSP_LEGACY))
                         },
                         renderExamples = { apps, _, _, _, _ -> apps.map { mask } },
                     )
                 }
             }
         }
-        composeRule.waitUntil(5_000) { loadedStyles.contains(IconSourceStyle.NATIVE) }
-        composeRule.runOnUiThread { sourceStyle.value = IconSourceStyle.NATIVE_GENERATED }
-        composeRule.waitUntil(5_000) { loadedStyles.contains(IconSourceStyle.NATIVE_GENERATED) }
-        composeRule.runOnUiThread { sourceStyle.value = IconSourceStyle.GENERATED }
-        composeRule.waitUntil(5_000) { loadedStyles.contains(IconSourceStyle.GENERATED) }
+        composeRule.waitUntil(5_000) { baseChain in loadedChains }
+        composeRule.runOnUiThread { sourceChain.value = reordered }
+        composeRule.waitUntil(5_000) { reordered in loadedChains }
         composeRule.runOnIdle {
-            assertEquals(persistedStyle, ConfigManager.getDefaultIconSourceStyleFromUi())
+            assertEquals(persistedChain, ConfigManager.getDefaultIconSourceChainFromUi())
         }
     }
 
@@ -238,17 +236,17 @@ class IconStylePreviewComposeTest {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", false, 0,
+                        0, 0, "material_2025", "tonal_spot", baseChain, 0,
                         wallpaperSnapshot = previewWallpaper.value,
                         loadExamples = { _, _ -> result.await() },
-                        renderExamples = { apps, _, _, _, _ -> apps.map { it.mask } },
+                        renderExamples = { apps, _, _, _, _ -> apps.map { it.bitmap } },
                     )
                 }
             }
         }
         composeRule.onNodeWithText(strings.iconPreviewLoading).assertIsDisplayed()
         composeRule.onNodeWithTag("icon-preview-wallpaper").assertDoesNotExist()
-        result.complete(listOf(IconStyleExample("app", "An app", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), false)))
+        result.complete(listOf(IconStyleExample("app", "An app", Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), MaskStrategy.SOURCE_AOSP_LEGACY)))
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("icon-preview-app").fetchSemanticsNodes().isNotEmpty()
         }
@@ -274,16 +272,16 @@ class IconStylePreviewComposeTest {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", false, 0,
+                        0, 0, "material_2025", "tonal_spot", baseChain, 0,
                         wallpaperSnapshot = wallpaper,
                         previewKey = identity.value,
                         singleIcon = true,
                         loadExamples = { _, _ ->
                             if (identity.value == "first-app") {
-                                listOf(IconStyleExample("first-app", "First", mask, false))
+                                listOf(IconStyleExample("first-app", "First", mask, MaskStrategy.SOURCE_AOSP_LEGACY))
                             } else nextApp.await()
                         },
-                        renderExamples = { apps, _, _, _, _ -> apps.map { it.mask } },
+                        renderExamples = { apps, _, _, _, _ -> apps.map { it.bitmap } },
                     )
                 }
             }
@@ -295,8 +293,8 @@ class IconStylePreviewComposeTest {
         composeRule.onNodeWithTag("icon-preview-first-app").assertDoesNotExist()
         composeRule.onNodeWithText(strings.iconPreviewLoading).assertIsDisplayed()
         nextApp.complete(listOf(
-            IconStyleExample("next-app", "Next", mask, false),
-            IconStyleExample("unrelated-app", "Unrelated", mask, false),
+            IconStyleExample("next-app", "Next", mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("unrelated-app", "Unrelated", mask, MaskStrategy.SOURCE_AOSP_LEGACY),
         ))
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("icon-preview-next-app").fetchSemanticsNodes().isNotEmpty()
@@ -313,16 +311,16 @@ class IconStylePreviewComposeTest {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", false, revision.intValue,
+                        0, 0, "material_2025", "tonal_spot", baseChain, revision.intValue,
                         wallpaperSnapshot = wallpaper,
                         previewKey = "removed-app",
                         singleIcon = true,
                         loadExamples = { _, _ ->
                             if (revision.intValue == 0) {
-                                listOf(IconStyleExample("removed-app", "Removed", mask, false))
+                                listOf(IconStyleExample("removed-app", "Removed", mask, MaskStrategy.SOURCE_AOSP_LEGACY))
                             } else emptyList()
                         },
-                        renderExamples = { apps, _, _, _, _ -> apps.map { it.mask } },
+                        renderExamples = { apps, _, _, _, _ -> apps.map { it.bitmap } },
                     )
                 }
             }
@@ -343,15 +341,15 @@ class IconStylePreviewComposeTest {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        0, 0, "material_2025", "tonal_spot", false, revision.intValue,
+                        0, 0, "material_2025", "tonal_spot", baseChain, revision.intValue,
                         wallpaperSnapshot = wallpaper,
                         previewKey = "test-app",
                         singleIcon = true,
                         loadExamples = { _, _ ->
                             if (revision.intValue > 0) error("Temporary source failure")
-                            listOf(IconStyleExample("test-app", "Test", mask, false, source = MaskStrategy.SOURCE_NATIVE))
+                            listOf(IconStyleExample("test-app", "Test", mask, MaskStrategy.SOURCE_NATIVE))
                         },
-                        renderExamples = { apps, _, _, _, _ -> apps.map { it.mask } },
+                        renderExamples = { apps, _, _, _, _ -> apps.map { it.bitmap } },
                     )
                 }
             }
@@ -366,37 +364,43 @@ class IconStylePreviewComposeTest {
 
     @Test
     fun previewDescribesBorderOnlyWhenItsRealSourceCanAdjustIt() {
-        val style = mutableStateOf(IconSourceStyle.NATIVE)
+        val source = mutableStateOf<Int?>(MaskStrategy.SOURCE_NATIVE)
+        val assetRevision = mutableIntStateOf(0)
         val mask = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     IconStylePreview(
-                        12, 34, "material_2025", "tonal_spot", false, 0,
+                        12, 34, "material_2025", "tonal_spot", baseChain, 0,
                         wallpaperSnapshot = wallpaper,
-                        sourceStyle = style.value,
+                        sourceAssetRevision = assetRevision.intValue.toLong(),
                         generatedIconBorderRatio = 0.56f,
                         loadExamples = { _, _ ->
-                            val source = when (style.value) {
-                                IconSourceStyle.NATIVE, IconSourceStyle.NATIVE_GENERATED -> MaskStrategy.SOURCE_NATIVE
-                                IconSourceStyle.LAWNICONS -> MaskStrategy.SOURCE_LAWNICONS
-                                IconSourceStyle.GENERATED -> MaskStrategy.SOURCE_AOSP_ADAPTIVE
-                            }
-                            listOf(IconStyleExample("test-app", "Test", mask,
-                                source == MaskStrategy.SOURCE_LAWNICONS, source = source))
+                            listOf(IconStyleExample("test-app", "Test", mask, source.value))
                         },
-                        renderExamples = { apps, _, _, _, _ -> apps.map { it.mask } },
+                        renderExamples = { apps, _, _, _, _ -> apps.map { it.bitmap } },
                     )
                 }
             }
         }
         val geometry = strings.iconRoundness + ": 12%, " + strings.iconSize + ": 34%"
-        for (value in IconSourceStyle.entries) {
-            composeRule.runOnUiThread { style.value = value }
+        val sources = listOf(
+            MaskStrategy.SOURCE_NATIVE to "App native",
+            MaskStrategy.SOURCE_PERFECT_ICONS to "Perfect Icons",
+            MaskStrategy.SOURCE_LAWNICONS to "Lawnicons 3",
+            MaskStrategy.SOURCE_AOSP_ADAPTIVE to "MonoIcon generated",
+            null to "Original app icon",
+        )
+        for ((value, label) in sources) {
+            composeRule.runOnUiThread {
+                source.value = value
+                assetRevision.intValue++
+            }
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithTag("icon-preview-test-app").fetchSemanticsNodes().isNotEmpty()
             }
-            val expected = geometry + if (value == IconSourceStyle.GENERATED)
+            composeRule.onNodeWithContentDescription("Test, $label").assertIsDisplayed()
+            val expected = geometry + if (value == MaskStrategy.SOURCE_AOSP_ADAPTIVE)
                 ", " + strings.iconBorderSize + ": 56%, Artwork roundness: 0%" else ""
             composeRule.onNodeWithTag("icon-style-preview").assert(SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription, expected))

@@ -39,6 +39,8 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -123,7 +125,7 @@ class IconStylePreferencesComposeTest {
 
     @Test
     fun appSettingsEntryIsAlwaysAvailableAndReturnsToTheStyleTab() {
-        ConfigManager.setLawniconsEnabled(false)
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain.DEFAULT.withEnabled(IconSource.LAWNICONS, false))
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
@@ -198,17 +200,23 @@ class IconStylePreferencesComposeTest {
     }
 
     @Test
-    fun allFourDefaultStylesPersist() {
+    fun defaultSourcesCanBeReorderedAndToggledIndependently() {
         showStyleScreen()
-        for ((label, style) in listOf(
-            "App native" to com.jerrey.monoicon.config.IconSourceStyle.NATIVE,
-            "Native → MonoIcon" to com.jerrey.monoicon.config.IconSourceStyle.NATIVE_GENERATED,
-            "MonoIcon generated" to com.jerrey.monoicon.config.IconSourceStyle.GENERATED,
-            "Lawnicons" to com.jerrey.monoicon.config.IconSourceStyle.LAWNICONS,
-        )) {
-            composeRule.onNodeWithTag("default-icon-style").performScrollTo().performClick()
-            composeRule.onNodeWithText(label).performClick()
-            composeRule.runOnIdle { assertEquals(style, ConfigManager.getDefaultIconSourceStyleFromUi()) }
+        val perfectTag = "default-icon-source-${IconSource.PERFECT_ICONS.id}"
+        val nativeTag = "default-icon-source-${IconSource.NATIVE.id}"
+        composeRule.onNodeWithTag("$nativeTag-up").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("$perfectTag-up").performScrollTo().performClick()
+        composeRule.onNodeWithTag("$perfectTag-up").assertIsNotEnabled()
+        val reordered = IconSourceChain.DEFAULT.move(IconSource.PERFECT_ICONS, -1)
+        composeRule.runOnIdle { assertEquals(reordered, ConfigManager.getDefaultIconSourceChainFromUi()) }
+
+        for (source in IconSource.entries) {
+            composeRule.onNodeWithTag("default-icon-source-${source.id}-toggle")
+                .performScrollTo().assertIsOn().performClick().assertIsOff()
+        }
+        composeRule.runOnIdle {
+            assertEquals(reordered.order, ConfigManager.getDefaultIconSourceChainFromUi().order)
+            assertTrue(ConfigManager.getDefaultIconSourceChainFromUi().enabled.isEmpty())
         }
     }
 
@@ -294,7 +302,7 @@ class IconStylePreferencesComposeTest {
     @Test
     fun eachParameterHasItsOwnPageWithLivePreviewAboveTheSlider() {
         // Every example on this page must actually use the adjustable generated mask.
-        ConfigManager.setDefaultIconSourceStyle(com.jerrey.monoicon.config.IconSourceStyle.GENERATED)
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
@@ -329,7 +337,7 @@ class IconStylePreferencesComposeTest {
 
     @Test
     fun artworkEndpointsPersistAndFollowingTemporarilyDisablesIndependentControl() {
-        ConfigManager.setDefaultIconSourceStyle(com.jerrey.monoicon.config.IconSourceStyle.GENERATED)
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
         val parameter = mutableStateOf(com.jerrey.monoicon.ui.screens.IconStyleParameter.ARTWORK_ROUNDNESS)
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {

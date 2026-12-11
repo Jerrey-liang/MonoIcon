@@ -18,7 +18,8 @@ import android.graphics.drawable.Drawable
 import android.content.res.Resources
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.mask.AospMonochromeFactory
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.MaskBitmapIO
@@ -38,8 +39,7 @@ class GeneratedBorderRenderingInstrumentedTest {
     @Test fun gradientPlateLeavesVisibleExteriorPlateAcrossPalettesShapesAndClones() {
         val adaptive = AdaptiveIconDrawable(gradientPlate(), detailedForeground())
         val generated = requireNotNull(AospMonochromeMaskStrategy(
-            sourceStyle = IconSourceStyle.GENERATED,
-            allowLawniconsFallback = false,
+            sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)),
         ).generate(adaptive, null))
         val mask = requireNotNull(generated.mask)
         val originalMask = requireNotNull(mask.copy(Bitmap.Config.ARGB_8888, false))
@@ -64,8 +64,7 @@ class GeneratedBorderRenderingInstrumentedTest {
         }
         val adaptive = AdaptiveIconDrawable(structuredBackground, detailedForeground())
         val generated = requireNotNull(AospMonochromeMaskStrategy(
-            sourceStyle = IconSourceStyle.GENERATED,
-            allowLawniconsFallback = false,
+            sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)),
         ).generate(adaptive, null))
         val mask = requireNotNull(generated.mask)
         val originalMask = requireNotNull(mask.copy(Bitmap.Config.ARGB_8888, false))
@@ -113,8 +112,7 @@ class GeneratedBorderRenderingInstrumentedTest {
         try {
             val adaptive = AdaptiveIconDrawable(fixtureLayer(background), fixtureLayer(foreground))
             val generated = requireNotNull(AospMonochromeMaskStrategy(
-                sourceStyle = IconSourceStyle.GENERATED,
-                allowLawniconsFallback = false,
+                sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)),
             ).generate(adaptive, null))
             val mask = requireNotNull(generated.mask)
             val saved = requireNotNull(mask.copy(Bitmap.Config.ARGB_8888, false))
@@ -155,7 +153,7 @@ class GeneratedBorderRenderingInstrumentedTest {
                 val resources = context.packageManager.getResourcesForApplication(info)
                 val raw = resources.getDrawable(info.icon, null)
                 val result = requireNotNull(AospMonochromeMaskStrategy(
-                    sourceStyle = IconSourceStyle.GENERATED, allowLawniconsFallback = false,
+                    sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)),
                 ).generate(raw, null))
                 assertTrue("$packageName uses generated border geometry", adjustsGeneratedBorder(result.source))
                 generated[packageName] = result
@@ -262,8 +260,7 @@ class GeneratedBorderRenderingInstrumentedTest {
             assertTrue("installed $evidenceName must supply its raw adaptive icon", raw is AdaptiveIconDrawable)
         }
         val generated = requireNotNull(AospMonochromeMaskStrategy(
-            sourceStyle = IconSourceStyle.GENERATED,
-            allowLawniconsFallback = false,
+            sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)),
         ).generate(raw, null))
         assertTrue("installed $evidenceName uses an adjustable generated source",
             adjustsGeneratedBorder(generated.source))
@@ -356,8 +353,7 @@ class GeneratedBorderRenderingInstrumentedTest {
     @Test fun smoothGradientWithEmptyForegroundKeepsItsFullTonalArtwork() {
         for (foreground in listOf<Drawable?>(null, ColorDrawable(Color.TRANSPARENT))) {
             val generated = requireNotNull(AospMonochromeMaskStrategy(
-                sourceStyle = IconSourceStyle.GENERATED,
-                allowLawniconsFallback = false,
+                sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)),
             ).generate(AdaptiveIconDrawable(gradientPlate(), foreground), null))
             val mask = requireNotNull(generated.mask)
             try {
@@ -695,8 +691,7 @@ class GeneratedBorderRenderingInstrumentedTest {
                 // Native preference can fall back to generated artwork. Eligibility
                 // must follow the result, including the single-tone silhouette.
                 val generated = requireNotNull(AospMonochromeMaskStrategy(
-                    sourceStyle = IconSourceStyle.NATIVE,
-                    allowLawniconsFallback = false,
+                    sourceChain = IconSourceChain(enabled = setOf(IconSource.NATIVE, IconSource.GENERATED)),
                 ).generate(input, null))
                 val mask = requireNotNull(generated.mask)
                 try {
@@ -732,8 +727,7 @@ class GeneratedBorderRenderingInstrumentedTest {
         }
         val input = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), ColorDrawable(Color.BLACK), nativeLayer)
         val generated = requireNotNull(AospMonochromeMaskStrategy(
-            sourceStyle = IconSourceStyle.LAWNICONS,
-            allowLawniconsFallback = false,
+            sourceChain = IconSourceChain(enabled = setOf(IconSource.NATIVE, IconSource.GENERATED)),
         ).generate(input, null))
         val mask = requireNotNull(generated.mask)
         try {

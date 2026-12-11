@@ -13,8 +13,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
+import com.jerrey.monoicon.theme.mask.PackageIconEligibility
+import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.ui.screens.LawniconsApp
 import com.jerrey.monoicon.ui.screens.LawniconsAppsRepository
 import kotlinx.coroutines.runBlocking
@@ -57,6 +60,8 @@ class LawniconsAppsRepositoryInstrumentedTest {
                 ComponentName(it.activityInfo.packageName, it.activityInfo.name).flattenToString() == app.identity
             })
             assertEquals(LawniconsAssetSource.hasAvailableMask(app.identity), app.hasLawnicons)
+            assertEquals(PackageIconEligibility.usesApplicationIcon(expected.activityInfo) &&
+                PerfectIcons.isSupported(context, app.packageName), app.hasPerfectIcons)
             assertEquals(LawniconsAppsRepository.hasUsableNativeMonochrome(originalDrawable(app)),
                 app.hasNativeMonochrome)
         }
@@ -68,17 +73,19 @@ class LawniconsAppsRepositoryInstrumentedTest {
     @Test
     fun detailResourceRefreshUsesTheApkAndRuntimeLawniconsMapping() = runBlocking {
         val app = LawniconsAppsRepository.loadLauncherApps(context).first { it.packageName == context.packageName }
-        val stale = app.copy(hasNativeMonochrome = !app.hasNativeMonochrome, hasLawnicons = !app.hasLawnicons)
+        val stale = app.copy(hasNativeMonochrome = !app.hasNativeMonochrome, hasLawnicons = !app.hasLawnicons,
+            hasPerfectIcons = !app.hasPerfectIcons)
         assertEquals(app, LawniconsAppsRepository.loadAppResources(context, stale))
     }
 
     @Test
     fun detailResourceRefreshDoesNotReportCapabilitiesWithoutALauncherEntry() = runBlocking {
         val missing = LawniconsApp("com.example.monoicon.missing", "Missing",
-            "com.example.monoicon.missing/.Main", hasNativeMonochrome = true, hasLawnicons = true)
+            "com.example.monoicon.missing/.Main", hasNativeMonochrome = true, hasLawnicons = true, hasPerfectIcons = true)
         val refreshed = LawniconsAppsRepository.loadAppResources(context, missing)
         assertEquals(false, refreshed.hasNativeMonochrome)
         assertEquals(false, refreshed.hasLawnicons)
+        assertEquals(false, refreshed.hasPerfectIcons)
     }
 
     @Test
@@ -141,7 +148,7 @@ class LawniconsAppsRepositoryInstrumentedTest {
         val app = LawniconsApp(pkg, "MonoIcon", pkg)
         val before = ConfigManager.getAllAppIconOverridesFromUi()
         val globalBefore = ConfigManager.getEffectiveIconStyleFromUi(null)
-        val draft = AppIconOverrides(IconSourceStyle.GENERATED, 70, 65, 25)
+        val draft = AppIconOverrides(IconSourceChain(enabled = setOf(IconSource.GENERATED)), 70, 65, 25)
         val bitmap = LawniconsAppsRepository.renderPreview(context, app, draft)
         assertNotNull(bitmap)
         assertEquals(192, bitmap!!.width)
@@ -159,7 +166,7 @@ class LawniconsAppsRepositoryInstrumentedTest {
     @Test
     fun invalidationDoesNotReuseAnOldPreview() = runBlocking {
         val app = LawniconsApp(context.packageName, "MonoIcon", context.packageName)
-        val draft = AppIconOverrides(style = IconSourceStyle.NATIVE)
+        val draft = AppIconOverrides(sourceChain = IconSourceChain(enabled = setOf(IconSource.NATIVE)))
         val first = LawniconsAppsRepository.renderPreview(context, app, draft)
         assertNotNull(first)
         LawniconsAppsRepository.invalidatePreviews()

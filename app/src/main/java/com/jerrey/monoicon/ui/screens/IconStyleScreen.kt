@@ -35,8 +35,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.AppIconOverrides
-import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
@@ -79,7 +77,7 @@ fun IconStyleScreen(
     val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
     val repositoryWallpaper by WallpaperSourceRepository.state.collectAsState()
     val colorEngineEnabled = (wallpaperSnapshot ?: repositoryWallpaper).usesRootColors(wallpaperColorMode)
-    var sourceStyle by remember { mutableStateOf(ConfigManager.getDefaultIconSourceStyleFromUi()) }
+    var sourceChain by remember { mutableStateOf(ConfigManager.getDefaultIconSourceChainFromUi()) }
     var roundness by remember { mutableIntStateOf(ConfigManager.getIconRoundnessPercentFromUi()) }
     var iconSize by remember { mutableIntStateOf(ConfigManager.getIconSizePercentFromUi()) }
     var borderSize by remember { mutableIntStateOf((ConfigManager.getGeneratedIconBorderRatioFromUi() * 100f).roundToInt()) }
@@ -88,20 +86,16 @@ fun IconStyleScreen(
     var colorEngine by remember { mutableStateOf(ConfigManager.getColorEngineIdFromUi()) }
     var restartHint by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var allowLawniconsFallback by remember {
-        mutableStateOf(ConfigManager.permitsLawniconsFallbackFromUi(null, AppIconOverrides()))
-    }
     DisposableEffect(Unit) {
         val listener: (String?) -> Unit = {
             scope.launch {
-                sourceStyle = ConfigManager.getDefaultIconSourceStyleFromUi()
+                sourceChain = ConfigManager.getDefaultIconSourceChainFromUi()
                 roundness = ConfigManager.getIconRoundnessPercentFromUi()
                 iconSize = ConfigManager.getIconSizePercentFromUi()
                 borderSize = (ConfigManager.getGeneratedIconBorderRatioFromUi() * 100f).roundToInt()
                 artworkRoundness = ConfigManager.getGeneratedArtworkRoundnessPercentFromUi()
                 artworkFollowRoundness = ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi()
                 colorEngine = ConfigManager.getColorEngineIdFromUi()
-                allowLawniconsFallback = ConfigManager.permitsLawniconsFallbackFromUi(null, AppIconOverrides())
             }
         }
         ConfigManager.addOnConfigChangedListener(listener)
@@ -111,19 +105,24 @@ fun IconStyleScreen(
     Column(modifier = modifier.padding(top = 12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(PageSpacing.betweenCards)) {
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
-                OverlayDropdownPreference(
-                    title = labels.defaultStyle,
-                    summary = labels.styleSummary(sourceStyle, allowLawniconsFallback),
-                    items = IconSourceStyle.entries.map(labels::styleName),
-                    selectedIndex = IconSourceStyle.entries.indexOf(sourceStyle),
+                BasicComponent(
+                    title = labels.sourcePriority,
+                    summary = labels.sourcePrioritySummary,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Style) },
-                    modifier = Modifier.testTag("default-icon-style"),
-                    onSelectedIndexChange = { index ->
-                        sourceStyle = IconSourceStyle.entries[index]
+                    modifier = Modifier.testTag("default-icon-source-priority"),
+                )
+                IconSourcePriority(
+                    chain = sourceChain,
+                    tag = "default-icon-source",
+                    onChange = { chain ->
+                        sourceChain = chain
                         restartHint = true
-                        ConfigManager.setDefaultIconSourceStyle(sourceStyle)
+                        ConfigManager.setDefaultIconSourceChain(chain)
                     },
                 )
+            }
+
+            Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
                 ArrowPreference(
                     title = strings.iconRoundness,
                     summary = "$roundness%",
@@ -244,9 +243,6 @@ fun IconStyleScreen(
 internal fun GlobalIconStylePreview(variant: String) {
     var defaults by remember { mutableStateOf(ConfigManager.getEffectiveIconStyleFromUi(null)) }
     var colorEngine by remember { mutableStateOf(ConfigManager.getColorEngineIdFromUi()) }
-    var allowLawniconsFallback by remember {
-        mutableStateOf(ConfigManager.permitsLawniconsFallbackFromUi(null, AppIconOverrides()))
-    }
     var revision by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
@@ -254,7 +250,6 @@ internal fun GlobalIconStylePreview(variant: String) {
             scope.launch {
                 defaults = ConfigManager.getEffectiveIconStyleFromUi(null)
                 colorEngine = ConfigManager.getColorEngineIdFromUi()
-                allowLawniconsFallback = ConfigManager.permitsLawniconsFallbackFromUi(null, AppIconOverrides())
                 if (key == null) revision++
             }
         }
@@ -266,9 +261,7 @@ internal fun GlobalIconStylePreview(variant: String) {
         sizePercent = defaults.sizePercent,
         colorEngineId = colorEngine,
         variantId = variant,
-        lawniconsEnabled = defaults.style == IconSourceStyle.LAWNICONS,
-        sourceStyle = defaults.style,
-        allowLawniconsFallback = allowLawniconsFallback,
+        sourceChain = defaults.sourceChain,
         configRevision = revision,
         generatedIconBorderRatio = defaults.generatedBorderRatio,
         generatedArtworkRadiusFraction = defaults.generatedArtworkRadiusFraction,

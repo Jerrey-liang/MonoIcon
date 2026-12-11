@@ -53,13 +53,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
-import com.jerrey.monoicon.theme.mask.MaskStrategy
-import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
+import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -74,10 +74,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 private data class PreviewSourceKey(
-    val style: IconSourceStyle,
-    val lawniconsEnabled: Boolean,
-    val allowLawniconsFallback: Boolean,
+    val chain: IconSourceChain,
     val revision: Int,
+    val sourceAssetRevision: Long,
     val reload: Int,
     val identity: String?,
     val singleIcon: Boolean,
@@ -90,6 +89,13 @@ private data class RenderedStylePreview(
 )
 private data class PreviewRegion(val left: Float, val top: Float, val displayWidth: Int, val displayHeight: Int)
 
+@Composable
+internal fun rememberPerfectIconsRevision(chain: IconSourceChain, packageName: String? = null): Long {
+    if (IconSource.PERFECT_ICONS !in chain.enabled) return 0
+    val revision by PerfectIcons.availability.collectAsState()
+    return remember(revision, packageName) { packageName?.let(PerfectIcons::revision) ?: revision }
+}
+
 /** The live settings values are passed explicitly; rendering never writes preferences. */
 @Composable
 fun IconStylePreview(
@@ -97,15 +103,14 @@ fun IconStylePreview(
     sizePercent: Int,
     colorEngineId: String,
     variantId: String,
-    lawniconsEnabled: Boolean,
+    sourceChain: IconSourceChain,
     configRevision: Int,
     modifier: Modifier = Modifier,
     generatedIconBorderRatio: Float = 1f,
     wallpaperSnapshot: WallpaperSnapshot? = null,
-    loadExamples: (suspend (Context, Boolean) -> List<IconStyleExample>)? = null,
+    loadExamples: (suspend (Context, IconSourceChain) -> List<IconStyleExample>)? = null,
     renderExamples: (suspend (List<IconStyleExample>, IconThemeColors, Int, Int, Float) -> List<Bitmap>)? = null,
-    sourceStyle: IconSourceStyle = if (lawniconsEnabled) IconSourceStyle.LAWNICONS else IconSourceStyle.NATIVE_GENERATED,
-    allowLawniconsFallback: Boolean = true,
+    sourceAssetRevision: Long = rememberPerfectIconsRevision(sourceChain),
     previewKey: String? = null,
     singleIcon: Boolean = false,
     generatedBorderOnly: Boolean = false,
@@ -127,8 +132,8 @@ fun IconStylePreview(
         )
     }
     var reload by remember { mutableIntStateOf(0) }
-    val sourceKey = PreviewSourceKey(sourceStyle, lawniconsEnabled, allowLawniconsFallback,
-        configRevision, reload, previewKey, singleIcon, generatedBorderOnly)
+    val sourceKey = PreviewSourceKey(sourceChain, configRevision, sourceAssetRevision, reload,
+        previewKey, singleIcon, generatedBorderOnly)
     // Each visit gets its own token: A -> B -> A must not revive A's old frame.
     val sourceToken = remember(context, sourceKey) { Any() }
     var examples by remember(context, sourceKey) { mutableStateOf<List<IconStyleExample>>(emptyList()) }
@@ -139,13 +144,11 @@ fun IconStylePreview(
     }
     LaunchedEffect(context, sourceKey) {
         try {
-            val loaded = loadExamples?.invoke(context, lawniconsEnabled)
-                ?: IconStylePreviewRepository.loadExamples(context, sourceStyle, allowLawniconsFallback,
-                    generatedBorderOnly)
+            val loaded = loadExamples?.invoke(context, sourceChain)
+                ?: IconStylePreviewRepository.loadExamples(context, sourceChain, generatedBorderOnly)
             currentCoroutineContext().ensureActive()
             val eligible = if (generatedBorderOnly) loaded.filter {
-                !it.lawnicons && !it.bundledSample && !it.identity.startsWith("framework:") &&
-                    adjustsGeneratedBorder(it.source)
+                !it.bundledSample && !it.identity.startsWith("framework:") && it.generatedBorderSupported
             } else loaded
             examples = if (singleIcon) eligible.take(1) else eligible
         } catch (cancelled: CancellationException) {
@@ -181,7 +184,7 @@ fun IconStylePreview(
 
     Column(
         modifier = modifier.testTag("icon-style-preview").semantics {
-            val borderDescription = if (examples.any { !it.lawnicons && adjustsGeneratedBorder(it.source) })
+            val borderDescription = if (examples.any { it.generatedBorderSupported })
                 ", " + strings.iconBorderSize + ": ${(generatedIconBorderRatio * 100f).roundToInt()}%" else ""
             val artworkDescription = if (borderDescription.isNotEmpty())
                 ", " + preferenceStrings.artworkRoundness + ": ${(generatedArtworkRadiusFraction * 200f).roundToInt()}%" else ""
@@ -210,6 +213,7 @@ fun IconStylePreview(
                             Text(
                                 text = when {
                                     failed -> strings.iconPreviewError
+                                    !loading && generatedBorderOnly && examples.isEmpty() -> preferenceStrings.noGeneratedExamples
                                     !loading && examples.isEmpty() -> strings.iconPreviewEmpty
                                     else -> strings.iconPreviewLoading
                                 },
@@ -222,12 +226,8 @@ fun IconStylePreview(
                             preview.examples.zip(preview.icons).chunked(3).forEachIndexed { rowIndex, row ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     row.forEachIndexed { columnIndex, (example, icon) ->
-                                        val label = if (example.bundledSample) strings.iconPreviewLawniconsSample else example.label
-                                        val sourceDescription = when {
-                                            example.lawnicons -> strings.lawniconsPreview
-                                            example.source == MaskStrategy.SOURCE_NATIVE -> preferenceStrings.nativeStyle
-                                            else -> strings.monoiconPreview
-                                        }
+                                        val label = if (example.bundledSample) preferenceStrings.lawniconsSample else example.label
+                                        val sourceDescription = preferenceStrings.sourceName(example.iconSource)
                                         val description = (label ?: (strings.iconPreview + " " + (rowIndex * 3 + columnIndex + 1))) +
                                             ", " + sourceDescription
                                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

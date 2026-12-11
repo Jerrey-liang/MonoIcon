@@ -146,7 +146,8 @@ object LauncherPaletteSnapshot {
         if (key == null || key in setOf("variant_id", ConfigManager.KEY_COLOR_ENGINE_ID, ConfigManager.KEY_WALLPAPER_COLOR_MODE, "lawnicons_enabled",
                 "lawnicons_disabled_packages", "circle_icons", "icon_roundness_percent", "icon_size_percent",
                 "generated_icon_border_percent", "generated_artwork_roundness_percent",
-                "generated_artwork_follow_icon_roundness", "default_icon_source_style", "app_icon_overrides")) {
+                "generated_artwork_follow_icon_roundness", "default_icon_source_style",
+                ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, "app_icon_overrides")) {
             ConfigManager.invalidateHookIconPreferences()
             invalidateObservedDrawables()
             refresh()

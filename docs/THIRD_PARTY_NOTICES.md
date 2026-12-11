@@ -44,6 +44,12 @@ Copyright remains with the Lawnicons contributors. The artwork is licensed under
 
 The APK includes the upstream licence and attribution alongside the artwork. [Bundled licence](../app/src/main/assets/lawnicons/LICENSE.txt) · [Bundled attribution](../app/src/main/assets/lawnicons/NOTICE.txt)
 
+## Perfect Icons
+
+MonoIcon 按需从完美图标补全计划下载应用的前景与背景。APK 仅附带包名和图层校验值。图标由上游贡献者绘制，署名见上游项目说明。[资源版本及贡献者](https://github.com/pzcn/Perfect-Icons-Completion-Project/tree/fdbfc004a6ec068641b5a0d83c32a63452d05e30)
+
+MonoIcon downloads the foreground and background layers from the Perfect Icons Completion Project on demand. The APK includes the package index and layer hashes. The upstream project credits the artists. [Source revision and credits](https://github.com/pzcn/Perfect-Icons-Completion-Project/tree/fdbfc004a6ec068641b5a0d83c32a63452d05e30)
+
 ## Material Color Utilities
 
 The Material 2025 and Material Design 3 colour implementations derive from Google's Material Color Utilities (2025 and 2021 specifications) and retain its Apache-2.0 copyright notices in the source files. [Upstream project](https://github.com/material-foundation/material-color-utilities) · [Apache-2.0 licence](licenses/Apache-2.0.txt)

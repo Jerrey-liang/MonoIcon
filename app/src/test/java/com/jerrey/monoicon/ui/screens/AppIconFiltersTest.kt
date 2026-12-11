@@ -1,7 +1,8 @@
 package com.jerrey.monoicon.ui.screens
 
 import com.jerrey.monoicon.config.AppIconOverrides
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,11 +37,11 @@ class AppIconFiltersTest {
 
     @Test
     fun eachParameterDistinguishesInheritanceFromAnExplicitDefaultValue() {
-        val custom = AppIconOverrides(IconSourceStyle.NATIVE, 0, 100, 100)
+        val custom = AppIconOverrides(IconSourceChain.DEFAULT, 0, 100, 100)
         for (filter in OverrideFilter.entries) {
             val matchesDefault = filter != OverrideFilter.CUSTOM
             val matchesCustom = filter != OverrideFilter.DEFAULT
-            for (filters in listOf(AppIconFilters(style = filter), AppIconFilters(roundness = filter),
+            for (filters in listOf(AppIconFilters(sourcePriority = filter), AppIconFilters(roundness = filter),
                 AppIconFilters(size = filter), AppIconFilters(border = filter))) {
                 assertEquals(matchesDefault, filters.matches(app, AppIconOverrides(), ""))
                 assertEquals(matchesCustom, filters.matches(app, custom, ""))
@@ -50,14 +51,16 @@ class AppIconFiltersTest {
 
     @Test
     fun settingsAndResourceFiltersIntersectInsteadOfReplacingEachOther() {
-        val filters = AppIconFilters(style = OverrideFilter.CUSTOM, roundness = OverrideFilter.DEFAULT,
+        val filters = AppIconFilters(sourcePriority = OverrideFilter.CUSTOM, roundness = OverrideFilter.DEFAULT,
             size = OverrideFilter.CUSTOM, border = OverrideFilter.DEFAULT,
-            native = ResourceFilter.AVAILABLE, lawnicons = ResourceFilter.UNAVAILABLE)
-        val value = AppIconOverrides(style = IconSourceStyle.GENERATED, sizePercent = 35)
-        assertEquals(6, filters.activeCount)
+            native = ResourceFilter.AVAILABLE, lawnicons = ResourceFilter.UNAVAILABLE,
+            perfectIcons = ResourceFilter.UNAVAILABLE)
+        val value = AppIconOverrides(sourceChain = IconSourceChain(enabled = emptySet()), sizePercent = 35)
+        assertEquals(7, filters.activeCount)
         assertTrue(filters.matches(app, value, "相机"))
         assertFalse(filters.matches(app.copy(hasLawnicons = true), value, ""))
         assertFalse(filters.matches(app.copy(hasNativeMonochrome = false), value, ""))
+        assertFalse(filters.matches(app.copy(hasPerfectIcons = true), value, ""))
         assertFalse(filters.matches(app, value.copy(roundnessPercent = 0), ""))
         assertFalse(filters.matches(app, value.copy(sizePercent = null), ""))
         assertFalse(filters.matches(app, value.copy(borderPercent = 100), ""))
@@ -65,12 +68,16 @@ class AppIconFiltersTest {
     }
 
     @Test
-    fun bothResourceFiltersSupportAllAvailableAndUnavailable() {
+    fun eachResourceFilterSupportsAllAvailableAndUnavailable() {
         for (filter in ResourceFilter.entries) {
             assertEquals(filter != ResourceFilter.UNAVAILABLE,
                 AppIconFilters(native = filter).matches(app, AppIconOverrides(), ""))
             assertEquals(filter != ResourceFilter.AVAILABLE,
                 AppIconFilters(lawnicons = filter).matches(app, AppIconOverrides(), ""))
+            assertEquals(filter != ResourceFilter.UNAVAILABLE,
+                AppIconFilters(perfectIcons = filter).matches(app.copy(hasPerfectIcons = true), AppIconOverrides(), ""))
+            assertEquals(filter != ResourceFilter.AVAILABLE,
+                AppIconFilters(perfectIcons = filter).matches(app, AppIconOverrides(), ""))
         }
         assertEquals(0, AppIconFilters().activeCount)
     }
@@ -79,13 +86,16 @@ class AppIconFiltersTest {
     fun resourceCoverageDoesNotChangeWhenTheSelectedSourceChanges() {
         val nativeOnly = AppIconFilters(native = ResourceFilter.AVAILABLE, lawnicons = ResourceFilter.UNAVAILABLE)
         val lawniconsOnly = AppIconFilters(native = ResourceFilter.UNAVAILABLE, lawnicons = ResourceFilter.AVAILABLE)
-        for (source in IconSourceStyle.entries) {
-            val settings = AppIconOverrides(style = source)
+        val perfect = AppIconFilters(perfectIcons = ResourceFilter.AVAILABLE)
+        for (source in IconSource.entries) {
+            val settings = AppIconOverrides(sourceChain = IconSourceChain(enabled = setOf(source)))
             assertTrue(nativeOnly.matches(app, settings, ""))
             assertFalse(lawniconsOnly.matches(app, settings, ""))
             val mapped = app.copy(hasNativeMonochrome = false, hasLawnicons = true)
             assertTrue(lawniconsOnly.matches(mapped, settings, ""))
             assertFalse(nativeOnly.matches(mapped, settings, ""))
+            assertTrue(perfect.matches(mapped.copy(hasPerfectIcons = true), settings, ""))
+            assertFalse(perfect.matches(mapped, settings, ""))
         }
     }
 }

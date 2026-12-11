@@ -2,6 +2,8 @@ package com.jerrey.monoicon
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -18,7 +20,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.material2025.hct.Hct
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
@@ -29,14 +32,15 @@ import com.jerrey.monoicon.theme.mask.IconNormalizerCompat
 import com.jerrey.monoicon.theme.mask.LabMonochromeExtractor
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.MaskStrategy
+import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -73,32 +77,49 @@ class PixelMaskPipelineInstrumentedTest {
     }
 
     @Test
-    fun bothNativePriorityChainsAndLawniconsFallbackPreserveSourceOrder() {
-        LawniconsAssetSource.init(InstrumentationRegistry.getInstrumentation().targetContext)
+    fun enabledSourcesAreTriedInPriorityOrder() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        LawniconsAssetSource.init(context)
         val identity = "com.tencent.mobileqq"
         val native = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
             SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
         val noNative = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, Color.BLACK))
-        fun source(style: IconSourceStyle, icon: Drawable, pkg: String = identity): Int =
-            requireNotNull(AospMonochromeMaskStrategy(sourceStyle = style).generate(icon, pkg)).source
-        assertEquals(MaskStrategy.SOURCE_NATIVE, source(IconSourceStyle.NATIVE, native))
-        assertEquals(MaskStrategy.SOURCE_NATIVE, source(IconSourceStyle.NATIVE_GENERATED, native))
-        assertEquals(MaskStrategy.SOURCE_LAWNICONS, source(IconSourceStyle.NATIVE, noNative))
-        assertEquals(MaskStrategy.SOURCE_LAWNICONS, source(IconSourceStyle.LAWNICONS, native))
-        assertEquals(MaskStrategy.SOURCE_NATIVE, source(IconSourceStyle.LAWNICONS, native, "com.example.missing"))
-        val generated = source(IconSourceStyle.GENERATED, native)
-        assertTrue(generated != MaskStrategy.SOURCE_NATIVE && generated != MaskStrategy.SOURCE_LAWNICONS)
-        assertEquals("native layer cannot change the generated path", generated, source(IconSourceStyle.GENERATED, noNative))
-        assertEquals("native priority generates when neither authored resource is available",
-            generated, source(IconSourceStyle.NATIVE, noNative, "com.example.missing"))
-        assertEquals("direct native priority generates even when the package has a Lawnicons match",
-            generated, source(IconSourceStyle.NATIVE_GENERATED, noNative))
-        assertEquals("a compatibility flag cannot make direct native priority use Lawnicons",
-            generated, requireNotNull(AospMonochromeMaskStrategy(sourceStyle = IconSourceStyle.NATIVE_GENERATED,
-                allowLawniconsFallback = true).generate(noNative, identity)).source)
-        assertEquals("explicit fallback opt-out skips Lawnicons for the default native chain",
-            generated, requireNotNull(AospMonochromeMaskStrategy(sourceStyle = IconSourceStyle.NATIVE,
-                allowLawniconsFallback = false).generate(noNative, identity)).source)
+        val nativeFirst = IconSourceChain.DEFAULT.withEnabled(IconSource.PERFECT_ICONS, false)
+        val lawniconsFirst = nativeFirst.move(IconSource.LAWNICONS, -2)
+        val generatedFirst = nativeFirst.move(IconSource.GENERATED, -3)
+        fun source(chain: IconSourceChain, icon: Drawable, pkg: String = identity): Int =
+            requireNotNull(AospMonochromeMaskStrategy(sourceChain = chain, resourceContext = context)
+                .generate(icon, pkg)).source
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source(nativeFirst, native))
+        assertEquals(MaskStrategy.SOURCE_LAWNICONS, source(nativeFirst, noNative))
+        assertEquals(MaskStrategy.SOURCE_LAWNICONS,
+            AospMonochromeMaskStrategy(sourceChain = nativeFirst).generate(null, identity, packageDefault = true)?.source)
+        assertEquals(MaskStrategy.SOURCE_LAWNICONS, source(lawniconsFirst, native))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source(lawniconsFirst, native, "com.example.missing"))
+        val generated = source(generatedFirst, native)
+        assertEquals(IconSource.GENERATED, MaskStrategy.iconSource(generated))
+        assertEquals(generated, source(generatedFirst, noNative))
+        assertEquals(generated, source(IconSourceChain.DEFAULT, noNative, "com.example.missing"))
+        assertEquals(generated, source(nativeFirst.withEnabled(IconSource.LAWNICONS, false), noNative))
+    }
+
+    @Test
+    fun noUsableSourceLeavesTheOriginalDrawableToTheCaller() {
+        val icon = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, Color.BLACK))
+        val disabled = IconSourceChain(enabled = emptySet())
+        val nativeOnly = IconSourceChain(enabled = setOf(IconSource.NATIVE))
+        assertNull(AospMonochromeMaskStrategy(sourceChain = disabled).generate(icon, null))
+        assertNull(AospMonochromeMaskStrategy(sourceChain = nativeOnly).generate(icon, null))
+    }
+
+    @Test
+    fun onlyActivitiesUsingTheApplicationIconAreEligibleForPackageArtwork() {
+        val activity = ActivityInfo().apply { applicationInfo = ApplicationInfo().apply { icon = 101 } }
+        assertTrue(PackageIconEligibility.usesApplicationIcon(activity))
+        activity.icon = 101
+        assertTrue(PackageIconEligibility.usesApplicationIcon(activity))
+        activity.icon = 102
+        assertFalse(PackageIconEligibility.usesApplicationIcon(activity))
     }
 
     @Test
@@ -746,24 +767,18 @@ class PixelMaskPipelineInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("lawnicons_priority_test", Context.MODE_PRIVATE)
         prefs.edit().clear().putBoolean("lawnicons_enabled", true).commit()
-        val names = listOf("remotePrefsProvider", "cachedLawniconsEnabled", "lastLawniconsValue",
-            "lastLawniconsRefreshMs", "cachedLawniconsDisabledPackages", "lastLawniconsPackagesRefreshMs")
+        val names = listOf("remotePrefsProvider", "cachedIconSourceSettings", "lastIconOverridesRefreshMs")
         val fields = names.associateWith { name ->
             ConfigManager::class.java.getDeclaredField(name).apply { isAccessible = true }
         }
         val saved = fields.mapValues { (_, field) ->
-            when (val value = field.get(null)) {
-                is AtomicLong -> value.get()
-                is AtomicBoolean -> value.get()
-                else -> value
-            }
+            val value = field.get(null)
+            if (value is AtomicLong) value.get() else value
         }
         try {
             val provider: () -> SharedPreferences? = { prefs }
             fields.getValue("remotePrefsProvider").set(null, provider)
-            for (name in listOf("lastLawniconsRefreshMs", "lastLawniconsPackagesRefreshMs")) {
-                (fields.getValue(name).get(null) as AtomicLong).set(android.os.SystemClock.elapsedRealtime() - 1_000L)
-            }
+            ConfigManager.invalidateHookIconPreferences()
             LawniconsAssetSource.init(context)
             val pkg = "com.tencent.mobileqq"
             assertTrue(pkg in LawniconsAssetSource.availablePackages())
@@ -779,8 +794,7 @@ class PixelMaskPipelineInstrumentedTest {
             assertFalse("cached bundle does not become generated tonal artwork", bundledCached.tonal)
 
             prefs.edit().putStringSet("lawnicons_disabled_packages", setOf(pkg)).commit()
-            (fields.getValue("lastLawniconsPackagesRefreshMs").get(null) as AtomicLong)
-                .set(android.os.SystemClock.elapsedRealtime() - 1_000L)
+            ConfigManager.invalidateHookIconPreferences()
             val optedOut = strategy.generate(adaptive, pkg)
             assertNotNull(optedOut)
             assertEquals(MaskStrategy.SOURCE_NATIVE, optedOut!!.source)
@@ -788,17 +802,13 @@ class PixelMaskPipelineInstrumentedTest {
             assertTrue(AospMonochromeMaskStrategy.hasUsableGlyph(optedOut.mask!!))
 
             prefs.edit().putStringSet("lawnicons_disabled_packages", emptySet()).putBoolean("lawnicons_enabled", false).commit()
-            for (name in listOf("lastLawniconsRefreshMs", "lastLawniconsPackagesRefreshMs")) {
-                (fields.getValue(name).get(null) as AtomicLong).set(android.os.SystemClock.elapsedRealtime() - 1_000L)
-            }
+            ConfigManager.invalidateHookIconPreferences()
             assertEquals(MaskStrategy.SOURCE_NATIVE, strategy.generate(adaptive, pkg)!!.source)
         } finally {
             fields.forEach { (name, field) ->
-                when (val value = field.get(null)) {
-                    is AtomicLong -> value.set(saved.getValue(name) as Long)
-                    is AtomicBoolean -> value.set(saved.getValue(name) as Boolean)
-                    else -> field.set(null, saved[name])
-                }
+                val value = field.get(null)
+                if (value is AtomicLong) value.set(saved.getValue(name) as Long)
+                else field.set(null, saved[name])
             }
             prefs.edit().clear().commit()
         }

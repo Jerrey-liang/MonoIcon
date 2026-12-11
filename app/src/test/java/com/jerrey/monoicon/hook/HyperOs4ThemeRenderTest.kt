@@ -1,7 +1,8 @@
 package com.jerrey.monoicon.hook
 
 import com.jerrey.monoicon.config.EffectiveIconStyle
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
@@ -22,18 +23,30 @@ class HyperOs4ThemeRenderTest {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAsTj2FAAAAABJRU5ErkJggg==")
 
     @Test fun packageCacheChangesWithStylePaletteAndBaseOrSplitUpdates() {
-        val style = EffectiveIconStyle(IconSourceStyle.NATIVE, 50, 10, 100)
+        val style = EffectiveIconStyle(IconSourceChain.DEFAULT, 50, 10, 100)
         fun stamp(environment: String = "light", appearance: EffectiveIconStyle = style, version: Long = 1L,
                   updated: Long = 100L, base: String = "/base.apk", splits: Array<String>? = null) =
             HyperOs4ThemeRenderer.apkStamp(environment, appearance, version, updated, base, splits)
         val initial = stamp()
         assertEquals(initial, stamp(splits = emptyArray()))
         assertNotEquals(initial, stamp("other-wallpaper"))
-        assertNotEquals(initial, stamp(appearance = style.copy(style = IconSourceStyle.GENERATED)))
+        assertNotEquals(initial, stamp(appearance = style.copy(sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)))))
         assertNotEquals(initial, stamp(updated = 101L))
         assertNotEquals(initial, stamp(version = 2L))
         assertNotEquals(initial, stamp(base = "/reinstalled/base.apk"))
         assertNotEquals(initial, stamp(splits = arrayOf("/feature.apk")))
+    }
+
+    @Test fun packageArtworkKeepsTheIndependentLauncherActivityEntries() {
+        val pkg = "com.example"
+        val packageIcon = File("package")
+        val main = File("main")
+        val alternate = File("alternate")
+        val entries = ThemeIconEntries.entries(pkg, ".Main",
+            linkedMapOf(".Main" to main, ".Alternate" to alternate), packageIcon)
+        val prefix = "res/drawable-xxhdpi/$pkg"
+        assertEquals(mapOf("$prefix.png" to packageIcon, "$prefix.Main.png" to main,
+            "$prefix.Alternate.png" to alternate), entries)
     }
 
     @Test fun activityEntriesPreserveCaseAndThePrimaryLaunchAlias() {
