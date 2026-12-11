@@ -12,7 +12,8 @@ import androidx.compose.runtime.compositionLocalOf
 enum class AppLanguage(val id: String) {
     SYSTEM("system"),
     CHINESE("zh"),
-    ENGLISH("en");
+    ENGLISH("en"),
+    JAPANESE("ja");
 
     companion object {
         fun fromId(id: String?): AppLanguage =
@@ -42,6 +43,7 @@ data class AppStrings(
     val languageSystem: String,
     val languageChinese: String,
     val languageEnglish: String,
+    val languageJapanese: String,
     val lawnicons: String,
     val lawniconsSummary: String,
     val lawniconsApps: String,
@@ -106,7 +108,7 @@ data class AppStrings(
     val back: String,
 )
 
-private val ZH = AppStrings(
+internal val ZH = AppStrings(
     overview = "主页",
     moduleSettings = "模块设置",
     iconStyle = "图标样式",
@@ -124,6 +126,7 @@ private val ZH = AppStrings(
     languageSystem = "跟随系统",
     languageChinese = "简体中文",
     languageEnglish = "English",
+    languageJapanese = "日本語",
     lawnicons = "Lawnicons 图标优先",
     lawniconsSummary = "为已选择的应用优先使用内置 Lawnicons 图标",
     lawniconsApps = "应用图标定制",
@@ -188,7 +191,7 @@ private val ZH = AppStrings(
     back = "返回",
 )
 
-private val EN = AppStrings(
+internal val EN = AppStrings(
     overview = "Home",
     moduleSettings = "Module settings",
     iconStyle = "Icon style",
@@ -206,6 +209,7 @@ private val EN = AppStrings(
     languageSystem = "System default",
     languageChinese = "简体中文",
     languageEnglish = "English",
+    languageJapanese = "日本語",
     lawnicons = "Prefer Lawnicons",
     lawniconsSummary = "Prefer the bundled Lawnicons glyphs for selected apps",
     lawniconsApps = "App icon customization",
@@ -270,12 +274,119 @@ private val EN = AppStrings(
     back = "Back",
 )
 
-/** Strings for [language], resolving [AppLanguage.SYSTEM] to the given system locale. */
-fun stringsFor(language: AppLanguage, systemIsChinese: Boolean): AppStrings = when (language) {
+/** Japanese strings. Translated from [EN]; every field is set explicitly. */
+internal val JA: AppStrings = EN.copy(
+    overview = "概要",
+    moduleSettings = "設定",
+    iconStyle = "スタイル",
+    runtimeDiagnostics = "実行時診断",
+    active = "有効",
+    inactive = "無効",
+    scopeAppLauncher = "システムランチャー",
+    scopeAppSystemUi = "システムUI",
+    logs = "ログ",
+    about = "情報",
+    masterSwitch = "モジュールを有効にする",
+    masterSwitchSummary = "マスタースイッチ。オフ時はアイコンを処理しません",
+    language = "言語",
+    languageSummary = "設定画面の表示言語",
+    languageSystem = "システムに従う",
+    languageChinese = "简体中文",
+    languageEnglish = "English",
+    languageJapanese = "日本語",
+    lawnicons = "Lawniconsを優先",
+    lawniconsSummary = "選択したアプリに内蔵のLawniconsアイコンを優先して使用",
+    lawniconsApps = "アプリ別設定",
+    lawniconsAppsSummary = "アプリごとにアイコンスタイル、角丸、サイズ、縁取りを設定",
+    lawniconsAppsHint = "デスクトップアプリと元のアイコンを表示しています。アプリを開くと、対応するスタイルと設定を個別に変更できます。",
+    lawniconsAppsLoading = "アプリを読み込んでいます…",
+    lawniconsAppsEmpty = "設定可能なアプリがありません",
+    lawniconsAppsError = "アプリを読み込めません。再試行してください",
+    lawniconsPreview = "Lawniconsアイコンのプレビュー",
+    monoiconPreview = "MonoIconアイコンのプレビュー",
+    retry = "再試行",
+    circleIcons = "円形アイコン（テーマなし）",
+    circleIconsSummary = "MTZテーマを使わずにすべてのアイコンを円形にします。適用するにはランチャーを再起動してください",
+    iconRoundness = "アイコンの角丸",
+    iconRoundnessSummary = "システムの角丸四角形から円形まで調整",
+    iconSize = "アイコンサイズ",
+    iconSizeSummary = "AOSPのサイズからシステム標準のサイズまで調整",
+    iconBorderSize = "縁取りのサイズ",
+    iconBorderSizeSummary = "MonoIconが生成したアイコンにのみ適用されます。全体のサイズは変えず、縁取りを小さくすると中の図柄を拡大します",
+    iconNoBorder = "縁取りなし",
+    iconDefaultBorder = "AOSP標準の縁取り",
+    iconSystemShape = "システムの角丸",
+    iconCircleShape = "円形",
+    iconMonoiconSize = "AOSPサイズ",
+    iconSystemSize = "システム標準",
+    iconPreview = "アイコンプレビュー",
+    iconPreviewLoading = "プレビューを準備しています…",
+    iconPreviewError = "アイコンプレビューを表示できません",
+    iconPreviewEmpty = "表示できるアイコン例がありません",
+    iconPreviewUnavailable = "壁紙画像を取得できないため、既定の背景でプレビューしています。",
+    iconPreviewWallpaperThumbnail = "ライブ壁紙のフレームを取得できないため、サムネイルを表示しています。",
+    iconPreviewLawniconsSample = "Lawniconsの例",
+    colorVariant = "配色スタイル",
+    colorVariantSummary = "使用する配色の種類",
+    colorVariants = listOf("モノクローム", "ニュートラル", "トーナル（標準）", "ビビッド", "エクスプレッシブ", "フィデリティ", "コンテンツ", "レインボー", "フルーツサラダ"),
+    colorEngine = "配色エンジン",
+    colorEngine2025 = "Material 2025（標準）",
+    colorEngine2025Summary = "新しい動的配色。初期設定で選択されています",
+    colorEngineMaterial3 = "Material 3（MD3）",
+    colorEngineMaterial3Summary = "従来のMaterial Youの動的配色",
+    colorEngineAndroidWallpaper = "Android壁紙の色取得",
+    colorEngineAndroidWallpaperSummary = "Androidの壁紙色取得アルゴリズムでシード色を計算",
+    colorEngineRootRequired = "rootで壁紙を読み取る場合のみ利用可能",
+    variantDefaultHint = "既定のMaterial Youスタイル",
+    scopeRestart = "スコープを再起動",
+    restartLauncherAndSystemUi = "ランチャーとシステムUIを再起動",
+    restart = "再起動",
+    restarting = "再起動中…",
+    restartDone = "スコープを再起動しました",
+    restartFailed = "再起動に失敗しました。MonoIconにroot権限を許可してください",
+    restartHint = "設定が変更されました。右上の電源メニューからスコープを再起動すると反映されます。",
+    logsTitle = "実行時ログ",
+    logsEmpty = "ログはまだありません",
+    logsExport = "ログを書き出す",
+    logsExportSummary = "完全なログを.txtファイルとして保存します（ストレージ権限は不要）",
+    logsExportDone = "ログを書き出しました",
+    logsExportFailed = "書き出しに失敗しました。再試行してください",
+    aboutBody = "MonoIconは、HyperOSのアプリアイコンをモノクロのMaterial Youテーマアイコンに変換します。AOSPのマスクと配色処理を再利用しています。",
+    aboutScope = "スコープ",
+    aboutVersion = "バージョン",
+    aboutRepo = "プロジェクトページ",
+    back = "戻る",
+)
+
+/**
+ * Strings for [language], resolving [AppLanguage.SYSTEM] to the given system
+ * locale. Chinese wins over Japanese if a caller reports both.
+ */
+fun stringsFor(
+    language: AppLanguage,
+    systemIsChinese: Boolean,
+    systemIsJapanese: Boolean = false,
+): AppStrings = when (language) {
     AppLanguage.CHINESE -> ZH
     AppLanguage.ENGLISH -> EN
-    AppLanguage.SYSTEM -> if (systemIsChinese) ZH else EN
+    AppLanguage.JAPANESE -> JA
+    AppLanguage.SYSTEM -> when {
+        systemIsChinese -> ZH
+        systemIsJapanese -> JA
+        else -> EN
+    }
 }
+
+/** Language of a strings set, for screens that keep their own per-language tables. */
+enum class UiLanguage { CHINESE, JAPANESE, ENGLISH }
+
+/** Resolves which [UiLanguage] these strings are. Anything unrecognised is English. */
+val AppStrings.uiLanguage: UiLanguage
+    get() = when (this) {
+        ZH -> UiLanguage.CHINESE
+        JA -> UiLanguage.JAPANESE
+        else -> UiLanguage.ENGLISH
+    }
 
 /** Current UI strings; provided by the app root and read by every screen. */
 val LocalStrings = compositionLocalOf { ZH }

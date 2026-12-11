@@ -50,14 +50,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
-import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.MonoIconApp
+import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.screens.WallpaperColorSourceStrings
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
+import com.jerrey.monoicon.ui.systemPrefersJapanese
 import com.jerrey.monoicon.ui.theme.paletteStyleForVariant
+import com.jerrey.monoicon.ui.uiLanguage
 import com.jerrey.monoicon.ui.settings.UiPreferences
 import com.jerrey.monoicon.ui.settings.UiSettings
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
@@ -127,19 +129,21 @@ class SettingsScreenComposeTest {
 
     @Test
     fun homeShowsModuleVersionAndSystemVersionsWithoutHeroAction() {
-        val chinese = currentStrings() == stringsFor(AppLanguage.CHINESE, true)
+        val language = currentStrings().uiLanguage
         val home = hasAnyAncestor(hasTestTag("main-page-0"))
         val hero = hasAnyAncestor(hasTestTag("home-status-hero"))
-        val versionLabels = if (chinese) {
-            listOf("LSPosed版本", "系统界面版本", "桌面版本", "系统框架版本", "取色来源")
-        } else {
-            listOf("LSPosed version", "System UI version", "Launcher version", "System framework version", "Wallpaper color source")
-        }
-        val modeName = when (ConfigManager.wallpaperColorMode.value) {
-            WallpaperColorMode.SYSTEM_FIRST -> if (chinese) "系统优先" else "System first"
-            WallpaperColorMode.SYSTEM_ONLY -> if (chinese) "仅系统取色" else "System only"
-            WallpaperColorMode.ROOT_ONLY -> if (chinese) "仅 Root 计算" else "Root calculation only"
-        }
+        val wallpaperStrings = WallpaperColorSourceStrings(language)
+        val versionLabels = when (language) {
+            UiLanguage.CHINESE -> listOf("LSPosed版本", "系统界面版本", "桌面版本", "系统框架版本")
+            UiLanguage.ENGLISH -> listOf("LSPosed version", "System UI version", "Launcher version", "System framework version")
+            UiLanguage.JAPANESE -> listOf(
+                "LSPosed バージョン",
+                "System UI バージョン",
+                "ランチャーのバージョン",
+                "システムフレームワークのバージョン",
+            )
+        } + wallpaperStrings.title
+        val modeName = wallpaperStrings.modeName(ConfigManager.wallpaperColorMode.value)
         composeRule.setContent { MonoIconApp() }
 
         composeRule.onNodeWithTag("home-status-hero").assertIsDisplayed().assertHasNoClickAction()
@@ -149,8 +153,11 @@ class SettingsScreenComposeTest {
         composeRule.onNode(home and hasText(modeName)).performScrollTo().assertIsDisplayed()
         val versionRows = versionLabels.map { composeRule.onNode(home and hasText(it)).fetchSemanticsNode() }
         assertTrue(versionRows.zipWithNext().all { (first, second) -> first.positionInRoot.y < second.positionInRoot.y })
-        val removedLabels = if (chinese) listOf("管理器版本", "内核版本", "系统指纹")
-            else listOf("Manager version", "Kernel version", "Fingerprint")
+        val removedLabels = when (language) {
+            UiLanguage.CHINESE -> listOf("管理器版本", "内核版本", "系统指纹")
+            UiLanguage.ENGLISH -> listOf("Manager version", "Kernel version", "Fingerprint")
+            UiLanguage.JAPANESE -> listOf("マネージャーのバージョン", "カーネルのバージョン", "フィンガープリント")
+        }
         removedLabels.forEach { composeRule.onNode(home and hasText(it)).assertDoesNotExist() }
     }
 
@@ -272,9 +279,8 @@ class SettingsScreenComposeTest {
         composeRule.setContent { MonoIconApp() }
         tab(strings.iconStyle).performClick()
         assertNavigation(strings, selectedIndex = 1)
-        // Restart is now a top-bar action. The final colour option belongs to
-        // the scrolling page and provides an anchor without changing settings.
-        val anchor = composeRule.onNodeWithText(Material2025ColorEngine.VariantId.entries.last().label)
+        // The colour engine row sits near the bottom of the scrolling page.
+        val anchor = composeRule.onNodeWithText(strings.colorEngine)
         val unscrolledY = anchor.fetchSemanticsNode().positionInRoot.y
         anchor.performScrollTo().assertIsDisplayed()
         val originalY = anchor.fetchSemanticsNode().positionInRoot.y
@@ -362,7 +368,11 @@ class SettingsScreenComposeTest {
         if (about) {
             composeRule.onNodeWithText(strings.about).performScrollTo().performClick()
         } else {
-            val sendLog = if (strings == stringsFor(AppLanguage.CHINESE, true)) "发送日志" else "Send logs"
+            val sendLog = when (strings.uiLanguage) {
+                UiLanguage.CHINESE -> "发送日志"
+                UiLanguage.ENGLISH -> "Send logs"
+                UiLanguage.JAPANESE -> "ログを送信"
+            }
             composeRule.onNodeWithText(sendLog).performScrollTo().performClick()
             // With About's infinite shader animation keeping the clock paused,
             // the overlay needs explicit frames before its log entry exists.
@@ -512,7 +522,11 @@ class SettingsScreenComposeTest {
 
     private fun currentStrings(): AppStrings {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        return stringsFor(AppLanguage.fromId(ConfigManager.getLanguageFromUi()), systemPrefersChinese(context))
+        return stringsFor(
+            AppLanguage.fromId(ConfigManager.getLanguageFromUi()),
+            systemPrefersChinese(context),
+            systemPrefersJapanese(context),
+        )
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -2,14 +2,18 @@
 package com.jerrey.monoicon.ui.settings
 
 import androidx.compose.runtime.Composable
-import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
-import com.jerrey.monoicon.ui.stringsFor
+import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.uiLanguage
 
 @Composable
 internal fun settingsText(key: String): String {
-    val chinese = LocalStrings.current == stringsFor(AppLanguage.CHINESE, true)
-    return (if (chinese) settingsChinese else settingsEnglish)[key] ?: key
+    val table = when (LocalStrings.current.uiLanguage) {
+        UiLanguage.CHINESE -> settingsChinese
+        UiLanguage.JAPANESE -> settingsJapanese
+        UiLanguage.ENGLISH -> settingsEnglish
+    }
+    return table[key] ?: key
 }
 
 private val settingsChinese = mapOf(
@@ -70,6 +74,67 @@ private val settingsChinese = mapOf(
     "settings_theme_mode_light" to "浅色",
     "settings_theme_mode_system" to "跟随系统",
     "settings_theme_summary" to "自定义更多主题选项",
+    "unit_lines" to "行",
+)
+
+private val settingsJapanese = mapOf(
+    "about" to "情報",
+    "app_name" to "MonoIcon",
+    "cancel" to "キャンセル",
+    "color_amber" to "アンバー",
+    "color_blue" to "ブルー",
+    "color_blue_grey" to "ブルーグレー",
+    "color_brown" to "ブラウン",
+    "color_cyan" to "シアン",
+    "color_deep_purple" to "ディープパープル",
+    "color_green" to "グリーン",
+    "color_indigo" to "インディゴ",
+    "color_orange" to "オレンジ",
+    "color_pink" to "ピンク",
+    "color_purple" to "パープル",
+    "color_red" to "レッド",
+    "color_sakura" to "桜",
+    "color_teal" to "ティール",
+    "color_yellow" to "イエロー",
+    "log_saved" to "ログを保存しました",
+    "ok" to "OK",
+    "save_log" to "ログを保存",
+    "send_log" to "ログを送信",
+    "settings_check_update" to "アップデートを確認",
+    "settings_check_update_summary" to "アプリの起動時に新しいバージョンを自動で確認します。",
+    "settings_color_spec" to "カラー規格",
+    "settings_color_style" to "配色スタイル",
+    "settings_enable_blur" to "ぼかし",
+    "settings_enable_blur_summary" to "上部バーと下部バーにぼかし効果を有効にします。",
+    "settings_enable_glass" to "リキッドグラス",
+    "settings_enable_glass_summary" to "フローティング下部バーにリキッドグラス効果を有効にします。",
+    "settings_enable_predictive_back" to "予測型の戻るジェスチャー",
+    "settings_enable_predictive_back_summary" to "予測型の戻るジェスチャーのサポートを有効にします。",
+    "settings_enable_swipe_dismiss" to "スワイプで戻るジェスチャー",
+    "settings_enable_swipe_dismiss_summary" to "画面の端からスワイプして前のページに戻ります。",
+    "settings_floating_bottom_bar" to "フローティング下部バー",
+    "settings_floating_bottom_bar_summary" to "Apple スタイルのフローティング下部バーを使用します。",
+    "settings_hide_launcher_icon" to "ランチャーアイコンを非表示",
+    "settings_hide_launcher_icon_error" to "ランチャーアイコンの表示を変更できませんでした",
+    "settings_hide_launcher_icon_summary" to "非表示にすると、LSPosed のモジュール一覧から MonoIcon を開けます。",
+    "settings_key_color" to "アクセントカラー",
+    "settings_key_color_default" to "デフォルト",
+    "settings_module_description_max_lines" to "モジュール説明の最大行数",
+    "settings_module_description_max_lines_summary" to "この行数を超える説明は自動的に折りたたまれます。",
+    "settings_monet" to "Monet を有効化",
+    "settings_navigation_badge" to "ナビゲーションバッジ",
+    "settings_navigation_badge_summary" to "ホームタブに利用可能なアプリの更新を表示します",
+    "settings_page_scale" to "ページの拡大率",
+    "settings_page_scale_summary" to "全体の表示倍率を調整します。",
+    "settings_pager_gesture_cross_axis" to "クロス軸",
+    "settings_pager_gesture_ios_like" to "iOS 風",
+    "settings_pager_gesture_mode" to "ページ切り替えジェスチャー",
+    "settings_pager_gesture_native" to "デフォルト",
+    "settings_theme" to "テーマ",
+    "settings_theme_mode_dark" to "ダーク",
+    "settings_theme_mode_light" to "ライト",
+    "settings_theme_mode_system" to "システム",
+    "settings_theme_summary" to "テーマモードを選択します。",
     "unit_lines" to "行",
 )
 

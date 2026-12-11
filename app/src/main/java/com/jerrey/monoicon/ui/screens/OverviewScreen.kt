@@ -65,12 +65,12 @@ import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.hook.HyperOs4ThemeSync
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.safety.LauncherSafety
-import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.XposedState
 import com.jerrey.monoicon.ui.formatVersion
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
-import com.jerrey.monoicon.ui.stringsFor
+import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.uiLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -111,7 +111,7 @@ fun OverviewScreen(
     var safetyBusy by remember { mutableStateOf(false) }
     var safetyError by remember { mutableStateOf(false) }
     var restartHint by rememberSaveable { mutableStateOf(false) }
-    val chinese = strings.masterSwitch == stringsFor(AppLanguage.CHINESE, true).masterSwitch
+    val language = strings.uiLanguage
     val systemTheme = HyperOs4Environment.isVersion4()
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
@@ -160,11 +160,17 @@ fun OverviewScreen(
             SwitchPreference(
                 title = strings.masterSwitch,
                 summary = if (safetyBlocked && systemTheme) {
-                    if (chinese) "启动保护曾停用模块。重新开启后将同步系统主题图标。"
-                    else "Startup protection previously disabled MonoIcon. Turn it on to sync theme icons."
+                    language.pick(
+                        "启动保护曾停用模块。重新开启后将同步系统主题图标。",
+                        "起動保護によって MonoIcon が無効になっていました。有効にするとシステムテーマのアイコンを同期します。",
+                        "Startup protection previously disabled MonoIcon. Turn it on to sync theme icons.",
+                    )
                 } else if (safetyBlocked) {
-                    if (chinese) "安全模式已自动停用模块：检测到桌面短命重启。重新开启主开关并重启作用域可重试。"
-                    else "Safety mode disabled the module after an early launcher restart. Enable the master switch and restart the scope to retry."
+                    language.pick(
+                        "安全模式已自动停用模块：检测到桌面短命重启。重新开启主开关并重启作用域可重试。",
+                        "セーフモードにより、ランチャーの短時間での再起動を検出したためモジュールが自動的に無効になりました。マスタースイッチを有効にしてスコープを再起動すると、再試行できます。",
+                        "Safety mode disabled the module after an early launcher restart. Enable the master switch and restart the scope to retry.",
+                    )
                 } else strings.masterSwitchSummary,
                 startAction = {
                     Icon(
@@ -199,21 +205,31 @@ fun OverviewScreen(
                 },
             )
             if (!systemTheme) Text(
-                text = if (chinese) "启动保护始终开启：启用后桌面未能存活 30 秒，将在下次启动时自动停用模块。"
-                    else "Startup protection is always on: if the launcher exits within 30 seconds of activation, the module is disabled on the next start.",
+                text = language.pick(
+                    "启动保护始终开启：启用后桌面未能存活 30 秒，将在下次启动时自动停用模块。",
+                    "起動保護は常に有効です。有効化後 30 秒以内にランチャーが終了した場合、次回起動時にモジュールが自動的に無効になります。",
+                    "Startup protection is always on: if the launcher exits within 30 seconds of activation, the module is disabled on the next start.",
+                ),
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
             if (safetyError) Text(
-                text = if (chinese) "无法安全恢复，请授予 MonoIcon root 权限后重试。" else "Unable to retry safely. Grant MonoIcon root access and try again.",
+                text = language.pick(
+                    "无法安全恢复，请授予 MonoIcon root 权限后重试。",
+                    "安全に復旧できません。MonoIcon に root 権限を付与してから、もう一度お試しください。",
+                    "Unable to retry safely. Grant MonoIcon root access and try again.",
+                ),
                 color = colorScheme.error,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
             if (restartHint) Text(
                 text = if (systemTheme) {
-                    if (chinese) "桌面主题图标将自动同步。如果通知图标未更新，请重启系统界面。"
-                    else "Launcher theme icons sync automatically. Restart System UI if notification icons have not updated."
+                    language.pick(
+                        "桌面主题图标将自动同步。如果通知图标未更新，请重启系统界面。",
+                        "ランチャーのテーマアイコンは自動的に同期されます。通知アイコンが更新されない場合は、System UI を再起動してください。",
+                        "Launcher theme icons sync automatically. Restart System UI if notification icons have not updated.",
+                    )
                 } else strings.restartHint,
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.primary,
@@ -418,26 +434,52 @@ private fun HomeUpdateCard(labels: HomeLabels) {
 }
 
 @Composable
-private fun homeLabels() = HomeLabels(LocalStrings.current == stringsFor(AppLanguage.CHINESE, true))
+private fun homeLabels() = HomeLabels(LocalStrings.current.uiLanguage)
 
-private class HomeLabels(private val chinese: Boolean) {
-    private fun text(zh: String, en: String) = if (chinese) zh else en
-    val working = text("工作中", "Working")
-    val version = text("版本：", "Version: ")
-    val moduleDisabled = text("模块已关闭", "Module disabled")
-    val refreshLauncherIcons = text("刷新桌面图标", "Refresh launcher icons")
-    val refreshNeedsLsposed = text("请先在 LSPosed 中启用 MonoIcon。", "Enable MonoIcon in LSPosed first.")
-    val refreshNeedsModule = text("启用模块后可刷新", "Enable MonoIcon to refresh icons")
-    val refreshPaused = text("图标同步已暂停，请查看运行诊断。", "Icon syncing is paused. See Diagnostics for details.")
-    val refreshRequested = text("已请求刷新桌面图标", "Launcher icon refresh requested")
-    val refreshFailed = text("未能请求刷新，请查看运行诊断。", "Could not request a refresh. See Diagnostics for details.")
-    val lsposedVersion = text("LSPosed版本", "LSPosed version")
-    val systemUiVersion = text("系统界面版本", "System UI version")
-    val launcherVersion = text("桌面版本", "Launcher version")
-    val systemFrameworkVersion = text("系统框架版本", "System framework version")
-    val deviceModel = text("设备型号", "Device model")
-    val close = text("关闭", "Close")
-    val activateHint = text("在 LSPosed 中启用 MonoIcon 并激活作用域", "Enable MonoIcon and its scope in LSPosed")
-    val updateAvailable = text("发现新版本", "New version available")
-    val update = text("更新", "Update")
+private class HomeLabels(private val language: UiLanguage) {
+    private fun text(zh: String, ja: String, en: String) = language.pick(zh, ja, en)
+    val working = text("工作中", "動作中", "Working")
+    val version = text("版本：", "バージョン: ", "Version: ")
+    val moduleDisabled = text("模块已关闭", "モジュール無効", "Module disabled")
+    val refreshLauncherIcons = text("刷新桌面图标", "ランチャーアイコンを再読み込み", "Refresh launcher icons")
+    val refreshNeedsLsposed = text(
+        "请先在 LSPosed 中启用 MonoIcon。",
+        "先に LSPosed で MonoIcon を有効にしてください。",
+        "Enable MonoIcon in LSPosed first.",
+    )
+    val refreshNeedsModule = text("启用模块后可刷新", "モジュールを有効にすると再読み込みできます", "Enable MonoIcon to refresh icons")
+    val refreshPaused = text(
+        "图标同步已暂停，请查看运行诊断。",
+        "アイコンの同期が一時停止しています。実行時診断を確認してください。",
+        "Icon syncing is paused. See Diagnostics for details.",
+    )
+    val refreshRequested = text(
+        "已请求刷新桌面图标",
+        "ランチャーアイコンの再読み込みを受け付けました",
+        "Launcher icon refresh requested",
+    )
+    val refreshFailed = text(
+        "未能请求刷新，请查看运行诊断。",
+        "再読み込みをリクエストできませんでした。実行時診断を確認してください。",
+        "Could not request a refresh. See Diagnostics for details.",
+    )
+    val lsposedVersion = text("LSPosed版本", "LSPosed バージョン", "LSPosed version")
+    val systemUiVersion = text("系统界面版本", "System UI バージョン", "System UI version")
+    val launcherVersion = text("桌面版本", "ランチャーのバージョン", "Launcher version")
+    val systemFrameworkVersion = text("系统框架版本", "システムフレームワークのバージョン", "System framework version")
+    val deviceModel = text("设备型号", "端末機種", "Device model")
+    val close = text("关闭", "閉じる", "Close")
+    val activateHint = text(
+        "在 LSPosed 中启用 MonoIcon 并激活作用域",
+        "LSPosed で MonoIcon とそのスコープを有効にしてください",
+        "Enable MonoIcon and its scope in LSPosed",
+    )
+    val updateAvailable = text("发现新版本", "新しいバージョンがあります", "New version available")
+    val update = text("更新", "更新", "Update")
+}
+
+private fun UiLanguage.pick(zh: String, ja: String, en: String): String = when (this) {
+    UiLanguage.CHINESE -> zh
+    UiLanguage.JAPANESE -> ja
+    UiLanguage.ENGLISH -> en
 }

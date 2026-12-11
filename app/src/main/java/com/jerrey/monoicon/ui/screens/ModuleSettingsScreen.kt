@@ -64,7 +64,7 @@ fun ModuleSettingsScreen(
             OverlayDropdownPreference(
                 title = strings.language,
                 summary = strings.languageSummary,
-                items = listOf(strings.languageSystem, strings.languageChinese, strings.languageEnglish),
+                items = listOf(strings.languageSystem, strings.languageChinese, strings.languageEnglish, strings.languageJapanese),
                 startAction = { SettingsIcon(Icons.Rounded.Language) },
                 selectedIndex = language.ordinal,
                 onSelectedIndexChange = { index ->

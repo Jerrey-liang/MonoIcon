@@ -48,6 +48,7 @@ fun wrapLocale(base: Context, languageId: String): Context {
     val locale = when (language) {
         AppLanguage.CHINESE -> Locale.SIMPLIFIED_CHINESE
         AppLanguage.ENGLISH -> Locale.ENGLISH
+        AppLanguage.JAPANESE -> Locale.JAPANESE
         AppLanguage.SYSTEM -> return base
     }
     val configuration = Configuration(base.resources.configuration).apply {
@@ -62,4 +63,11 @@ fun systemPrefersChinese(context: Context): Boolean {
     val locales = context.applicationContext.resources.configuration.locales
     val tag = if (locales.isEmpty) Locale.getDefault().language else locales.get(0).language
     return tag.startsWith("zh")
+}
+
+/** True when the device locale is Japanese (used to resolve [AppLanguage.SYSTEM]). */
+fun systemPrefersJapanese(context: Context): Boolean {
+    val locales = context.applicationContext.resources.configuration.locales
+    val tag = if (locales.isEmpty) Locale.getDefault().language else locales.get(0).language
+    return tag.startsWith("ja")
 }

@@ -187,7 +187,7 @@ fun LawniconsAppsScreen(
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter, vertical = 12.dp)) {
                 BasicComponent(
                     title = words.filters,
-                    summary = if (filters.activeCount == 0) words.all else filters.activeCount.toString(),
+                    summary = if (filters.activeCount == 0) words.noFilters else filters.activeCount.toString(),
                     startAction = { IconStylePreferenceIcon(MiuixIcons.Regular.Filter) },
                     endActions = { Icon(MiuixIcons.Regular.ExpandMore, null, Modifier.rotate(filterRotation)) },
                     modifier = Modifier.testTag("app-icon-filters"),

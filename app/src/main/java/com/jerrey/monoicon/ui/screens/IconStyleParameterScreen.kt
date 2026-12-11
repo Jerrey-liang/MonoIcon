@@ -23,6 +23,8 @@ import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.IconSourceStyle
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.uiLanguage
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -37,7 +39,11 @@ enum class IconStyleParameter(val tag: String) {
         ROUNDNESS -> strings.iconRoundness
         SIZE -> strings.iconSize
         BORDER -> strings.iconBorderSize
-        ARTWORK_ROUNDNESS -> if (strings == com.jerrey.monoicon.ui.stringsFor(com.jerrey.monoicon.ui.AppLanguage.CHINESE, false)) "图案圆角" else "Artwork roundness"
+        ARTWORK_ROUNDNESS -> when (strings.uiLanguage) {
+            UiLanguage.CHINESE -> "图案圆角"
+            UiLanguage.JAPANESE -> "図柄の角丸"
+            UiLanguage.ENGLISH -> "Artwork roundness"
+        }
     }
 }
 
