@@ -24,6 +24,7 @@ import java.util.UUID
 internal object HyperOs4ThemeSync {
     const val SCAN = "scan"
     const val STYLE = "style"
+    const val REFRESH_ICONS = "refresh-icons"
     const val WALLPAPER = "wallpaper"
     const val PACKAGE = "package"
     const val VALIDATION = "validation"
@@ -34,6 +35,7 @@ internal object HyperOs4ThemeSync {
     private const val RECOVER = "recover"
     private const val ADOPT = "adopt"
     private const val PREFS = "hyperos4-theme-sync"
+    private const val PENDING_ICON_REFRESH = "pendingIconRefresh"
     private const val JOB = 0x4d495448
     private val mutableStatus = MutableStateFlow("waiting")
     private val mutableConflict = MutableStateFlow(false)
@@ -78,8 +80,13 @@ internal object HyperOs4ThemeSync {
         if (canRecoverOriginal.value) enqueue(context, RECOVER)
     }
 
-    fun enqueue(context: Context, reason: String, packageName: String? = null, validationResult: String? = null) {
-        try {
+    fun requestIconRefresh(context: Context): Boolean =
+        HyperOs4Environment.isSupported(context) && ConfigManager.isEnabledFromUi() &&
+            ConfigManager.xposedService() != null && !conflict.value && enqueue(context, REFRESH_ICONS)
+
+    fun enqueue(context: Context, reason: String, packageName: String? = null, validationResult: String? = null): Boolean {
+        return try {
+            if (reason == REFRESH_ICONS) recordIconRefresh(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
             val intent = Intent(reason).putExtra("package", packageName).putExtra(VALIDATION_RESULT, validationResult)
             val info = JobInfo.Builder(JOB, ComponentName(context, HyperOs4ThemeJob::class.java))
                 .setOverrideDeadline(1500).build()
@@ -87,8 +94,10 @@ internal object HyperOs4ThemeSync {
                 ?: error("Android JobScheduler service unavailable")
             val result = scheduler.enqueue(info, JobWorkItem(intent))
             check(result == JobScheduler.RESULT_SUCCESS) { "Android JobScheduler rejected the $reason request (result $result)" }
+            true
         } catch (failure: Exception) {
             reportException(context, ThemeSyncStage.SCHEDULE, failure)
+            false
         }
     }
 
@@ -162,6 +171,19 @@ internal object HyperOs4ThemeSync {
         check(edit().apply(update).commit()) { "Could not commit the theme sync state" }
     }
 
+    @Synchronized
+    private fun recordIconRefresh(prefs: SharedPreferences) {
+        // Retain the request even if JobScheduler rejects or exhausts delivery.
+        prefs.save { putString(PENDING_ICON_REFRESH, UUID.randomUUID().toString()) }
+    }
+
+    @Synchronized
+    private fun finishIconRefresh(prefs: SharedPreferences, request: String?) {
+        if (request != null && prefs.getString(PENDING_ICON_REFRESH, null) == request) {
+            prefs.save { remove(PENDING_ICON_REFRESH) }
+        }
+    }
+
     private fun SharedPreferences.clearSyncState() = save {
         remove("signature")
         remove("needsScan")
@@ -183,13 +205,17 @@ internal object HyperOs4ThemeSync {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val packages = intents.filter { it.action == PACKAGE }.mapNotNull { it.getStringExtra("package") }.toSet()
             val state = ThemeArchiveInstaller.status(context)
-            val inspectOnly = requests.all { it == CHECK || it == VALIDATION }
-            val checkIconMode = MODULE_SWITCH in requests || CHECK in requests
+            val pendingRefresh = prefs.getString(PENDING_ICON_REFRESH, null)
+            val forceRefresh = pendingRefresh != null
+            val inspectOnly = !forceRefresh && requests.all { it == CHECK || it == VALIDATION }
+            val checkIconMode = forceRefresh || MODULE_SWITCH in requests || CHECK in requests
             fun shouldReconcileIconMode() =
                 checkIconMode && state == ThemeArchiveStatus.ACTIVE && ConfigManager.isEnabledFromUi()
             fun reconcileIconMode(): Boolean {
-                if (!active()) return false
-                val result = at(ThemeSyncStage.REFRESH_ICONS) { ThemeArchiveInstaller.reconcileIconMode(context) }
+                if (!active() || !ConfigManager.isEnabledFromUi()) return false
+                val result = at(ThemeSyncStage.REFRESH_ICONS) {
+                    ThemeArchiveInstaller.reconcileIconMode(context, forceRefresh)
+                }
                 return reportRefresh(context, result, null)
             }
             val recover = RECOVER in requests && state == ThemeArchiveStatus.CONFLICT &&
@@ -202,6 +228,7 @@ internal object HyperOs4ThemeSync {
                 } else at(ThemeSyncStage.RESTORE_ICONS) { ThemeArchiveInstaller.restore(context) }
                 at(ThemeSyncStage.SAVE_SYNC_STATE) { prefs.clearSyncState() }
                 if (!reportRefresh(context, result, large)) return false
+                at(ThemeSyncStage.SAVE_SYNC_STATE) { finishIconRefresh(prefs, pendingRefresh) }
                 report(context, "inactive")
                 return true
             }
@@ -280,7 +307,9 @@ internal object HyperOs4ThemeSync {
             }
             val updateArchive = full || packages.isNotEmpty() || mutableStatus.value != "active"
             if (!updateArchive && LARGE !in requests) {
-                return !shouldReconcileIconMode() || reconcileIconMode()
+                if (shouldReconcileIconMode() && !reconcileIconMode()) return false
+                at(ThemeSyncStage.SAVE_SYNC_STATE) { finishIconRefresh(prefs, pendingRefresh) }
+                return true
             }
             if (!active()) return false
             val directory = File(context.cacheDir, "theme-archive-render-" + UUID.randomUUID())
@@ -289,6 +318,7 @@ internal object HyperOs4ThemeSync {
                     check(directory.mkdir()) { "Could not create the icon rendering workspace in the app cache" }
                 }
                 fun current() = active() && ConfigManager.isEnabledFromUi()
+                var archiveRefreshed = false
                 if (updateArchive) {
                     val icons = at(ThemeSyncStage.RENDER_ICONS) {
                         HyperOs4ThemeRenderer.render(context, directory, if (full) null else packages, active)
@@ -298,6 +328,7 @@ internal object HyperOs4ThemeSync {
                     }
                     val applied = at(ThemeSyncStage.INSTALL_ICONS) { ThemeArchiveInstaller.apply(context, icons, full) }
                     if (!reportRefresh(context, applied, null)) return false
+                    archiveRefreshed = applied.refreshSent
                 }
                 val catalog = at(ThemeSyncStage.READ_LARGE_ICON_CATALOG) { ThemeArchiveInstaller.largeIconCatalog(context) }
                 val patch = at(ThemeSyncStage.RENDER_LARGE_ICONS) {
@@ -305,11 +336,13 @@ internal object HyperOs4ThemeSync {
                 } ?: return false
                 val large = at(ThemeSyncStage.INSTALL_LARGE_ICONS) { ThemeArchiveInstaller.applyLargeIcons(context, patch) }
                 if (!reportRefresh(context, null, large)) return false
+                if (forceRefresh && !archiveRefreshed && !large.refreshSent && !reconcileIconMode()) return false
                 at(ThemeSyncStage.SAVE_SYNC_STATE) {
                     prefs.save {
                         putString("signature", signature)
                         if (full) remove("needsScan")
                     }
+                    finishIconRefresh(prefs, pendingRefresh)
                 }
                 report(context, "active")
                 true

@@ -26,8 +26,8 @@ object ThemeArchiveInstaller {
 
     fun restore(context: Context): ThemeArchiveResult = ThemeArchiveProtocol.result(call(context, "restore"))
     fun status(context: Context) = ThemeArchiveStatus.valueOf(call(context, "status"))
-    internal fun reconcileIconMode(context: Context): ThemeArchiveResult =
-        ThemeArchiveProtocol.result(call(context, "reconcile-icon-mode"))
+    internal fun reconcileIconMode(context: Context, forceRefresh: Boolean): ThemeArchiveResult =
+        ThemeArchiveProtocol.result(call(context, if (forceRefresh) "refresh-icons" else "reconcile-icon-mode"))
     fun acceptCurrentTheme(context: Context) { call(context, "accept") }
     fun canRecoverMissingOriginal(context: Context): Boolean = call(context, "recoverable") == "1"
     fun recoverMissingOriginal(context: Context): ThemeArchiveResult = ThemeArchiveProtocol.result(call(context, "recover"))

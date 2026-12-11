@@ -2,6 +2,7 @@
 // Source revision: 2fe188310309bd7a7c9b5a80beed6f14469c6cd2.
 package com.jerrey.monoicon.ui.screens
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +62,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.jerrey.monoicon.BuildConfig
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.hook.HyperOs4Environment
+import com.jerrey.monoicon.hook.HyperOs4ThemeSync
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.safety.LauncherSafety
 import com.jerrey.monoicon.ui.AppLanguage
@@ -81,6 +84,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -121,6 +125,7 @@ fun OverviewScreen(
         onDispose { ConfigManager.removeOnConfigChangedListener(listener) }
     }
     var systemInfo by remember { mutableStateOf(HomeSystemInfo()) }
+    var themeArchiveAvailable by remember(context) { mutableStateOf(false) }
 
     LaunchedEffect(context, lifecycleOwner, isActive) {
         if (!isActive) return@LaunchedEffect
@@ -128,6 +133,9 @@ fun OverviewScreen(
             enabled = ConfigManager.isEnabledFromUi()
             safetyBlocked = ConfigManager.isSafetyBlockedFromUi()
             launch {
+                if (systemTheme) {
+                    themeArchiveAvailable = withContext(Dispatchers.IO) { HyperOs4Environment.isSupported(context) }
+                }
                 systemInfo = withContext(Dispatchers.IO) { HomeSystemInfo.load(context.packageManager) }
             }
             ConfigManager.serviceState.collectLatest { service ->
@@ -211,9 +219,52 @@ fun OverviewScreen(
                 color = colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )
+            if (themeArchiveAvailable) {
+                LauncherIconRefreshPreference(enabled, safetyBusy, labels)
+            }
         }
         SystemInfoCards(systemInfo, status.frameworkVersion, labels)
     }
+}
+
+@Composable
+private fun LauncherIconRefreshPreference(moduleEnabled: Boolean, switching: Boolean, labels: HomeLabels) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val service by ConfigManager.serviceState.collectAsStateWithLifecycle()
+    val paused by HyperOs4ThemeSync.conflict.collectAsStateWithLifecycle()
+    var requesting by remember { mutableStateOf(false) }
+    ArrowPreference(
+        title = labels.refreshLauncherIcons,
+        summary = when {
+            service == null -> labels.refreshNeedsLsposed
+            !moduleEnabled -> labels.refreshNeedsModule
+            paused -> labels.refreshPaused
+            else -> null
+        },
+        startAction = {
+            Icon(
+                Icons.Rounded.Refresh,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 6.dp),
+                tint = colorScheme.onBackground,
+            )
+        },
+        modifier = Modifier.testTag("home-refresh-launcher-icons"),
+        enabled = service != null && moduleEnabled && !switching && !paused && !requesting,
+        onClick = {
+            requesting = true
+            scope.launch {
+                try {
+                    val accepted = withContext(Dispatchers.IO) { HyperOs4ThemeSync.requestIconRefresh(context) }
+                    val message = if (accepted) labels.refreshRequested else labels.refreshFailed
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                } finally {
+                    requesting = false
+                }
+            }
+        },
+    )
 }
 
 /** KernelSU's intrinsic card, clipped corner icon and text offsets. */
@@ -374,6 +425,12 @@ private class HomeLabels(private val chinese: Boolean) {
     val working = text("工作中", "Working")
     val version = text("版本：", "Version: ")
     val moduleDisabled = text("模块已关闭", "Module disabled")
+    val refreshLauncherIcons = text("刷新桌面图标", "Refresh launcher icons")
+    val refreshNeedsLsposed = text("请先在 LSPosed 中启用 MonoIcon。", "Enable MonoIcon in LSPosed first.")
+    val refreshNeedsModule = text("启用模块后可刷新", "Enable MonoIcon to refresh icons")
+    val refreshPaused = text("图标同步已暂停，请查看运行诊断。", "Icon syncing is paused. See Diagnostics for details.")
+    val refreshRequested = text("已请求刷新桌面图标", "Launcher icon refresh requested")
+    val refreshFailed = text("未能请求刷新，请查看运行诊断。", "Could not request a refresh. See Diagnostics for details.")
     val lsposedVersion = text("LSPosed版本", "LSPosed version")
     val systemUiVersion = text("系统界面版本", "System UI version")
     val launcherVersion = text("桌面版本", "Launcher version")

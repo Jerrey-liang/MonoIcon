@@ -30,7 +30,7 @@ object RootThemeArchive {
         val answer = try {
             val verb = args.single()
             require(verb in setOf("full", "update", "restore", "status", "accept", "recoverable", "recover",
-                "reconcile-icon-mode", "large-list", "large-apply", "large-restore")) { "Unknown root theme operation" }
+                "reconcile-icon-mode", "refresh-icons", "large-list", "large-apply", "large-restore")) { "Unknown root theme operation" }
             val themeDir = File("/data/system/theme")
             require(themeDir.canonicalFile == themeDir && themeDir.isDirectory) { "HyperOS theme directory unavailable" }
             val stateDir = File("/data/system/monoicon-theme")
@@ -69,6 +69,7 @@ object RootThemeArchive {
                         }
                         "restore" -> ThemeArchiveProtocol.encode(store.restore())
                         "reconcile-icon-mode" -> ThemeArchiveProtocol.encode(store.reconcileIconMode())
+                        "refresh-icons" -> ThemeArchiveProtocol.encode(store.reconcileIconMode(forceRefresh = true))
                         "recoverable" -> if (store.canRecoverMissingOriginal()) "1" else "0"
                         "recover" -> ThemeArchiveProtocol.encode(store.recoverMissingOriginal())
                         else -> {
@@ -131,7 +132,7 @@ object RootThemeArchive {
             archive.reconcileIconMode(forceRefresh = pending)
         } else {
             val failure = if (pending) refreshIcons(stateDir) else null
-            ThemeArchiveResult(pending, failure == null, failure)
+            ThemeArchiveResult(pending, failure == null, failure, refreshSent = pending && failure == null)
         }
         if (pending && result.refreshSucceeded) store.markRefreshed()
         return ThemeArchiveProtocol.encode(result.copy(changed = pending || result.changed))

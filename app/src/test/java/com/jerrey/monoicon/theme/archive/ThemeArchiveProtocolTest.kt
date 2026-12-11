@@ -50,7 +50,9 @@ class ThemeArchiveProtocolTest {
         assertTrue(error.message.orEmpty().contains("ClassNotFoundException: RootThemeArchive"))
     }
 
-    @Test fun carriesOneLineRefreshFailureAndAcceptsTheOldTwoFlagReply() {
+    @Test fun distinguishesSendingARefreshFromHavingNothingToRefresh() {
+        val sent = ThemeArchiveResult(changed = false, refreshSucceeded = true, refreshSent = true)
+        assertEquals(sent, ThemeArchiveProtocol.result(ThemeArchiveProtocol.encode(sent)))
         val failure = ThemeArchiveResult(true, false, "Configuration notification failed")
         assertEquals(failure, ThemeArchiveProtocol.result(ThemeArchiveProtocol.encode(failure)))
         assertEquals(ThemeArchiveResult(false, false), ThemeArchiveProtocol.result("0 0"))

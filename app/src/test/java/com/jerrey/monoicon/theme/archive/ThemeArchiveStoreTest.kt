@@ -112,7 +112,7 @@ class ThemeArchiveStoreTest {
 
         // A quick toggle can leave the same archive installed while the mode resets.
         setting.value = "0"
-        assertEquals(ThemeArchiveResult(true, true), store(setting).apply(update, true))
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), store(setting).apply(update, true))
         assertTrue(Files.isSameFile(published, live.toPath()))
         assertEquals(ThemeArchiveResult(false, true), store(setting).reconcileIconMode())
         assertEquals(listOf("1", "1"), setting.writes)
@@ -139,7 +139,7 @@ class ThemeArchiveStoreTest {
         assertFalse(resetOnRefresh.apply(update, true).refreshSucceeded)
         assertEquals(ThemeArchiveStatus.ACTIVE, initial.status())
         val reopened = store(setting)
-        assertEquals(ThemeArchiveResult(true, true), reopened.reconcileIconMode())
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), reopened.reconcileIconMode())
         assertEquals(listOf("1", null, "1", "1"), setting.refreshValues)
         assertTrue(reopened.restore().refreshSucceeded)
         assertNull(setting.value)
@@ -166,12 +166,30 @@ class ThemeArchiveStoreTest {
         assertTrue(store.apply(one(parent, png(1)), true).refreshSucceeded)
         setting.value = "0"
 
-        assertEquals(ThemeArchiveResult(true, true), store.reconcileIconMode(forceRefresh = true))
-        assertEquals(ThemeArchiveResult(false, true), store.reconcileIconMode(forceRefresh = true))
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), store.reconcileIconMode(forceRefresh = true))
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), store.reconcileIconMode(forceRefresh = true))
         assertEquals(listOf("1"), setting.writes)
         assertEquals(listOf("1", "1", "1"), setting.refreshValues)
         assertTrue(store.restore().refreshSucceeded)
         assertEquals("1", setting.value)
+    }
+
+    @Test fun failedForcedRefreshRetriesWithoutReplacingTheInstalledIcons() {
+        val setting = DefaultIconSetting("1")
+        val store = store(setting)
+        val update = one(parent, png(1))
+        assertTrue(store.apply(update, true).refreshSucceeded)
+        val published = Files.createLink(File(temporary.root, "published.icons").toPath(), live.toPath())
+
+        setting.refreshSucceeds = false
+        assertEquals(ThemeArchiveResult(false, false, "Configuration unavailable"), store.reconcileIconMode(forceRefresh = true))
+        setting.refreshSucceeds = true
+        val reopened = store(setting)
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), reopened.apply(update, true))
+        assertEquals(ThemeArchiveResult(false, true), reopened.reconcileIconMode())
+        assertEquals(listOf("1", "1", "1"), setting.refreshValues)
+        assertTrue(setting.writes.isEmpty())
+        assertTrue(Files.isSameFile(published, live.toPath()))
     }
 
     private fun installWithLegacyJournal(update: File): ByteArray {
@@ -299,12 +317,12 @@ class ThemeArchiveStoreTest {
         val update = one(parent, png(1))
         assertEquals(ThemeArchiveResult(true, false, "Notification failed"), s.apply(update, true))
         refreshed = true
-        assertEquals(ThemeArchiveResult(false, true), s.apply(update, true))
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), s.apply(update, true))
         refreshed = false
         assertEquals(ThemeArchiveResult(true, false, "Notification failed"), s.restore())
         assertFalse(live.exists())
         refreshed = true
-        assertEquals(ThemeArchiveResult(false, true), s.restore())
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), s.restore())
         assertFalse(File(state, "state-v1").exists())
     }
 
@@ -314,7 +332,7 @@ class ThemeArchiveStoreTest {
         assertTrue(live.delete())
         assertEquals(ThemeArchiveStatus.CONFLICT, s.status())
         assertThrows(ThemeArchiveConflictException::class.java) { s.apply(one(parent, png(2)), true) }
-        assertEquals(ThemeArchiveResult(true, true), store().restore())
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), store().restore())
         assertNull(defaultIcon.value)
         assertEquals(listOf("1", null), defaultIcon.writes)
         assertEquals(listOf("1", null), defaultIcon.refreshValues)
@@ -335,7 +353,7 @@ class ThemeArchiveStoreTest {
             setting.value = externalValue
             assertEquals(ThemeArchiveStatus.CONFLICT, s.status())
             val needsWrite = externalValue == "1"
-            assertEquals(ThemeArchiveResult(needsWrite, true), s.restore())
+            assertEquals(ThemeArchiveResult(needsWrite, true, refreshSent = needsWrite), s.restore())
             val expectedChanges = if (needsWrite) listOf("1", "0") else listOf("1")
             assertEquals(expectedChanges, setting.writes)
             assertEquals(expectedChanges, setting.refreshValues)
@@ -425,7 +443,7 @@ class ThemeArchiveStoreTest {
         assertThrows(ThemeArchiveConflictException::class.java) { s.recoverMissingOriginal() }
         assertFalse(live.exists())
         backup.writeBytes(stock)
-        assertEquals(ThemeArchiveResult(true, true), s.recoverMissingOriginal())
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), s.recoverMissingOriginal())
         assertArrayEquals(stock, live.readBytes())
         assertEquals(ThemeArchiveStatus.INACTIVE, s.status())
     }

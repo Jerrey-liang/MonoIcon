@@ -10,7 +10,12 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 
 enum class ThemeArchiveStatus { INACTIVE, ACTIVE, CONFLICT }
-data class ThemeArchiveResult(val changed: Boolean, val refreshSucceeded: Boolean, val refreshFailure: String? = null)
+data class ThemeArchiveResult(
+    val changed: Boolean,
+    val refreshSucceeded: Boolean,
+    val refreshFailure: String? = null,
+    val refreshSent: Boolean = false,
+)
 class ThemeArchiveConflictException : IOException("The active icon theme changed outside MonoIcon")
 
 /** All calls are serialized by the root helper's process-wide file lock. The write-ahead record
@@ -268,7 +273,7 @@ internal class ThemeArchiveStore(
         } else if (record.refresh) {
             writeRecord(record.copy(refresh = false))
         }
-        return ThemeArchiveResult(changed || settingChanged, true)
+        return ThemeArchiveResult(changed || settingChanged, true, refreshSent = record.refresh)
     }
 
     private fun captureSetting(): String = when (val value = readDefaultIcon()) {
