@@ -50,6 +50,25 @@ class HyperOs4ThemeRenderTest {
         assertEquals(other, ThemeIconEntries.entries(pkg, ".Removed", mapOf(".Secondary" to other))["$prefix.png"])
     }
 
+    @Test fun keepsPackageFallbackWhenActivityCannotBeStoredInOneZipEntry() {
+        val pkg = "com.example"
+        val main = File("main")
+        val alternate = File("alternate")
+        val mainAlias = "$pkg.Bad/Name"
+        val rendered = linkedMapOf(
+            mainAlias to main,
+            "$pkg.Bad\\Name" to alternate,
+            "$pkg.Bad\tName" to alternate,
+            "$pkg.Bad\nName" to alternate,
+            "$pkg.\uD800" to alternate,
+            "$pkg." + "a".repeat(1024) to alternate,
+            "$pkg.Main" to alternate,
+        )
+        val prefix = "res/drawable-xxhdpi/$pkg"
+        assertEquals(mapOf("$prefix.png" to main, "$prefix.Main.png" to alternate),
+            ThemeIconEntries.entries(pkg, mainAlias, rendered))
+    }
+
     @Test fun sharesCachedRendersAcrossBatchesAndReplacesOnlyTheRequestedPackage() {
         val cacheDirectory = temp.newFolder()
         val first = ThemePngCache(cacheDirectory, temp.newFolder())

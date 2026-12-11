@@ -1,5 +1,6 @@
 package com.jerrey.monoicon.theme.archive
 
+import com.jerrey.monoicon.hook.ThemeIconEntries
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -311,6 +312,29 @@ class ThemeArchiveStoreTest {
         assertArrayEquals(original, live.readBytes())
     }
 
+    @Test fun launcherAliasesRoundTripThroughFullAndIncrementalSync() {
+        val baseline = original("metadata.xml" to "stock")
+        val main = png(1)
+        val alternate = png(2)
+        val stockApp = png(3)
+        val updatedApp = png(4)
+        val mainAlias = "$parent.1-Launcher"
+        val alternateAlias = "outside.home.Launcher-Night"
+        val entries = ThemeIconEntries.entries(parent, mainAlias,
+            linkedMapOf(alternateAlias to alternate, mainAlias to main))
+        val s = store()
+
+        assertTrue(s.apply(patch(mapOf(parent to entries, child to mapOf("$draw$child.png" to stockApp))), true).changed)
+        assertTrue(s.apply(one(child, updatedApp), false).changed)
+        assertArrayEquals(main.readBytes(), content("$draw$parent.png"))
+        assertArrayEquals(main.readBytes(), content("$draw$mainAlias.png"))
+        assertArrayEquals(alternate.readBytes(), content("$draw$parent#$alternateAlias.png"))
+        assertArrayEquals(updatedApp.readBytes(), content("$draw$child.png"))
+
+        assertTrue(s.restore().changed)
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
     @Test fun stockThemeWithoutIconsAndFailedRefreshCanBeRetried() {
         var refreshed = false
         val s = store { if (refreshed) null else "Notification failed" }
@@ -542,7 +566,7 @@ class ThemeArchiveStoreTest {
             assertFalse(File(state, "state-v1").exists())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            patch(mapOf(parent to mapOf("$draw$parent/../../icons.png" to png(2))))
+            patch(mapOf(parent to mapOf("$draw$parent.Bad/../../icons.png" to png(2))))
         }
     }
 

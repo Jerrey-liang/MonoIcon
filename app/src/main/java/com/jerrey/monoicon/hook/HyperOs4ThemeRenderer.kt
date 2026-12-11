@@ -127,19 +127,19 @@ internal object HyperOs4ThemeRenderer {
 
 /** Case-sensitive Xiaomi IconCustomizer ZIP lookup, including activities outside their app namespace. */
 internal object ThemeIconEntries {
-    private const val PREFIX = "res/drawable-xxhdpi/"
     private val packagePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*")
 
     fun validPackage(pkg: String): Boolean = pkg.length <= 255 && packagePattern.matches(pkg)
 
     fun entries(pkg: String, main: String?, rendered: Map<String, File>): Map<String, File> = buildMap {
         val fallback = rendered[main] ?: rendered.values.firstOrNull() ?: return@buildMap
-        put("$PREFIX$pkg.png", fallback)
+        val prefix = ThemeIconZip.DRAWABLES
+        put("$prefix$pkg.png", fallback)
         for ((activity, file) in rendered) {
             val cls = if (activity.startsWith('.')) pkg + activity else activity
-            require(cls.isNotEmpty() && cls.none { it == '/' || it == '\\' || it.isISOControl() })
             val name = if (cls.startsWith("$pkg.")) cls else "$pkg#$cls"
-            put("$PREFIX$name.png", file)
+            val path = "$prefix$name.png"
+            if (ThemeIconZip.isValidIconPath(pkg, path)) put(path, file)
         }
     }
 }
