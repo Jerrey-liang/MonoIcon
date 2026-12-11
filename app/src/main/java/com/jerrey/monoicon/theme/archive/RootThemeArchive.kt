@@ -30,7 +30,7 @@ object RootThemeArchive {
         val answer = try {
             val verb = args.single()
             require(verb in setOf("full", "update", "restore", "status", "accept", "recoverable", "recover",
-                "large-list", "large-apply", "large-restore")) { "Unknown root theme operation" }
+                "reconcile-icon-mode", "large-list", "large-apply", "large-restore")) { "Unknown root theme operation" }
             val themeDir = File("/data/system/theme")
             require(themeDir.canonicalFile == themeDir && themeDir.isDirectory) { "HyperOS theme directory unavailable" }
             val stateDir = File("/data/system/monoicon-theme")
@@ -68,6 +68,7 @@ object RootThemeArchive {
                             "OK"
                         }
                         "restore" -> ThemeArchiveProtocol.encode(store.restore())
+                        "reconcile-icon-mode" -> ThemeArchiveProtocol.encode(store.reconcileIconMode())
                         "recoverable" -> if (store.canRecoverMissingOriginal()) "1" else "0"
                         "recover" -> ThemeArchiveProtocol.encode(store.recoverMissingOriginal())
                         else -> {
@@ -126,9 +127,14 @@ object RootThemeArchive {
             }
         }
         val pending = store.needsRefresh()
-        val failure = if (pending) refreshIcons(stateDir) else null
-        if (pending && failure == null) store.markRefreshed()
-        return ThemeArchiveProtocol.encode(ThemeArchiveResult(pending, failure == null, failure))
+        val result = if (verb == "large-apply") {
+            archive.reconcileIconMode(forceRefresh = pending)
+        } else {
+            val failure = if (pending) refreshIcons(stateDir) else null
+            ThemeArchiveResult(pending, failure == null, failure)
+        }
+        if (pending && result.refreshSucceeded) store.markRefreshed()
+        return ThemeArchiveProtocol.encode(result.copy(changed = pending || result.changed))
     }
 
     // HyperOS Theme Manager uses 1 for a third-party icon module. The launcher can then

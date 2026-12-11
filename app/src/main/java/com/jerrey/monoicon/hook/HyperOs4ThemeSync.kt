@@ -30,6 +30,7 @@ internal object HyperOs4ThemeSync {
     const val CHECK = "integrity"
     const val LARGE = "large-icons"
     const val VALIDATION_RESULT = "validation-result"
+    private const val MODULE_SWITCH = "module-switch"
     private const val RECOVER = "recover"
     private const val ADOPT = "adopt"
     private const val PREFS = "hyperos4-theme-sync"
@@ -48,9 +49,10 @@ internal object HyperOs4ThemeSync {
         mutableConflict.value = prefs.getBoolean("conflict", false)
         mutableRecoverable.value = prefs.getBoolean("recoverable", false)
         ConfigManager.addOnConfigChangedListener { key ->
+            val moduleSwitch = key == "enabled"
             if (key != "ui_language" && key != "notification_icons" &&
-                (ConfigManager.xposedService() != null || key == "enabled" && !ConfigManager.isEnabledFromUi())) {
-                enqueue(app, STYLE)
+                (ConfigManager.xposedService() != null || moduleSwitch && !ConfigManager.isEnabledFromUi())) {
+                enqueue(app, if (moduleSwitch) MODULE_SWITCH else STYLE)
             }
         }
         WallpaperSourceRepository.addListener {
@@ -182,6 +184,14 @@ internal object HyperOs4ThemeSync {
             val packages = intents.filter { it.action == PACKAGE }.mapNotNull { it.getStringExtra("package") }.toSet()
             val state = ThemeArchiveInstaller.status(context)
             val inspectOnly = requests.all { it == CHECK || it == VALIDATION }
+            val checkIconMode = MODULE_SWITCH in requests || CHECK in requests
+            fun shouldReconcileIconMode() =
+                checkIconMode && state == ThemeArchiveStatus.ACTIVE && ConfigManager.isEnabledFromUi()
+            fun reconcileIconMode(): Boolean {
+                if (!active()) return false
+                val result = at(ThemeSyncStage.REFRESH_ICONS) { ThemeArchiveInstaller.reconcileIconMode(context) }
+                return reportRefresh(context, result, null)
+            }
             val recover = RECOVER in requests && state == ThemeArchiveStatus.CONFLICT &&
                 at(ThemeSyncStage.RECOVER_ORIGINAL) { ThemeArchiveInstaller.canRecoverMissingOriginal(context) }
             if (recover || !inspectOnly && !ConfigManager.isEnabledFromUi()) {
@@ -252,8 +262,12 @@ internal object HyperOs4ThemeSync {
                 return true
             }
             if (inspectOnly) {
-                // Our own atomic rename also reaches the observer. Preserve pending refresh errors.
-                if (ThemeSyncReport.parse(mutableStatus.value).state !in setOf("error", "refresh")) {
+                val checkMode = shouldReconcileIconMode()
+                if (checkMode && !reconcileIconMode()) return false
+                // Keep failures from other stages when our own rename reaches the observer.
+                val previous = ThemeSyncReport.parse(mutableStatus.value)
+                val refreshedIcons = checkMode && previous.stage == ThemeSyncStage.REFRESH_ICONS
+                if (refreshedIcons || previous.state !in setOf("error", "refresh")) {
                     report(context, if (state == ThemeArchiveStatus.ACTIVE) "active" else "inactive")
                 }
                 return true
@@ -265,7 +279,9 @@ internal object HyperOs4ThemeSync {
                     prefs.getString("signature", null) != signature
             }
             val updateArchive = full || packages.isNotEmpty() || mutableStatus.value != "active"
-            if (!updateArchive && LARGE !in requests) return true
+            if (!updateArchive && LARGE !in requests) {
+                return !shouldReconcileIconMode() || reconcileIconMode()
+            }
             if (!active()) return false
             val directory = File(context.cacheDir, "theme-archive-render-" + UUID.randomUUID())
             try {

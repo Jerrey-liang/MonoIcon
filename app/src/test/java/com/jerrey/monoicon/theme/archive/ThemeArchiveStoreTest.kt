@@ -103,6 +103,77 @@ class ThemeArchiveStoreTest {
         }
     }
 
+    @Test fun unchangedArchiveRepairsTheLauncherModeAndKeepsTheOriginalSetting() {
+        val baseline = original("metadata.xml" to "previous theme")
+        val setting = DefaultIconSetting(null)
+        val update = one(parent, png(1))
+        assertTrue(store(setting).apply(update, true).refreshSucceeded)
+        val published = Files.createLink(File(temporary.root, "published.icons").toPath(), live.toPath())
+
+        // A quick toggle can leave the same archive installed while the mode resets.
+        setting.value = "0"
+        assertEquals(ThemeArchiveResult(true, true), store(setting).apply(update, true))
+        assertTrue(Files.isSameFile(published, live.toPath()))
+        assertEquals(ThemeArchiveResult(false, true), store(setting).reconcileIconMode())
+        assertEquals(listOf("1", "1"), setting.writes)
+        assertEquals(listOf("1", "1"), setting.refreshValues)
+
+        assertTrue(store(setting).restore().refreshSucceeded)
+        assertNull(setting.value)
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
+    @Test fun reenableRetriesWhenTheSystemRefreshResetsTheIconMode() {
+        val setting = DefaultIconSetting(null)
+        val update = one(parent, png(1))
+        val initial = store(setting)
+        assertTrue(initial.apply(update, true).refreshSucceeded)
+        assertTrue(initial.restore().refreshSucceeded)
+        assertNull(setting.value)
+
+        val resetOnRefresh = store(setting, refresh = {
+            setting.refresh()
+            setting.value = "0"
+            null
+        })
+        assertFalse(resetOnRefresh.apply(update, true).refreshSucceeded)
+        assertEquals(ThemeArchiveStatus.ACTIVE, initial.status())
+        val reopened = store(setting)
+        assertEquals(ThemeArchiveResult(true, true), reopened.reconcileIconMode())
+        assertEquals(listOf("1", null, "1", "1"), setting.refreshValues)
+        assertTrue(reopened.restore().refreshSucceeded)
+        assertNull(setting.value)
+    }
+
+    @Test fun iconModeReconciliationLeavesExternalArchivesAndSettingsIntact() {
+        val setting = DefaultIconSetting("0")
+        val store = store(setting)
+        assertEquals(ThemeArchiveResult(false, true), store.reconcileIconMode())
+        assertTrue(store.apply(one(parent, png(1)), true).refreshSucceeded)
+
+        val external = original("metadata.xml" to "another theme")
+        setting.value = "0"
+        assertThrows(ThemeArchiveConflictException::class.java) { store.reconcileIconMode() }
+        assertEquals("0", setting.value)
+        assertEquals(listOf("1"), setting.writes)
+        assertEquals(listOf("1"), setting.refreshValues)
+        assertArrayEquals(external, live.readBytes())
+    }
+
+    @Test fun sharedThemeRefreshUsesTheManagedModeEvenWhenTheIconArchiveIsUnchanged() {
+        val setting = DefaultIconSetting("1")
+        val store = store(setting)
+        assertTrue(store.apply(one(parent, png(1)), true).refreshSucceeded)
+        setting.value = "0"
+
+        assertEquals(ThemeArchiveResult(true, true), store.reconcileIconMode(forceRefresh = true))
+        assertEquals(ThemeArchiveResult(false, true), store.reconcileIconMode(forceRefresh = true))
+        assertEquals(listOf("1"), setting.writes)
+        assertEquals(listOf("1", "1", "1"), setting.refreshValues)
+        assertTrue(store.restore().refreshSucceeded)
+        assertEquals("1", setting.value)
+    }
+
     private fun installWithLegacyJournal(update: File): ByteArray {
         ThemeIconZip.merge(null, null, update, true, live)
         val previousBytes = live.readBytes()

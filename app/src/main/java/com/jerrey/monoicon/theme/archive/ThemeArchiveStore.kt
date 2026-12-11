@@ -29,8 +29,7 @@ internal class ThemeArchiveStore(
 
     // A dash identifies a missing icons module, including on a stock theme.
     // A legacy four-line record has no setting backup. ABSENT records a verified missing key.
-    // Keep the setting operation separate from the refresh so a retry of a notification
-    // cannot overwrite a setting the user changed after our first notification.
+    // A retried restoration notification skips the completed setting operation.
     private data class Record(
         val original: String, val before: String, val after: String, val refresh: Boolean,
         val originalSetting: String? = null, val settingPending: Boolean = false,
@@ -38,6 +37,15 @@ internal class ThemeArchiveStore(
     private data class Snapshot(val live: String, val record: Record?, val status: ThemeArchiveStatus)
 
     fun status() = snapshot().status
+
+    fun reconcileIconMode(forceRefresh: Boolean = false): ThemeArchiveResult {
+        val current = snapshot()
+        return when (current.status) {
+            ThemeArchiveStatus.ACTIVE -> finish(checkNotNull(current.record), changed = false, forceRefresh = forceRefresh)
+            ThemeArchiveStatus.INACTIVE -> ThemeArchiveResult(false, true)
+            ThemeArchiveStatus.CONFLICT -> throw ThemeArchiveConflictException()
+        }
+    }
 
     /** Called under the root lock, before this invocation creates its own patch. */
     fun cleanInterruptedWork() {
@@ -102,18 +110,7 @@ internal class ThemeArchiveStore(
         val candidate = File.createTempFile("merge-", ".zip", stateDir)
         try {
             return when (ThemeIconZip.merge(baseline, target.takeIf { active != null }, patch, full, candidate)) {
-                ThemeIconZip.Change.NONE -> {
-                    if (active != null && active.originalSetting == null) {
-                        // Pre-setting installations already have the correct PNGs. Upgrade
-                        // in place and leave the original archive and its backup untouched.
-                        val baselineSetting = captureSetting()
-                        val upgraded = active.copy(originalSetting = baselineSetting, settingPending = true,
-                            refresh = active.refresh || baselineSetting != THIRD_PARTY)
-                        verifyLive(current.live)
-                        writeRecord(upgraded)
-                        finish(upgraded, false)
-                    } else finish(current.record, false)
-                }
+                ThemeIconZip.Change.NONE -> finish(current.record, false)
                 ThemeIconZip.Change.RESTORE -> restore(current)
                 ThemeIconZip.Change.INSTALL -> {
                     if (active == null && baseline != null) {
@@ -231,8 +228,24 @@ internal class ThemeArchiveStore(
         }
     }
 
-    private fun finish(pending: Record?, changed: Boolean): ThemeArchiveResult {
+    private fun finish(pending: Record?, changed: Boolean, forceRefresh: Boolean = false): ThemeArchiveResult {
         var record = pending ?: return ThemeArchiveResult(changed, true)
+        val managed = record.after != record.original
+        if (managed) {
+            val observed = captureSetting()
+            val needsIconMode = observed != THIRD_PARTY
+            val next = record.copy(
+                originalSetting = record.originalSetting ?: observed,
+                settingPending = record.settingPending || needsIconMode,
+                refresh = record.refresh || needsIconMode || forceRefresh,
+            )
+            if (next != record) {
+                // Persist the repair before changing the setting, even when the ZIP is unchanged.
+                verifyLive(record.after)
+                writeRecord(next)
+                record = next
+            }
+        }
         var settingChanged = false
         if (record.settingPending) {
             settingChanged = reconcileSetting(record)
@@ -246,6 +259,9 @@ internal class ThemeArchiveStore(
             // Theme services may reject or replace a module while handling its notification.
             verifyLive(record.after)
             if (failure != null) return ThemeArchiveResult(changed || settingChanged, false, failure)
+            if (managed && readDefaultIcon() != THIRD_PARTY) {
+                return ThemeArchiveResult(changed || settingChanged, false, "Third-party icon mode changed during the theme refresh")
+            }
         }
         if (record.after == record.original) {
             clearRecord()
@@ -265,12 +281,11 @@ internal class ThemeArchiveStore(
         val baseline = checkNotNull(record.originalSetting).takeUnless { it == ABSENT }
         val installing = record.after != record.original
         val desired = if (installing) THIRD_PARTY else baseline
-        val observed = readDefaultIcon()
+        val observed = captureSetting().takeUnless { it == ABSENT }
         if (observed == desired) return false
-        // On restoration we only own the third-party value. If Theme Manager or the user
-        // changed the setting alone, allow restoration of the ZIP and leave their value.
+        // A confirmed managed ZIP needs third-party mode. Restoration only replaces the
+        // value MonoIcon applied, preserving any setting already chosen by another theme.
         if (!installing && observed != THIRD_PARTY) return false
-        if (installing && observed != baseline) throw IOException("Global icon theme setting changed during installation")
         verifyLive(record.after)
         writeDefaultIcon(desired)
         if (readDefaultIcon() != desired) throw IOException("Could not verify global icon theme setting")
