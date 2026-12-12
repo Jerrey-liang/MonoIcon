@@ -6,7 +6,7 @@
 - [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
 - [English](#english)
 
-2.6.0 默认使用系统提供的壁纸颜色，新增桌面图标隐藏选项。HyperOS 4 的运行诊断现在会显示主题图标同步失败的阶段和原因。 [2.6.0 发布说明](docs/RELEASE_NOTE.md#260)
+2.7.0 新增 Perfect Icons、可自定义的图标来源优先级和日语界面。HyperOS 4 支持切换深浅色时自动刷新桌面图标，也可手动刷新。感谢 @fitudao3788 提供日语翻译。 [PR #5](https://github.com/Jerrey-liang/MonoIcon/pull/5)
 
 ## 功能
 
@@ -18,7 +18,7 @@
 
 需要 Android 15 或更高版本、arm64 设备、Root 权限和支持 API 102 的 LSPosed。
 
-HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下同步系统主题图标，包括当前主题已提供、桌面正在使用的单应用静态大图标。 [HyperOS 4 兼容范围](docs/hyperos4.md#compatibility)
+HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下同步系统主题图标。若当前主题提供单应用静态大图标，且桌面正在使用，MonoIcon 也可为 2×1、1×2 和 2×2 图标换色。动态大图标和应用配对图标保留原主题样式。
 
 ## 安装与使用
 
@@ -35,15 +35,20 @@ HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下
 
 在「模块设置」打开「隐藏桌面图标」即可隐藏 MonoIcon 自己的图标。要恢复图标，从 LSPosed 的模块列表打开 MonoIcon，再关闭开关。首次安装时若桌面还没有图标，可从 LSPosed 打开一次。
 
+要切换到日语界面，可在「模块设置」的「语言」中选择「日本語」。
+
 如果 HyperOS 要求授权读取已安装应用列表，请在「图标样式」中授权后使用「应用图标定制」。
 
 ## 已知限制与排查
 
-- 日历和时钟的普通图标使用静态图案。大图标更换形状后，可能需要重启桌面。关闭模块后，检查「运行诊断」中的恢复状态。
-- 在 HyperOS 4 上卸载 MonoIcon 或在 LSPosed 停用它之前，先在 MonoIcon 内关闭「启用模块」，等系统主题图标恢复。卸载会移除执行恢复操作的应用。
+- 日历和时钟的普通图标使用静态图案。更换大图标形状后，若仍显示旧样式，可重启桌面。
+- 在 HyperOS 4 上卸载 MonoIcon 或在 LSPosed 停用它前，先在 MonoIcon 内关闭「启用模块」，保持 Root 授权并等待「运行诊断」显示主题图标已恢复。若已经卸载，可在 HyperOS「主题」中重新应用图标主题。
+- 在 HyperOS 4 上切换系统主题后，若同步暂停，可在「运行诊断」选择「在当前主题上应用 MonoIcon」。如果系统移除了图标主题且仍有有效备份，可选「恢复原主题图标」。从早期使用 NativeHook 的版本升级后，请重启一次手机。
 - 选定的取色来源无法提供壁纸颜色时，使用默认配色。动态壁纸的当前画面不可用时，预览会使用同一壁纸的上次画面或缩略图。没有可用图片时，显示默认背景。
-- 图标没有变化时，检查 LSPosed 作用域、Root 授权和「启用模块」。在 HyperOS 4 上，若同步失败，可在「运行诊断」的「系统主题图标」下查看「同步阶段」和「原因」。 [排查与恢复](docs/hyperos4.md#troubleshooting) [兼容性报告模板](docs/compatibility-report.md)
+- 图标没有变化时，检查 LSPosed 作用域、Root 授权和「启用模块」。在 HyperOS 4 上，若同步失败，可在「运行诊断」的「系统主题图标」下查看同步阶段，长按原因可复制。
 - HyperOS 3 桌面启动失败时，启动保护可能自动停用模块。要重试，在主页重新开启「启用模块」，再点「重启作用域」。
+
+反馈时请附上机型、系统版本、桌面版本、MonoIcon 和 LSPosed 版本、复现步骤及实际表现。若涉及 HyperOS 4 同步，请附上诊断中的同步阶段和原因。若涉及大图标，也请注明图标尺寸和系统主题。 [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
 
 ## 许可
 
@@ -58,7 +63,7 @@ MonoIcon gives HyperOS apps monochrome icons that match your wallpaper.
 - [Download](https://github.com/Jerrey-liang/MonoIcon/releases/latest)
 - [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
 
-Version 2.6.0 uses Android's wallpaper colours by default and adds an option to hide the MonoIcon launcher icon. On HyperOS 4, Diagnostics now shows the stage and cause of a theme icon sync failure. [2.6.0 release notes](docs/RELEASE_NOTE.md#260)
+Version 2.7.0 adds Perfect Icons, configurable icon source priority and a Japanese interface. On HyperOS 4, you can refresh launcher icons manually, and they refresh automatically when you switch between light and dark modes. Thanks to @fitudao3788 for the Japanese translation. [PR #5](https://github.com/Jerrey-liang/MonoIcon/pull/5)
 
 ### Features
 
@@ -70,7 +75,7 @@ Version 2.6.0 uses Android's wallpaper colours by default and adds an option to 
 
 You need Android 15 or newer, an arm64 device, root access and an LSPosed build that supports API 102.
 
-HyperOS 3 uses Java launcher icon processing. On HyperOS 4, MonoIcon syncs system theme icons for the primary Android user, including static, single-app large icons already in use from the current theme. [HyperOS 4 compatibility (Chinese)](docs/hyperos4.md#compatibility)
+HyperOS 3 uses Java launcher icon processing. On HyperOS 4, MonoIcon syncs system theme icons for the primary Android user. If the current theme provides static large icons for single apps and they're in use on the home screen, MonoIcon can recolour them in 2×1, 1×2 and 2×2 sizes. Dynamic and paired-app large icons keep their theme artwork.
 
 ### Installation and setup
 
@@ -87,15 +92,20 @@ Under **Icon style**, open **Wallpaper color source** to choose **System only** 
 
 To hide MonoIcon's own icon, turn on **Hide launcher icon** in **Module settings**. To restore it, open MonoIcon from the LSPosed module list and turn the switch off. If the icon is absent after a fresh install, open MonoIcon once from LSPosed.
 
+To switch to Japanese, choose **日本語** in the **Language** section of **Module settings**.
+
 If HyperOS requires permission to read installed apps, grant it from **Icon style** to use **App icon customization**.
 
 ### Known limits and troubleshooting
 
-- Regular Calendar and Clock icons use static artwork. Changing the shape of large icons may require a launcher restart. After turning off the module, check the restoration status in **Diagnostics**.
-- On HyperOS 4, turn off **Enable module** in MonoIcon and wait for your theme icons to be restored before uninstalling the app or disabling it in LSPosed. Uninstalling removes the app that performs the restoration.
+- Regular Calendar and Clock icons use static artwork. If large icons keep their old shape after you change it, restart the launcher.
+- Before uninstalling MonoIcon or disabling it in LSPosed on HyperOS 4, turn off **Enable module** in MonoIcon. Keep root access enabled and wait for **Diagnostics** to show that theme icons are restored. If you already uninstalled MonoIcon, reapply your icon theme in the HyperOS Themes app.
+- If sync pauses after you switch themes on HyperOS 4, select **Apply MonoIcon to the current theme** under **Diagnostics**. If the system removed the icon theme and a valid backup is available, select **Restore original theme icons**. Reboot once after upgrading from an older version that used NativeHook.
 - MonoIcon uses its default colours when the chosen source provides no wallpaper colours. When the current live wallpaper frame is unavailable, the preview can use the last frame from the same wallpaper or its thumbnail. With no available image, it shows the default background.
-- If icons stay unchanged, check the LSPosed scopes, root permission and **Enable module**. On HyperOS 4, open **Diagnostics** and look under **System theme icons** for the sync stage and cause. [Troubleshooting and recovery (Chinese)](docs/hyperos4.md#troubleshooting) [Compatibility report template (Chinese)](docs/compatibility-report.md)
+- If icons stay unchanged, check the LSPosed scopes, root permission and **Enable module**. On HyperOS 4, open **Diagnostics** and look under **System theme icons** for the failed sync stage. Long-press the cause to copy it.
 - On HyperOS 3, startup protection may disable the module if the launcher fails to start. To retry, turn **Enable module** back on and select **Restart scope**.
+
+When reporting an issue, include your device model, OS and launcher versions, MonoIcon and LSPosed versions, steps to reproduce and what happened. For HyperOS 4 sync issues, include the stage and cause from Diagnostics. For large icon issues, include the icon size and system theme. [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
 
 ### Licence
 

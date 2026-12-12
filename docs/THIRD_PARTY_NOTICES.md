@@ -1,10 +1,10 @@
-# 许可证与第三方声明 / Licences and third-party notices
+# 许可证与第三方声明（Licences and third-party notices）
 
-MonoIcon 采用 **GNU GPL 第 3 版或任何后续版本（GPL-3.0-or-later）**。第三方代码与素材保留各自的许可证和署名。分发组合构建时须遵守 GPL-3.0-or-later，包括提供对应源代码。[项目许可声明](LICENSE) · [许可证全文](../LICENSE)
+MonoIcon 采用 **GNU GPL 第 3 版或任何后续版本（GPL-3.0-or-later）**。第三方代码与素材保留各自的许可证和署名。分发组合构建时须遵守 GPL-3.0-or-later，包括提供对应源代码。 [项目许可声明](LICENSE) [许可证全文](../LICENSE)
 
-MonoIcon is licensed under the **GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later)**. Third-party components retain their own licence terms and attributions. Distributing a combined build requires complying with GPL-3.0-or-later, including providing the corresponding source. [Project licence notice](LICENSE) · [Full licence text](../LICENSE)
+MonoIcon is licensed under the **GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later)**. Third-party components retain their own licence terms and attributions. Distributing a combined build requires complying with GPL-3.0-or-later, including providing the corresponding source. [Project licence notice](LICENSE) [Full licence text](../LICENSE)
 
-## KernelSU 界面 / KernelSU interface adaptations
+## KernelSU 界面适配（KernelSU interface adaptations）
 
 MonoIcon adapts its interface from KernelSU Manager at revision `2fe188310309bd7a7c9b5a80beed6f14469c6cd2`. [KernelSU source](https://github.com/tiann/KernelSU/tree/2fe188310309bd7a7c9b5a80beed6f14469c6cd2)
 
@@ -12,7 +12,7 @@ KernelSU's README licenses its manager and other non-kernel code under **GPL-3.0
 
 KernelSU's `FloatingBottomBar.kt` attributes the compose-miuix-ui code to Apache-2.0. MonoIcon retains that notice in `LiquidGlassNavigationBar.kt`.
 
-### 源码对应关系 / Source map
+### 源码对应关系（Source map）
 
 MonoIcon paths are relative to its Kotlin source directory. [Browse MonoIcon source](../app/src/main/java/com/jerrey/monoicon/)
 
@@ -36,13 +36,13 @@ MonoIcon 的 HyperOS 4 主题图标实现参考了 Hyper Icon Pack 的原生主�
 
 MonoIcon's HyperOS 4 theme icon implementation references Hyper Icon Pack for the native theme icon archive format and system loading behavior. The APK includes Hyper Icon Pack's copyright notice and the full MIT License text. [Reference source](https://github.com/yungui314/HyperIconPack/tree/546e79b9781f5127285e19d5b7edf1d01b4ece2d) [MIT License](../app/src/main/assets/licenses/HyperIconPack-MIT.txt)
 
-## Lawnicons 图案 / Lawnicons artwork
+## Lawnicons 图案（Lawnicons artwork）
 
 The bundled 77 PNG masks are derived from the original SVG artwork in Lawnicons v2.18.0 at revision `74b428b747004046686cbe5e24218e958afe2eb9`. [Lawnicons artwork source](https://github.com/LawnchairLauncher/lawnicons/tree/74b428b747004046686cbe5e24218e958afe2eb9/svgs)
 
 Copyright remains with the Lawnicons contributors. The artwork is licensed under Apache-2.0. MonoIcon rasterizes the artwork at 768×768 while retaining the asset names, component aliases and proportional layout. [Source and image hashes](../app/src/main/assets/lawnicons/raster-sources.json)
 
-The APK includes the upstream licence and attribution alongside the artwork. [Bundled licence](../app/src/main/assets/lawnicons/LICENSE.txt) · [Bundled attribution](../app/src/main/assets/lawnicons/NOTICE.txt)
+The APK includes the upstream licence and attribution alongside the artwork. [Bundled licence](../app/src/main/assets/lawnicons/LICENSE.txt) [Bundled attribution](../app/src/main/assets/lawnicons/NOTICE.txt)
 
 ## Perfect Icons
 
@@ -52,8 +52,8 @@ MonoIcon downloads the foreground and background layers from the Perfect Icons C
 
 ## Material Color Utilities
 
-The Material 2025 and Material Design 3 colour implementations derive from Google's Material Color Utilities (2025 and 2021 specifications) and retain its Apache-2.0 copyright notices in the source files. [Upstream project](https://github.com/material-foundation/material-color-utilities) · [Apache-2.0 licence](licenses/Apache-2.0.txt)
+The Material 2025 and Material Design 3 colour implementations derive from Google's Material Color Utilities (2025 and 2021 specifications) and retain its Apache-2.0 copyright notices in the source files. [Upstream project](https://github.com/material-foundation/material-color-utilities) [Apache-2.0 licence](licenses/Apache-2.0.txt)
 
-## Miuix 与 Material 图标 / Miuix and Material icons
+## Miuix 与 Material 图标（Miuix and Material icons）
 
-Miuix libraries, adapted Miuix example liquid-glass helpers and Material icons are distributed under their upstream Apache-2.0 terms. The adapted source files retain their attributions. [Miuix](https://github.com/compose-miuix-ui/miuix) · [Material icons](https://github.com/google/material-design-icons) · [Apache-2.0 licence](licenses/Apache-2.0.txt)
+Miuix libraries, adapted Miuix example liquid-glass helpers and Material icons are distributed under their upstream Apache-2.0 terms. The adapted source files retain their attributions. [Miuix](https://github.com/compose-miuix-ui/miuix) [Material icons](https://github.com/google/material-design-icons) [Apache-2.0 licence](licenses/Apache-2.0.txt)
