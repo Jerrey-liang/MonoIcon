@@ -15,12 +15,21 @@ internal class IconPreferencesStrings(private val uiLanguage: UiLanguage) {
         UiLanguage.ENGLISH -> en
     }
     val sourcePriority = text("图标来源优先级", "Icon source priority", "アイコンの優先順位")
-    val sourcePrioritySummary = text(
-        "从上到下尝试已启用的来源。如果都不可用，则保留应用原始图标。",
-        "Tries enabled sources from top to bottom. If none work, the app keeps its original icon.",
-        "有効な取得元を上から順に試します。利用できる取得元がなければ、元のアイコンを表示します。",
-    )
+    fun sourcePrioritySummary(hasEnabledSources: Boolean) = if (hasEnabledSources) {
+        text(
+            "越靠上越优先。拖动手柄排序，轻点选择位置。",
+            "Highest priority first. Drag or tap a handle to reorder.",
+            "上から順に優先します。ドラッグで並べ替え、タップで順位を選べます。",
+        )
+    } else {
+        text("来源已全部关闭，保留应用原图。", "All sources are off. The original app icon is used.", "すべてオフのため、元のアイコンを使います。")
+    }
     val inheritSourcePriority = text("使用全局优先级", "Use global priority", "全体の優先順位を使う")
+    val inheritSourcePriorityHint = text(
+        "关闭后可单独设置此应用的来源和顺序。",
+        "Turn off to choose sources and their order for this app.",
+        "オフにすると、このアプリの取得元と優先順位を変更できます。",
+    )
     val perAppTitle = text("应用图标定制", "App icon customization", "アプリ別設定")
     val perAppPermissionRequired = text("需授权读取已安装应用列表", "Permission to read installed apps is required", "インストール済みアプリの一覧を読み取る権限が必要です")
     val perAppGrantPermission = text("授权读取已安装应用列表", "Allow access to installed apps", "インストール済みアプリへのアクセスを許可")
@@ -83,6 +92,16 @@ internal class IconPreferencesStrings(private val uiLanguage: UiLanguage) {
         return if (up) text("上移 $name", "Move $name up", "$name を上へ移動")
         else text("下移 $name", "Move $name down", "$name を下へ移動")
     }
+
+    fun reorderSource(source: IconSource): String {
+        val name = sourceName(source)
+        return text("调整 $name 的优先级", "Reorder $name", "${name}の優先順位を変更")
+    }
+
+    fun positionOption(position: Int) = text("第 $position 位", "Position $position", "${position}番目")
+    fun sourcePosition(position: Int, count: Int) = text(
+        "第 $position 位，共 $count 个来源", "Position $position of $count", "${count}件中${position}番目",
+    )
 }
 
 @Composable

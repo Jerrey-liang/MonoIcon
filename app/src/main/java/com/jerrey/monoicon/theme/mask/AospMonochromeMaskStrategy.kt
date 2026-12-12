@@ -120,9 +120,8 @@ class AospMonochromeMaskStrategy(
         val name = identity ?: return null
         if (!(packageDefault ?: PackageIconEligibility.isPackageDefault(context, name))) return null
         val packageName = name.substringBefore('/')
-        val cached = if (apkRenderSize != null) PerfectIcons.cachedDrawable(context, packageName) else null
-        val drawable = (cached ?: PerfectIcons.drawable(context, packageName)) as? AdaptiveIconDrawable ?: return null
-        val mask = AospMonochromeFactory.wrap(drawable, size.coerceIn(96, 512)) ?: return null
+        val mask = PerfectIcons.mask(context, packageName, size.coerceIn(96, 512), readStored = apkRenderSize != null)
+            ?: return null
         return usableMask(mask, MaskStrategy.SOURCE_PERFECT_ICONS)
     }
 

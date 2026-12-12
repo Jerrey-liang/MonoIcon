@@ -56,6 +56,7 @@ import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.nav.core.*
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -366,7 +367,7 @@ internal fun KernelLazyPage(
     actions: @Composable () -> Unit = {},
     pinnedContent: (@Composable () -> Unit)? = null,
     topBarContent: (@Composable (Float) -> Unit)? = null,
-    popupHost: @Composable () -> Unit = {},
+    popupHost: @Composable () -> Unit = { MiuixPopupHost() },
     content: LazyListScope.() -> Unit,
 ) {
     val settings by UiPreferences.state.collectAsState()

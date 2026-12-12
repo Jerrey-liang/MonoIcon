@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -183,22 +188,33 @@ fun AppIconSettingsScreen(
         },
     ) {
         item(key = "app-package") {
-            Text(app.packageName, style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = PageSpacing.titleStart).padding(bottom = 12.dp))
+            Column(
+                modifier = Modifier.padding(horizontal = PageSpacing.titleStart).padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(app.packageName, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Text(
+                    text = when {
+                        currentSource != null -> words.currentSource(currentSource.iconSource)
+                        sourceResult == null -> words.sourceLoading
+                        else -> words.sourceUnavailable
+                    },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
         item(key = "app-source-priority") {
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)) {
                 SwitchPreference(
                     title = words.inheritSourcePriority,
-                    summary = when {
-                        currentSource != null -> words.currentSource(currentSource.iconSource)
-                        sourceResult == null -> words.sourceLoading
-                        else -> words.sourceUnavailable
-                    },
+                    summary = if (inheritedPriority) words.inheritSourcePriorityHint
+                        else words.sourcePrioritySummary(effective.sourceChain.enabled.isNotEmpty()),
                     checked = inheritedPriority,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Style) },
-                    modifier = Modifier.testTag("app-icon-follow-global-${app.packageName}"),
+                    modifier = Modifier.testTag("app-icon-follow-global-${app.packageName}").semantics {
+                        toggleableState = ToggleableState(inheritedPriority)
+                    },
                     onCheckedChange = { inherit ->
                         save(overrides.copy(sourceChain = if (inherit) null else defaults.sourceChain))
                     },

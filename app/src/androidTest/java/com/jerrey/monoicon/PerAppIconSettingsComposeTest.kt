@@ -15,6 +15,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,9 +27,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -183,6 +188,25 @@ class PerAppIconSettingsComposeTest {
     private fun sourceControl(source: IconSource, action: String, app: LawniconsApp = first) =
         composeRule.onNodeWithTag("app-icon-source-${app.packageName}-${source.id}-$action")
 
+    private fun assertCustomSources(chain: IconSourceChain, app: LawniconsApp = first) {
+        val positions = IconSource.entries.associateWith { source ->
+            composeRule.onNodeWithTag("app-icon-source-${app.packageName}-${source.id}")
+                .fetchSemanticsNode().positionInRoot.y
+        }
+        assertEquals(chain.order.size, positions.values.toSet().size)
+        assertEquals(chain.order, IconSource.entries.sortedBy(positions::getValue))
+        for (source in IconSource.entries) {
+            val toggle = sourceControl(source, "toggle", app)
+            if (source in chain.enabled) toggle.assertIsOn() else toggle.assertIsOff()
+        }
+    }
+
+    private fun assertSourceStatus(text: String) {
+        composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(0)
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+    }
+
     private fun awaitLoaded() {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("app-icon-result-count").fetchSemanticsNodes().isNotEmpty()
@@ -287,10 +311,14 @@ class PerAppIconSettingsComposeTest {
         val previewBottom = composeRule.onNodeWithTag("pinned-preview-host").fetchSemanticsNode().boundsInRoot.bottom
         val controlsTop = composeRule.onNodeWithTag("kernel-page-scroll").fetchSemanticsNode().boundsInRoot.top
         assertTrue("Preview remains above the scrollable controls", previewBottom <= controlsTop)
-        composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(5)
-        composeRule.onNodeWithTag("app-icon-reset-${first.packageName}").performScrollTo().performClick()
+        val reset = "app-icon-reset-${first.packageName}"
+        composeRule.onNodeWithTag("kernel-page-scroll").performScrollToNode(hasTestTag(reset))
+        composeRule.onNodeWithTag(reset).performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(AppIconOverrides(), ConfigManager.getAppIconOverridesFromUi(first.packageName)) }
         composeRule.waitUntil(5_000) { calls.lastOrNull() == ConfigManager.getEffectiveIconStyleFromUi(null) }
+        composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
+        followGlobal().assertIsOn()
+        sourceControl(IconSource.NATIVE, "reorder").assertDoesNotExist()
     }
 
     @Test
@@ -352,38 +380,58 @@ class PerAppIconSettingsComposeTest {
     }
 
     @Test
-    fun customPriorityCanReorderEverySourceEvenWithoutMatchingResources() {
-        ConfigManager.setDefaultIconSourceChain(generatedOnly)
+    fun positionMenuCanMoveAnUnavailableSourceWithoutChangingTheGlobalPriority() {
+        val globalPriority = generatedOnly.move(IconSource.GENERATED, -3)
+        ConfigManager.setDefaultIconSourceChain(globalPriority)
         showDetail(app = second.copy(hasLawnicons = false))
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
-        followGlobal(second).performScrollTo().performClick()
-        for (source in IconSource.entries) sourceControl(source, "toggle", second).performScrollTo()
-        sourceControl(IconSource.PERFECT_ICONS, "up", second).performScrollTo().performClick()
-        sourceControl(IconSource.PERFECT_ICONS, "toggle", second).performScrollTo().performClick()
-        val priority = generatedOnly.move(IconSource.PERFECT_ICONS, -1).withEnabled(IconSource.PERFECT_ICONS, true)
+        followGlobal(second).performScrollTo().assertIsOn().performClick().assertIsOff()
+        val perfectIcons = IconSource.PERFECT_ICONS
+        sourceControl(perfectIcons, "reorder", second).performScrollTo().performTouchInput { click() }
+        composeRule.onNodeWithText("Position 3").assertIsSelected()
+        val topPosition = composeRule.onNodeWithText("Position 1")
+        topPosition.assertIsDisplayed().performTouchInput { click() }.assertDoesNotExist()
+        val reordered = globalPriority.move(perfectIcons, -2)
+        assertCustomSources(reordered, second)
+        sourceControl(perfectIcons, "toggle", second)
+            .performScrollTo().assertIsOff().performTouchInput { click() }.assertIsOn()
+        val priority = reordered.withEnabled(perfectIcons, true)
         composeRule.runOnIdle {
             assertEquals(priority, ConfigManager.getAppIconOverridesFromUi(second.packageName).sourceChain)
-            assertEquals(generatedOnly, ConfigManager.getDefaultIconSourceChainFromUi())
+            assertEquals(globalPriority, ConfigManager.getDefaultIconSourceChainFromUi())
         }
-        composeRule.onNodeWithText("Using MonoIcon generated").performScrollTo().assertIsDisplayed()
+        assertSourceStatus("Using MonoIcon generated")
+        composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
         sourceControl(IconSource.GENERATED, "toggle", second).performScrollTo().performClick()
-        composeRule.onNodeWithText("Using Original app icon").performScrollTo().assertIsDisplayed()
+        assertCustomSources(priority.withEnabled(IconSource.GENERATED, false), second)
+        assertSourceStatus("Using Original app icon")
         composeRule.onNodeWithContentDescription("${second.label}, Original app icon").assertIsDisplayed()
     }
 
     @Test
-    fun enablingCustomPriorityCopiesTheCompleteCurrentDefault() {
+    fun customPriorityCopiesTheCurrentGlobalOrderAndSwitchesEachTime() {
         ConfigManager.setDefaultIconSourceChain(lawniconsFirst)
         showDetail(app = first.copy(hasLawnicons = true))
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
-        followGlobal().performScrollTo().assertIsOn().performClick().assertIsOff()
+        val inherit = followGlobal().performScrollTo().assertIsOn()
+        sourceControl(IconSource.LAWNICONS, "reorder").assertDoesNotExist()
+        assertSourceStatus("Using Lawnicons 3")
+        inherit.performScrollTo().performClick().assertIsOff()
+        assertCustomSources(lawniconsFirst)
         composeRule.runOnIdle {
             assertEquals(lawniconsFirst, ConfigManager.getAppIconOverridesFromUi(first.packageName).sourceChain)
             ConfigManager.setDefaultIconSourceChain(generatedOnly)
         }
-        composeRule.onNodeWithText("Using Lawnicons 3").performScrollTo().assertIsDisplayed()
-        followGlobal().performScrollTo().performClick()
-        composeRule.onNodeWithText("Using MonoIcon generated").performScrollTo().assertIsDisplayed()
+        assertCustomSources(lawniconsFirst)
+        assertSourceStatus("Using Lawnicons 3")
+        inherit.performScrollTo().performClick().assertIsOn()
+        sourceControl(IconSource.LAWNICONS, "reorder").assertDoesNotExist()
+        assertSourceStatus("Using MonoIcon generated")
+        inherit.performScrollTo().performClick().assertIsOff()
+        assertCustomSources(generatedOnly)
+        composeRule.runOnIdle {
+            assertEquals(generatedOnly, ConfigManager.getAppIconOverridesFromUi(first.packageName).sourceChain)
+        }
     }
 
     @Test
@@ -396,8 +444,7 @@ class PerAppIconSettingsComposeTest {
         for ((chain, source) in listOf(nativeThenGenerated to "App native", perfectOnly to "Perfect Icons",
             lawniconsFirst to "Lawnicons 3")) {
             composeRule.runOnIdle { ConfigManager.setAppIconOverrides(first.packageName, nativeOverride.copy(sourceChain = chain)) }
-            composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
-            composeRule.onNodeWithText("Using $source").performScrollTo().assertIsDisplayed()
+            assertSourceStatus("Using $source")
             composeRule.onAllNodesWithTag(borderMode).assertCountEquals(0)
         }
         val generatedOverride = nativeOverride.copy(sourceChain = generatedOnly)
@@ -435,8 +482,7 @@ class PerAppIconSettingsComposeTest {
         }
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(4)
         composeRule.onNodeWithTag("app-icon-border-size-${first.packageName}-mode").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
-        composeRule.onNodeWithText("Using MonoIcon generated").performScrollTo().assertIsDisplayed()
+        assertSourceStatus("Using MonoIcon generated")
         composeRule.runOnIdle {
             assertEquals(AppIconOverrides(sourceChain = nativeThenGenerated, borderPercent = 24),
                 ConfigManager.getAppIconOverridesFromUi(first.packageName))
@@ -471,6 +517,7 @@ class PerAppIconSettingsComposeTest {
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(4)
         composeRule.onAllNodesWithTag(borderMode).assertCountEquals(0)
         composeRule.onNodeWithTag("icon-preview-${first.identity}").assertDoesNotExist()
+        assertSourceStatus("Loading icon source…")
         generatedMask.complete(MaskStrategy.SOURCE_AOSP_ADAPTIVE)
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("icon-preview-${first.identity}").fetchSemanticsNodes().isNotEmpty()
@@ -500,7 +547,7 @@ class PerAppIconSettingsComposeTest {
         composeRule.onNodeWithTag("icon-preview-${first.identity}").assertDoesNotExist()
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
         followGlobal().performScrollTo().assertIsOff()
-        composeRule.onNodeWithText("Icon source is temporarily unavailable").assertIsDisplayed()
+        assertSourceStatus("Icon source is temporarily unavailable")
         composeRule.onNodeWithText(strings.retry).performClick()
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag("icon-preview-${first.identity}").fetchSemanticsNodes().isNotEmpty()

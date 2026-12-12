@@ -1,19 +1,14 @@
 package com.jerrey.monoicon.theme.mask
 
 import android.content.Context
-import android.content.res.Resources
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.util.LruCache
-import android.view.Gravity
 import com.jerrey.monoicon.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,34 +53,31 @@ object PerfectIcons {
     private val workers = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(2560),
         { job -> Thread(job, "MonoIcon-PerfectIcons").apply { isDaemon = true } },
     ).apply { allowCoreThreadTimeOut(true) }
-    private val memory = object : LruCache<String, Images>(
+    private val memory = object : LruCache<String, Foreground>(
         (Runtime.getRuntime().maxMemory() / 32).coerceIn(4L * MIB, 12L * MIB).toInt(),
     ) {
-        override fun sizeOf(key: String, value: Images) = value.background.byteCount + value.foreground.byteCount
+        override fun sizeOf(key: String, value: Foreground) = value.byteCount
     }
 
     /** Catalog lookups are local. Scanners can load the index once on their existing I/O thread. */
     fun isSupported(context: Context, packageName: String): Boolean =
         PerfectIconStore.validPackage(packageName) && runCatching { packageName in index(context) }.getOrDefault(false)
 
-    /** Hot path: a fresh drawable over immutable resident pixels, or a queued background lookup. */
-    fun drawable(context: Context, packageName: String): Drawable? {
-        memory.get(packageName)?.let { return it.drawable(context.resources) }
+    /** Only archive and preview workers may read stored artwork on the calling thread. */
+    internal fun mask(context: Context, packageName: String, size: Int, readStored: Boolean): Bitmap? {
+        val foreground = memory.get(packageName) ?: if (readStored) cachedForeground(context, packageName) else null
+        if (foreground != null) return foreground.clippedMask(size)
         request(context, packageName)
         return null
     }
 
-    /** For archive and preview workers. Does not schedule a download on a cache miss. */
-    fun cachedDrawable(context: Context, packageName: String): Drawable? {
-        memory.get(packageName)?.let { return it.drawable(context.resources) }
+    private fun cachedForeground(context: Context, packageName: String): Foreground? {
         if (!PerfectIconStore.validPackage(packageName)) return null
         return runCatching {
             val entry = index(context)[packageName] ?: return null
             val layers = if (isOwner(context)) readLocal(context, packageName, entry)
                 else readRemote(context, packageName, entry, requestMissing = false)
-            val images = layers?.let(::decode) ?: return null
-            remember(packageName, images)
-            images.drawable(context.resources)
+            layers?.let(::decodeForeground)?.also { remember(packageName, it) }
         }.getOrNull()
     }
 
@@ -129,7 +121,7 @@ object PerfectIcons {
                         observe(app, packageName)
                         val layers = readRemote(app, packageName, entry, requestMissing = true)
                             ?: throw IOException("Pair pending")
-                        remember(packageName, decode(layers))
+                        remember(packageName, decodeForeground(layers))
                     }
                     loaded = true
                 } catch (_: MissingLayer) {
@@ -216,18 +208,18 @@ object PerfectIcons {
     private fun loadOwned(context: Context, name: String, entry: PerfectIconEntry) {
         val cached = readLocal(context, name, entry)
         if (cached != null) {
-            remember(name, decode(cached))
+            remember(name, decodeForeground(cached))
             return
         }
         val layers = PerfectIconStore.Layers(
             download(name, 0, entry.background),
             download(name, 1, entry.foreground),
         )
-        val images = decode(layers)
+        val foreground = decodeForeground(layers)
         val file = pairFile(context, name)
         PerfectIconStore.publish(file, layers)
         fileIdentity(file)?.let { verified[name] = it }
-        remember(name, images, published = true)
+        remember(name, foreground, published = true)
         // Content observer registration is managed by Android. Keep the publicly observable
         // URI free of package names; the provider checks the caller before reporting readiness.
         context.contentResolver.notifyChange(PerfectIconProvider.base, null, 0)
@@ -262,37 +254,45 @@ object PerfectIcons {
         } finally { connection.disconnect() }
     }
 
-    internal data class Images(val background: Bitmap, val foreground: Bitmap) {
-        fun drawable(resources: Resources): AdaptiveIconDrawable {
-            fun layer(bitmap: Bitmap) = BitmapDrawable(resources, bitmap).apply {
-                gravity = Gravity.FILL
-                isFilterBitmap = true
-            }
-            // The upstream art already includes the adaptive viewport's overscan. Both
-            // bitmaps fill the layer independently (real pairs can have different dimensions).
-            return AdaptiveIconDrawable(layer(background), layer(foreground))
-        }
+    internal class Foreground(private val mask: Bitmap?) {
+        // Cache verified empty artwork too, so a later source can serve it without another download.
+        val byteCount get() = mask?.byteCount ?: 1
+
+        // 1.png already includes adaptive overscan. Apply the same viewport as other AOSP masks.
+        fun clippedMask(size: Int): Bitmap? = mask?.let { AospMonochromeFactory.rasterizeClipped(it, size) }
     }
 
-    internal fun decode(layers: PerfectIconStore.Layers): Images {
-        fun decodeLayer(bytes: ByteArray): Bitmap {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            if (options.outWidth <= 0 || options.outHeight <= 0) throw IOException("Unreadable Perfect Icons layer")
-            var sample = 1
-            while (maxOf(options.outWidth, options.outHeight) / sample > 512) sample *= 2
-            options.inJustDecodeBounds = false
-            options.inSampleSize = sample
-            options.inPreferredConfig = Bitmap.Config.ARGB_8888
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                ?.apply { density = Bitmap.DENSITY_NONE } ?: throw IOException("Unreadable Perfect Icons layer")
+    /** Existing pinned pairs remain readable on disk and over IPC. Decode only their artwork. */
+    internal fun decodeForeground(layers: PerfectIconStore.Layers): Foreground {
+        val bytes = layers.foreground
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) throw IOException("Unreadable Perfect Icons foreground")
+        var sample = 1
+        while (maxOf(options.outWidth, options.outHeight) / sample > 512) sample *= 2
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sample
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            ?: throw IOException("Unreadable Perfect Icons foreground")
+        val mask = try {
+            LabMonochromeExtractor.extractFromBitmap(bitmap, luminanceDelta = null)
+        } finally {
+            bitmap.recycle()
         }
-        return Images(decodeLayer(layers.background), decodeLayer(layers.foreground))
+        // Clipping an opaque single-color placeholder creates transparent corners that could
+        // otherwise be mistaken for a glyph. Inspect coverage and detail before that crop.
+        val tonal = mask?.config == Bitmap.Config.ARGB_8888
+        if (mask != null && !AospMonochromeMaskStrategy.hasUsableGlyph(mask, tonal)) {
+            mask.recycle()
+            return Foreground(null)
+        }
+        return Foreground(mask)
     }
 
-    private fun remember(name: String, images: Images, published: Boolean = false) {
+    private fun remember(name: String, foreground: Foreground, published: Boolean = false) {
         val notify = synchronized(lock) {
-            if (memory.put(name, images) == null) revisions[name] = ++serial
+            if (memory.put(name, foreground) == null) revisions[name] = ++serial
             retryAfter.remove(name)
             val identity = verified[name]
             val changed = name !in announced || (published && announced[name] != identity)

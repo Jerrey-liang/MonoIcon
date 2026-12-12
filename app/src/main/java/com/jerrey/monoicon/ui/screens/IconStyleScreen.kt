@@ -107,7 +107,7 @@ fun IconStyleScreen(
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
                 BasicComponent(
                     title = labels.sourcePriority,
-                    summary = labels.sourcePrioritySummary,
+                    summary = labels.sourcePrioritySummary(sourceChain.enabled.isNotEmpty()),
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Style) },
                     modifier = Modifier.testTag("default-icon-source-priority"),
                 )
