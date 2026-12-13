@@ -1,5 +1,6 @@
 package com.jerrey.monoicon.theme.archive
 
+import com.jerrey.monoicon.hook.ThemeIconEntries
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +102,95 @@ class ThemeArchiveStoreTest {
             assertEquals(if (startingValue == "1") emptyList() else listOf("1", startingValue), setting.writes)
             assertFalse(live.exists())
         }
+    }
+
+    @Test fun unchangedArchiveRepairsTheLauncherModeAndKeepsTheOriginalSetting() {
+        val baseline = original("metadata.xml" to "previous theme")
+        val setting = DefaultIconSetting(null)
+        val update = one(parent, png(1))
+        assertTrue(store(setting).apply(update, true).refreshSucceeded)
+        val published = Files.createLink(File(temporary.root, "published.icons").toPath(), live.toPath())
+
+        // A quick toggle can leave the same archive installed while the mode resets.
+        setting.value = "0"
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), store(setting).apply(update, true))
+        assertTrue(Files.isSameFile(published, live.toPath()))
+        assertEquals(ThemeArchiveResult(false, true), store(setting).reconcileIconMode())
+        assertEquals(listOf("1", "1"), setting.writes)
+        assertEquals(listOf("1", "1"), setting.refreshValues)
+
+        assertTrue(store(setting).restore().refreshSucceeded)
+        assertNull(setting.value)
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
+    @Test fun reenableRetriesWhenTheSystemRefreshResetsTheIconMode() {
+        val setting = DefaultIconSetting(null)
+        val update = one(parent, png(1))
+        val initial = store(setting)
+        assertTrue(initial.apply(update, true).refreshSucceeded)
+        assertTrue(initial.restore().refreshSucceeded)
+        assertNull(setting.value)
+
+        val resetOnRefresh = store(setting, refresh = {
+            setting.refresh()
+            setting.value = "0"
+            null
+        })
+        assertFalse(resetOnRefresh.apply(update, true).refreshSucceeded)
+        assertEquals(ThemeArchiveStatus.ACTIVE, initial.status())
+        val reopened = store(setting)
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), reopened.reconcileIconMode())
+        assertEquals(listOf("1", null, "1", "1"), setting.refreshValues)
+        assertTrue(reopened.restore().refreshSucceeded)
+        assertNull(setting.value)
+    }
+
+    @Test fun iconModeReconciliationLeavesExternalArchivesAndSettingsIntact() {
+        val setting = DefaultIconSetting("0")
+        val store = store(setting)
+        assertEquals(ThemeArchiveResult(false, true), store.reconcileIconMode())
+        assertTrue(store.apply(one(parent, png(1)), true).refreshSucceeded)
+
+        val external = original("metadata.xml" to "another theme")
+        setting.value = "0"
+        assertThrows(ThemeArchiveConflictException::class.java) { store.reconcileIconMode() }
+        assertEquals("0", setting.value)
+        assertEquals(listOf("1"), setting.writes)
+        assertEquals(listOf("1"), setting.refreshValues)
+        assertArrayEquals(external, live.readBytes())
+    }
+
+    @Test fun sharedThemeRefreshUsesTheManagedModeEvenWhenTheIconArchiveIsUnchanged() {
+        val setting = DefaultIconSetting("1")
+        val store = store(setting)
+        assertTrue(store.apply(one(parent, png(1)), true).refreshSucceeded)
+        setting.value = "0"
+
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), store.reconcileIconMode(forceRefresh = true))
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), store.reconcileIconMode(forceRefresh = true))
+        assertEquals(listOf("1"), setting.writes)
+        assertEquals(listOf("1", "1", "1"), setting.refreshValues)
+        assertTrue(store.restore().refreshSucceeded)
+        assertEquals("1", setting.value)
+    }
+
+    @Test fun failedForcedRefreshRetriesWithoutReplacingTheInstalledIcons() {
+        val setting = DefaultIconSetting("1")
+        val store = store(setting)
+        val update = one(parent, png(1))
+        assertTrue(store.apply(update, true).refreshSucceeded)
+        val published = Files.createLink(File(temporary.root, "published.icons").toPath(), live.toPath())
+
+        setting.refreshSucceeds = false
+        assertEquals(ThemeArchiveResult(false, false, "Configuration unavailable"), store.reconcileIconMode(forceRefresh = true))
+        setting.refreshSucceeds = true
+        val reopened = store(setting)
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), reopened.apply(update, true))
+        assertEquals(ThemeArchiveResult(false, true), reopened.reconcileIconMode())
+        assertEquals(listOf("1", "1", "1"), setting.refreshValues)
+        assertTrue(setting.writes.isEmpty())
+        assertTrue(Files.isSameFile(published, live.toPath()))
     }
 
     private fun installWithLegacyJournal(update: File): ByteArray {
@@ -222,18 +312,41 @@ class ThemeArchiveStoreTest {
         assertArrayEquals(original, live.readBytes())
     }
 
+    @Test fun launcherAliasesRoundTripThroughFullAndIncrementalSync() {
+        val baseline = original("metadata.xml" to "stock")
+        val main = png(1)
+        val alternate = png(2)
+        val stockApp = png(3)
+        val updatedApp = png(4)
+        val mainAlias = "$parent.1-Launcher"
+        val alternateAlias = "outside.home.Launcher-Night"
+        val entries = ThemeIconEntries.entries(parent, mainAlias,
+            linkedMapOf(alternateAlias to alternate, mainAlias to main))
+        val s = store()
+
+        assertTrue(s.apply(patch(mapOf(parent to entries, child to mapOf("$draw$child.png" to stockApp))), true).changed)
+        assertTrue(s.apply(one(child, updatedApp), false).changed)
+        assertArrayEquals(main.readBytes(), content("$draw$parent.png"))
+        assertArrayEquals(main.readBytes(), content("$draw$mainAlias.png"))
+        assertArrayEquals(alternate.readBytes(), content("$draw$parent#$alternateAlias.png"))
+        assertArrayEquals(updatedApp.readBytes(), content("$draw$child.png"))
+
+        assertTrue(s.restore().changed)
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
     @Test fun stockThemeWithoutIconsAndFailedRefreshCanBeRetried() {
         var refreshed = false
         val s = store { if (refreshed) null else "Notification failed" }
         val update = one(parent, png(1))
         assertEquals(ThemeArchiveResult(true, false, "Notification failed"), s.apply(update, true))
         refreshed = true
-        assertEquals(ThemeArchiveResult(false, true), s.apply(update, true))
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), s.apply(update, true))
         refreshed = false
         assertEquals(ThemeArchiveResult(true, false, "Notification failed"), s.restore())
         assertFalse(live.exists())
         refreshed = true
-        assertEquals(ThemeArchiveResult(false, true), s.restore())
+        assertEquals(ThemeArchiveResult(false, true, refreshSent = true), s.restore())
         assertFalse(File(state, "state-v1").exists())
     }
 
@@ -243,7 +356,7 @@ class ThemeArchiveStoreTest {
         assertTrue(live.delete())
         assertEquals(ThemeArchiveStatus.CONFLICT, s.status())
         assertThrows(ThemeArchiveConflictException::class.java) { s.apply(one(parent, png(2)), true) }
-        assertEquals(ThemeArchiveResult(true, true), store().restore())
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), store().restore())
         assertNull(defaultIcon.value)
         assertEquals(listOf("1", null), defaultIcon.writes)
         assertEquals(listOf("1", null), defaultIcon.refreshValues)
@@ -264,7 +377,7 @@ class ThemeArchiveStoreTest {
             setting.value = externalValue
             assertEquals(ThemeArchiveStatus.CONFLICT, s.status())
             val needsWrite = externalValue == "1"
-            assertEquals(ThemeArchiveResult(needsWrite, true), s.restore())
+            assertEquals(ThemeArchiveResult(needsWrite, true, refreshSent = needsWrite), s.restore())
             val expectedChanges = if (needsWrite) listOf("1", "0") else listOf("1")
             assertEquals(expectedChanges, setting.writes)
             assertEquals(expectedChanges, setting.refreshValues)
@@ -354,7 +467,7 @@ class ThemeArchiveStoreTest {
         assertThrows(ThemeArchiveConflictException::class.java) { s.recoverMissingOriginal() }
         assertFalse(live.exists())
         backup.writeBytes(stock)
-        assertEquals(ThemeArchiveResult(true, true), s.recoverMissingOriginal())
+        assertEquals(ThemeArchiveResult(true, true, refreshSent = true), s.recoverMissingOriginal())
         assertArrayEquals(stock, live.readBytes())
         assertEquals(ThemeArchiveStatus.INACTIVE, s.status())
     }
@@ -453,7 +566,7 @@ class ThemeArchiveStoreTest {
             assertFalse(File(state, "state-v1").exists())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            patch(mapOf(parent to mapOf("$draw$parent/../../icons.png" to png(2))))
+            patch(mapOf(parent to mapOf("$draw$parent.Bad/../../icons.png" to png(2))))
         }
     }
 

@@ -12,7 +12,8 @@ import androidx.compose.runtime.compositionLocalOf
 enum class AppLanguage(val id: String) {
     SYSTEM("system"),
     CHINESE("zh"),
-    ENGLISH("en");
+    ENGLISH("en"),
+    JAPANESE("ja");
 
     companion object {
         fun fromId(id: String?): AppLanguage =
@@ -42,16 +43,13 @@ data class AppStrings(
     val languageSystem: String,
     val languageChinese: String,
     val languageEnglish: String,
-    val lawnicons: String,
-    val lawniconsSummary: String,
+    val languageJapanese: String,
     val lawniconsApps: String,
     val lawniconsAppsSummary: String,
     val lawniconsAppsHint: String,
     val lawniconsAppsLoading: String,
     val lawniconsAppsEmpty: String,
     val lawniconsAppsError: String,
-    val lawniconsPreview: String,
-    val monoiconPreview: String,
     val retry: String,
     val circleIcons: String,
     val circleIconsSummary: String,
@@ -73,7 +71,6 @@ data class AppStrings(
     val iconPreviewEmpty: String,
     val iconPreviewUnavailable: String,
     val iconPreviewWallpaperThumbnail: String,
-    val iconPreviewLawniconsSample: String,
     val colorVariant: String,
     val colorVariantSummary: String,
     val colorVariants: List<String>,
@@ -106,7 +103,7 @@ data class AppStrings(
     val back: String,
 )
 
-private val ZH = AppStrings(
+internal val ZH = AppStrings(
     overview = "主页",
     moduleSettings = "模块设置",
     iconStyle = "图标样式",
@@ -124,16 +121,13 @@ private val ZH = AppStrings(
     languageSystem = "跟随系统",
     languageChinese = "简体中文",
     languageEnglish = "English",
-    lawnicons = "Lawnicons 图标优先",
-    lawniconsSummary = "为已选择的应用优先使用内置 Lawnicons 图标",
+    languageJapanese = "日本語",
     lawniconsApps = "应用图标定制",
     lawniconsAppsSummary = "单独设置图标风格、圆角、大小和白边",
     lawniconsAppsHint = "仅显示桌面应用及其原始图标。点击应用定制支持的图标风格和参数，各项可独立跟随默认或自定义。",
     lawniconsAppsLoading = "正在加载应用…",
     lawniconsAppsEmpty = "没有可设置的应用",
     lawniconsAppsError = "无法加载应用，请重试",
-    lawniconsPreview = "Lawnicons 图标预览",
-    monoiconPreview = "MonoIcon 图标预览",
     retry = "重试",
     circleIcons = "圆形图标（无需主题）",
     circleIconsSummary = "MIUI 图标与 MonoIcon 图标统一裁成圆形；修改后需重启桌面",
@@ -155,7 +149,6 @@ private val ZH = AppStrings(
     iconPreviewEmpty = "没有可用的图标示例",
     iconPreviewUnavailable = "暂时无法读取桌面壁纸，正在使用默认背景",
     iconPreviewWallpaperThumbnail = "无法获取动态壁纸画面，正在使用缩略图",
-    iconPreviewLawniconsSample = "Lawnicons 示例",
     colorVariant = "配色风格",
     colorVariantSummary = "选择当前引擎使用的 Material You 配色风格",
     colorVariants = listOf("单色", "中性", "柔和色调（默认）", "鲜艳", "表现力", "忠实原色", "内容色彩", "彩虹", "缤纷水果"),
@@ -188,7 +181,7 @@ private val ZH = AppStrings(
     back = "返回",
 )
 
-private val EN = AppStrings(
+internal val EN = AppStrings(
     overview = "Home",
     moduleSettings = "Module settings",
     iconStyle = "Icon style",
@@ -206,16 +199,13 @@ private val EN = AppStrings(
     languageSystem = "System default",
     languageChinese = "简体中文",
     languageEnglish = "English",
-    lawnicons = "Prefer Lawnicons",
-    lawniconsSummary = "Prefer the bundled Lawnicons glyphs for selected apps",
+    languageJapanese = "日本語",
     lawniconsApps = "App icon customization",
     lawniconsAppsSummary = "Customize each app's style, roundness, size and border",
     lawniconsAppsHint = "This list shows desktop apps and their original icons. Open an app to customize its supported styles and settings independently.",
     lawniconsAppsLoading = "Loading apps…",
     lawniconsAppsEmpty = "No apps available",
     lawniconsAppsError = "Unable to load apps. Please try again.",
-    lawniconsPreview = "Lawnicons icon preview",
-    monoiconPreview = "MonoIcon icon preview",
     retry = "Retry",
     circleIcons = "Circular icons (no theme)",
     circleIconsSummary = "Shape every icon as a circle without an MTZ theme; restart the launcher to apply",
@@ -237,7 +227,6 @@ private val EN = AppStrings(
     iconPreviewEmpty = "No icon examples available",
     iconPreviewUnavailable = "The wallpaper image is unavailable. The preview uses the default background.",
     iconPreviewWallpaperThumbnail = "The live wallpaper frame is unavailable. The preview shows its thumbnail.",
-    iconPreviewLawniconsSample = "Lawnicons example",
     colorVariant = "Colour style",
     colorVariantSummary = "Material You colour style used by the selected icon colour engine",
     colorVariants = listOf("Monochrome", "Neutral", "Tonal Spot (default)", "Vibrant", "Expressive", "Fidelity", "Content", "Rainbow", "Fruit Salad"),
@@ -270,12 +259,114 @@ private val EN = AppStrings(
     back = "Back",
 )
 
-/** Strings for [language], resolving [AppLanguage.SYSTEM] to the given system locale. */
-fun stringsFor(language: AppLanguage, systemIsChinese: Boolean): AppStrings = when (language) {
+/** Japanese strings. Translated from [EN]; every field is set explicitly. */
+internal val JA: AppStrings = EN.copy(
+    overview = "概要",
+    moduleSettings = "設定",
+    iconStyle = "スタイル",
+    runtimeDiagnostics = "実行時診断",
+    active = "有効",
+    inactive = "無効",
+    scopeAppLauncher = "システムランチャー",
+    scopeAppSystemUi = "システムUI",
+    logs = "ログ",
+    about = "情報",
+    masterSwitch = "モジュールを有効にする",
+    masterSwitchSummary = "マスタースイッチ。オフ時はアイコンを処理しません",
+    language = "言語",
+    languageSummary = "設定画面の表示言語",
+    languageSystem = "システムに従う",
+    languageChinese = "简体中文",
+    languageEnglish = "English",
+    languageJapanese = "日本語",
+    lawniconsApps = "アプリ別設定",
+    lawniconsAppsSummary = "アプリごとにアイコンスタイル、角丸、サイズ、縁取りを設定",
+    lawniconsAppsHint = "デスクトップアプリと元のアイコンを表示しています。アプリを開くと、対応するスタイルと設定を個別に変更できます。",
+    lawniconsAppsLoading = "アプリを読み込んでいます…",
+    lawniconsAppsEmpty = "設定可能なアプリがありません",
+    lawniconsAppsError = "アプリを読み込めません。再試行してください",
+    retry = "再試行",
+    circleIcons = "円形アイコン（テーマなし）",
+    circleIconsSummary = "MTZテーマを使わずにすべてのアイコンを円形にします。適用するにはランチャーを再起動してください",
+    iconRoundness = "アイコンの角丸",
+    iconRoundnessSummary = "システムの角丸四角形から円形まで調整",
+    iconSize = "アイコンサイズ",
+    iconSizeSummary = "AOSPのサイズからシステム標準のサイズまで調整",
+    iconBorderSize = "縁取りのサイズ",
+    iconBorderSizeSummary = "MonoIconが生成したアイコンにのみ適用されます。全体のサイズは変えず、縁取りを小さくすると中の図柄を拡大します",
+    iconNoBorder = "縁取りなし",
+    iconDefaultBorder = "AOSP標準の縁取り",
+    iconSystemShape = "システムの角丸",
+    iconCircleShape = "円形",
+    iconMonoiconSize = "AOSPサイズ",
+    iconSystemSize = "システム標準",
+    iconPreview = "アイコンプレビュー",
+    iconPreviewLoading = "プレビューを準備しています…",
+    iconPreviewError = "アイコンプレビューを表示できません",
+    iconPreviewEmpty = "表示できるアイコン例がありません",
+    iconPreviewUnavailable = "壁紙画像を取得できないため、既定の背景でプレビューしています。",
+    iconPreviewWallpaperThumbnail = "ライブ壁紙のフレームを取得できないため、サムネイルを表示しています。",
+    colorVariant = "配色スタイル",
+    colorVariantSummary = "使用する配色の種類",
+    colorVariants = listOf("モノクローム", "ニュートラル", "トーナル（標準）", "ビビッド", "エクスプレッシブ", "フィデリティ", "コンテンツ", "レインボー", "フルーツサラダ"),
+    colorEngine = "配色エンジン",
+    colorEngine2025 = "Material 2025（標準）",
+    colorEngine2025Summary = "新しい動的配色。初期設定で選択されています",
+    colorEngineMaterial3 = "Material 3（MD3）",
+    colorEngineMaterial3Summary = "従来のMaterial Youの動的配色",
+    colorEngineAndroidWallpaper = "Android壁紙の色取得",
+    colorEngineAndroidWallpaperSummary = "Androidの壁紙色取得アルゴリズムでシード色を計算",
+    colorEngineRootRequired = "rootで壁紙を読み取る場合のみ利用可能",
+    variantDefaultHint = "既定のMaterial Youスタイル",
+    scopeRestart = "スコープを再起動",
+    restartLauncherAndSystemUi = "ランチャーとシステムUIを再起動",
+    restart = "再起動",
+    restarting = "再起動中…",
+    restartDone = "スコープを再起動しました",
+    restartFailed = "再起動に失敗しました。MonoIconにroot権限を許可してください",
+    restartHint = "設定が変更されました。右上の電源メニューからスコープを再起動すると反映されます。",
+    logsTitle = "実行時ログ",
+    logsEmpty = "ログはまだありません",
+    logsExport = "ログを書き出す",
+    logsExportSummary = "完全なログを.txtファイルとして保存します（ストレージ権限は不要）",
+    logsExportDone = "ログを書き出しました",
+    logsExportFailed = "書き出しに失敗しました。再試行してください",
+    aboutBody = "MonoIconは、HyperOSのアプリアイコンをモノクロのMaterial Youテーマアイコンに変換します。AOSPのマスクと配色処理を再利用しています。",
+    aboutScope = "スコープ",
+    aboutVersion = "バージョン",
+    aboutRepo = "プロジェクトページ",
+    back = "戻る",
+)
+
+/**
+ * Strings for [language], resolving [AppLanguage.SYSTEM] to the given system
+ * locale. Chinese wins over Japanese if a caller reports both.
+ */
+fun stringsFor(
+    language: AppLanguage,
+    systemIsChinese: Boolean,
+    systemIsJapanese: Boolean = false,
+): AppStrings = when (language) {
     AppLanguage.CHINESE -> ZH
     AppLanguage.ENGLISH -> EN
-    AppLanguage.SYSTEM -> if (systemIsChinese) ZH else EN
+    AppLanguage.JAPANESE -> JA
+    AppLanguage.SYSTEM -> when {
+        systemIsChinese -> ZH
+        systemIsJapanese -> JA
+        else -> EN
+    }
 }
+
+/** Language of a strings set, for screens that keep their own per-language tables. */
+enum class UiLanguage { CHINESE, JAPANESE, ENGLISH }
+
+/** Resolves which [UiLanguage] these strings are. Anything unrecognised is English. */
+val AppStrings.uiLanguage: UiLanguage
+    get() = when (this) {
+        ZH -> UiLanguage.CHINESE
+        JA -> UiLanguage.JAPANESE
+        else -> UiLanguage.ENGLISH
+    }
 
 /** Current UI strings; provided by the app root and read by every screen. */
 val LocalStrings = compositionLocalOf { ZH }

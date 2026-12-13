@@ -119,7 +119,7 @@ ratio-invariance checks, bounds/coverage metrics, input/source SHA-256 hashes, a
 exact-reference mismatch exits with status 1.
 
 At 100%, generated artwork's maximum extent about the source center is normalized
-to `0.7 * sqrt(375/576)` of the plate's shorter side, using the AOSP legacy square
+to `0.7 × √(375/576)` of the plate's shorter side, using the AOSP legacy square
 baseline, capped by the complete artwork's containment limit. Scales can be below
 or above 1. At 0%, all nonzero source-alpha pixel cells fit inside the selected
 rounded plate, using one uniform scale about the authored center. Intermediate

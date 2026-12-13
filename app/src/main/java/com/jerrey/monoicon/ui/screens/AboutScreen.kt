@@ -65,8 +65,8 @@ import com.jerrey.monoicon.ui.settings.rememberUiSettings
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.BuildConfig
 import androidx.compose.ui.platform.LocalUriHandler
-import com.jerrey.monoicon.ui.AppLanguage
-import com.jerrey.monoicon.ui.stringsFor
+import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.uiLanguage
 import com.jerrey.monoicon.ui.settings.isManagerDarkTheme
 import com.jerrey.monoicon.ui.liquid.BlurredBar
 import com.jerrey.monoicon.ui.liquid.rememberBlurBackdrop
@@ -101,15 +101,15 @@ fun AboutScreen(
 ) {
     val strings = LocalStrings.current
     val uriHandler = LocalUriHandler.current
-    val chinese = strings == stringsFor(AppLanguage.CHINESE, true)
+    val language = strings.uiLanguage
     val state = AboutUiState(
         title = strings.about,
         appName = "MonoIcon",
         versionName = BuildConfig.VERSION_NAME,
         links = listOf(
-            AboutLink(if (chinese) "在 GitHub 查看源码" else "View source code on GitHub", "https://github.com/Jerrey-liang/MonoIcon"),
-            AboutLink(if (chinese) "在 GitHub 提交问题" else "Report an issue on GitHub", "https://github.com/Jerrey-liang/MonoIcon/issues"),
-            AboutLink(if (chinese) "界面来源：KernelSU" else "Interface based on KernelSU", "https://github.com/tiann/KernelSU"),
+            AboutLink(language.pick("在 GitHub 查看源码", "GitHub でソースコードを表示", "View source code on GitHub"), "https://github.com/Jerrey-liang/MonoIcon"),
+            AboutLink(language.pick("在 GitHub 提交问题", "GitHub で問題を報告", "Report an issue on GitHub"), "https://github.com/Jerrey-liang/MonoIcon/issues"),
+            AboutLink(language.pick("界面来源：KernelSU", "KernelSU ベースのインターフェース", "Interface based on KernelSU"), "https://github.com/tiann/KernelSU"),
         ),
     )
     val actions = AboutScreenActions(onBack, uriHandler::openUri)
@@ -475,3 +475,9 @@ private fun AboutContent(
 private data class AboutLink(val fullText: String, val url: String)
 private data class AboutUiState(val title: String, val appName: String, val versionName: String, val links: List<AboutLink>)
 private data class AboutScreenActions(val onBack: () -> Unit, val onOpenLink: (String) -> Unit)
+
+private fun UiLanguage.pick(zh: String, ja: String, en: String): String = when (this) {
+    UiLanguage.CHINESE -> zh
+    UiLanguage.JAPANESE -> ja
+    UiLanguage.ENGLISH -> en
+}

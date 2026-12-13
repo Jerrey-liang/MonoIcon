@@ -57,7 +57,9 @@ object ConfigManager {
     private const val KEY_LAWNICONS_ENABLED = "lawnicons_enabled"
     private const val KEY_LAWNICONS_DISABLED_PACKAGES = "lawnicons_disabled_packages"
     private const val KEY_DEFAULT_ICON_SOURCE_STYLE = "default_icon_source_style"
+    internal const val KEY_DEFAULT_ICON_SOURCE_CHAIN = "default_icon_source_chain"
     private const val KEY_APP_ICON_OVERRIDES = "app_icon_overrides"
+    private const val KEY_PENDING_APP_PACKAGES = "pending_app_icon_packages"
     internal const val KEY_COLOR_ENGINE_ID = "color_engine_id"
     internal const val KEY_WALLPAPER_COLOR_MODE = "wallpaper_color_mode"
     private const val KEY_CIRCLE_ICONS = "circle_icons"
@@ -70,12 +72,11 @@ object ConfigManager {
     private const val KEY_LANGUAGE = "ui_language"
     private const val KEY_PENDING_REMOTE = "pending_remote_keys"
     private val uiKeys = setOf(
-        KEY_ENABLED, KEY_SAFETY_BLOCKED, KEY_THEME_ID, KEY_VARIANT_ID, KEY_LAWNICONS_ENABLED,
+        KEY_ENABLED, KEY_SAFETY_BLOCKED, KEY_THEME_ID, KEY_VARIANT_ID,
         KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE,
-        KEY_LAWNICONS_DISABLED_PACKAGES, KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE,
+        KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE,
         KEY_ICON_ROUNDNESS, KEY_ICON_SIZE, KEY_GENERATED_ICON_BORDER,
         KEY_GENERATED_ARTWORK_ROUNDNESS, KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS,
-        KEY_DEFAULT_ICON_SOURCE_STYLE, KEY_APP_ICON_OVERRIDES,
     )
 
     /** Language ids: system default / Simplified Chinese / English. */
@@ -235,21 +236,36 @@ object ConfigManager {
     }
 
     /** Mirror every setting locally, including writes made while LSPosed is bound. */
-    private fun writeUiPreference(key: String, value: Any) {
+    private fun writeUiPreference(key: String, value: Any, editedPackage: String? = null) {
         synchronized(uiPrefsLock) {
+            val local = fallbackPrefs
             try {
-                fallbackPrefs?.edit()?.apply {
-                    putValue(key, value)
-                    putStringSet(KEY_PENDING_REMOTE, pendingRemoteKeys() + key)
-                }?.apply()
+                if (local != null) {
+                    val pending = pendingRemoteKeys()
+                    val editor = local.edit().putValue(key, value).putStringSet(KEY_PENDING_REMOTE, pending + key)
+                    // An old version may already have a pending replacement of the entire table.
+                    if (editedPackage != null && (key !in pending || local.contains(KEY_PENDING_APP_PACKAGES))) {
+                        val packages = local.getStringSet(KEY_PENDING_APP_PACKAGES, emptySet()).orEmpty()
+                        editor.putStringSet(KEY_PENDING_APP_PACKAGES, packages + editedPackage)
+                    }
+                    editor.apply()
+                }
             } catch (t: Throwable) {
                 android.util.Log.w(TAG, "local setting write failed for $key: ${t.message}")
             }
             try {
                 uiRemotePreferences()?.let { remote ->
-                    remote.edit().putValue(key, value).apply()
-                    fallbackPrefs?.edit()
-                        ?.putStringSet(KEY_PENDING_REMOTE, pendingRemoteKeys() - key)?.apply()
+                    val syncedValue = if (editedPackage != null && local != null && key in pendingRemoteKeys()) {
+                        reconcileAppIconOverrides(local.all, remote.all, pendingRemoteKeys()) ?: value
+                    } else value
+                    remote.edit().putValue(key, syncedValue).apply()
+                    local?.edit()?.apply {
+                        if (editedPackage != null) {
+                            putValue(key, syncedValue)
+                            remove(KEY_PENDING_APP_PACKAGES)
+                        }
+                        putStringSet(KEY_PENDING_REMOTE, pendingRemoteKeys() - key)
+                    }?.apply()
                 }
             } catch (t: Throwable) {
                 // Keep the local pending marker so a later service bind can replay it.
@@ -283,9 +299,52 @@ object ConfigManager {
                 localEditor.putValue(key, remoteValue)
             }
         }
+        val localSource = storedSourceSelection(localValues)
+        val remoteSource = storedSourceSelection(remoteValues)
+        val selection = if (KEY_DEFAULT_ICON_SOURCE_CHAIN in pending || KEY_DEFAULT_ICON_SOURCE_STYLE in pending)
+            localSource ?: remoteSource else remoteSource ?: localSource
+        val oldFlag = if (KEY_LAWNICONS_ENABLED in pending) localValues[KEY_LAWNICONS_ENABLED]
+            else remoteValues[KEY_LAWNICONS_ENABLED] ?: localValues[KEY_LAWNICONS_ENABLED]
+        val source = selection ?: (oldFlag as? Boolean)?.let(::legacyLawniconsChain)
+        val overrides = reconcileAppIconOverrides(localValues, remoteValues, pending)
+        for (editor in listOf(remoteEditor, localEditor)) {
+            if (source != null) editor.putString(KEY_DEFAULT_ICON_SOURCE_CHAIN, source.encode())
+            if (overrides != null) editor.putString(KEY_APP_ICON_OVERRIDES, overrides)
+            editor.remove(KEY_DEFAULT_ICON_SOURCE_STYLE).remove(KEY_LAWNICONS_ENABLED).remove(KEY_LAWNICONS_DISABLED_PACKAGES)
+        }
         // Do not discard pending edits if the remote write fails.
         remoteEditor.apply()
-        localEditor.remove(KEY_PENDING_REMOTE).apply()
+        localEditor.remove(KEY_PENDING_REMOTE).remove(KEY_PENDING_APP_PACKAGES).apply()
+    }
+
+    /** Replay offline edits per package, retaining other applications discovered at service bind. */
+    private fun reconcileAppIconOverrides(local: Map<String, *>, remote: Map<String, *>, pending: Set<String>): String? {
+        val localTable = local[KEY_APP_ICON_OVERRIDES] as? String
+        val remoteTable = remote[KEY_APP_ICON_OVERRIDES] as? String
+        val localExcluded = local[KEY_LAWNICONS_DISABLED_PACKAGES] as? Set<*>
+        val remoteExcluded = remote[KEY_LAWNICONS_DISABLED_PACKAGES] as? Set<*>
+        if (localTable == null && remoteTable == null && localExcluded == null && remoteExcluded == null) return null
+        val editedPackages = (local[KEY_PENDING_APP_PACKAGES] as? Set<*>).orEmpty().filterIsInstance<String>()
+        val excluded = if (KEY_LAWNICONS_DISABLED_PACKAGES in pending) localExcluded else remoteExcluded ?: localExcluded
+        val pendingWholeTable = KEY_APP_ICON_OVERRIDES in pending && editedPackages.isEmpty()
+        val table = if (pendingWholeTable) localTable else remoteTable ?: localTable
+        val excludedPackages = excluded.orEmpty().filterIsInstance<String>().toSet()
+        val merged = AppIconOverridesCodec.decode(table.orEmpty(), excludedPackages).toMutableMap()
+        // An older framework store may have only exclusions. Keep local geometry and explicit source chains.
+        if (!pendingWholeTable && remoteTable == null && remoteExcluded != null && AppIconOverridesCodec.isComplete(table)) {
+            for ((pkg, exclusion) in AppIconOverridesCodec.decode("", excludedPackages)) {
+                val value = merged[pkg] ?: AppIconOverrides()
+                if (value.sourceChain == null) merged[pkg] = value.copy(sourceChain = exclusion.sourceChain)
+            }
+        }
+        if (editedPackages.isNotEmpty()) {
+            val edits = AppIconOverridesCodec.decode(localTable.orEmpty())
+            for (pkg in editedPackages) {
+                val edit = edits[pkg]
+                if (edit == null) merged.remove(pkg) else merged[pkg] = edit
+            }
+        }
+        return AppIconOverridesCodec.encode(merged)
     }
 
     private fun SharedPreferences.Editor.putValue(key: String, value: Any): SharedPreferences.Editor =
@@ -348,19 +407,15 @@ object ConfigManager {
     internal fun disableForHooks() { hookSafetyBlocked.set(true) }
     private val lastRefreshMs = AtomicLong(0L)
 
-    // ── Lawnicons bundle toggle (Phase 8) ──────────────────────────────
-    private val cachedLawniconsEnabled = AtomicBoolean(true)
-    private val lastLawniconsRefreshMs = AtomicLong(0L)
-    @Volatile
-    private var lastLawniconsValue = true
-    @Volatile
-    private var cachedLawniconsDisabledPackages: Set<String> = emptySet()
-    private val lastLawniconsPackagesRefreshMs = AtomicLong(0L)
     private val hookWallpaperColorSettingsLock = Any()
     @Volatile private var cachedWallpaperColorSettings = WallpaperColorSettings()
     private val lastWallpaperColorSettingsRefreshMs = AtomicLong(0L)
-    @Volatile private var cachedDefaultIconSourceStyle: IconSourceStyle? = null
-    @Volatile private var cachedAppIconOverrides: Map<String, AppIconOverrides> = emptyMap()
+    internal data class IconSourceSettings(
+        val defaultChain: IconSourceChain = IconSourceChain.DEFAULT,
+        val overrides: Map<String, AppIconOverrides> = emptyMap(),
+    )
+
+    @Volatile private var cachedIconSourceSettings = IconSourceSettings()
     private val lastIconOverridesRefreshMs = AtomicLong(0L)
 
     // ── Circle icon shape toggle (Phase 9) ─────────────────────────────
@@ -388,15 +443,7 @@ object ConfigManager {
             cachedEnabled.set(readRemote())
             val now = SystemClock.elapsedRealtime()
             lastRefreshMs.set(now)
-            cachedLawniconsEnabled.set(readRemoteLawnicons())
-            lastLawniconsValue = cachedLawniconsEnabled.get()
-            lastLawniconsRefreshMs.set(now)
-            cachedLawniconsDisabledPackages = readRemoteLawniconsDisabledPackages()
-            lastLawniconsPackagesRefreshMs.set(now)
-            readRemoteIconOverrides()?.let { (style, overrides) ->
-                cachedDefaultIconSourceStyle = style
-                cachedAppIconOverrides = overrides
-            }
+            readRemoteIconSourceSettings()?.let { cachedIconSourceSettings = it }
             lastIconOverridesRefreshMs.set(now)
             synchronized(hookWallpaperColorSettingsLock) {
                 updateHookWallpaperColorSettings()
@@ -416,7 +463,7 @@ object ConfigManager {
             lastCircleRefreshMs.set(now)
             android.util.Log.i(
                 TAG,
-                "hook-side init, enabled=${cachedEnabled.get()} lawnicons=${cachedLawniconsEnabled.get()} " +
+                "hook-side init, enabled=${cachedEnabled.get()} sources=${cachedIconSourceSettings.defaultChain} " +
                     "circle=${cachedCircleIconsEnabled.get()} notif=true",
             )
         } catch (t: Throwable) {
@@ -546,76 +593,8 @@ object ConfigManager {
             .getOrDefault(previous.engine),
     )
 
-    // ── Lawnicons bundle toggle (Phase 8) ─────────────────────────────
-
-    /**
-     * Launcher side: whether the built-in Lawnicons mask bundle may be used
-     * for selected apps, including apps with a native monochrome layer.
-     *
-     * Refresh cadence matches [isEnabled]. When the value flips, every cached
-     * mask was produced by the other branch, so the mask caches are cleared
-     * once — otherwise the change would only take effect for new icons.
-     */
-    fun isLawniconsEnabled(): Boolean {
-        if (remotePrefsProvider == null) return isLawniconsEnabledFromUi()
-        if (claimRefresh(lastLawniconsRefreshMs)) {
-            val value = readRemoteLawnicons()
-            cachedLawniconsEnabled.set(value)
-            if (value != lastLawniconsValue) {
-                lastLawniconsValue = value
-                try {
-                    CacheManager.clearAll()
-                    android.util.Log.i(TAG, "lawniconsEnabled=$value → mask caches cleared")
-                } catch (t: Throwable) {
-                    android.util.Log.w(TAG, "cache clear after toggle failed: ${t.message}")
-                }
-            }
-        }
-        return cachedLawniconsEnabled.get()
-    }
-
-    private fun readRemoteLawnicons(): Boolean = try {
-        remotePrefsProvider?.invoke()?.getBoolean(KEY_LAWNICONS_ENABLED, true) ?: cachedLawniconsEnabled.get()
-    } catch (_: Throwable) {
-        cachedLawniconsEnabled.get()
-    }
-
-    /** UI side: reads the Lawnicons toggle (falls back to shared prefs). */
-    fun isLawniconsEnabledFromUi(): Boolean = readUiBoolean(KEY_LAWNICONS_ENABLED, true)
-
-    /** Persists the Lawnicons toggle via the framework remote preferences. */
-    fun setLawniconsEnabled(enabled: Boolean) = writeUiPreference(KEY_LAWNICONS_ENABLED, enabled)
-
-    /** App selection alone: remains checked when the global bundle switch is off. */
-    fun isLawniconsEnabledForPackageFromUi(packageName: String): Boolean =
-        normalizedPackage(packageName)?.let { it !in getLawniconsDisabledPackagesFromUi() } ?: false
-
-    /** Defensive copy: callers must never mutate a SharedPreferences-owned set. */
-    fun getLawniconsDisabledPackagesFromUi(): Set<String> = readUiStringSet(KEY_LAWNICONS_DISABLED_PACKAGES)
-
-    fun setLawniconsEnabledForPackage(packageName: String, enabled: Boolean) {
-        val pkg = normalizedPackage(packageName) ?: return
-        // Keep concurrent per-app edits as one read/modify/write operation.
-        synchronized(uiPrefsLock) {
-            val disabled = getLawniconsDisabledPackagesFromUi()
-            writeUiPreference(KEY_LAWNICONS_DISABLED_PACKAGES, if (enabled) disabled - pkg else disabled + pkg)
-        }
-    }
-
-    /** Runtime selection includes the global switch and refreshes the exclusion cache. */
-    fun isLawniconsEnabledForPackage(packageName: String): Boolean {
-        val pkg = normalizedPackage(packageName) ?: return false
-        val globalEnabled = isLawniconsEnabled()
-        refreshLawniconsDisabledPackages()
-        val disabled = if (remotePrefsProvider == null) getLawniconsDisabledPackagesFromUi()
-            else cachedLawniconsDisabledPackages
-        return globalEnabled && pkg !in disabled
-    }
-
     /** Call before a finished-icon cache lookup so changes cannot hide behind old recipes. */
     fun refreshIconPreferences() {
-        isLawniconsEnabled()
-        refreshLawniconsDisabledPackages()
         refreshIconOverrides()
         getWallpaperColorSettings()
         getIconRoundnessPercent()
@@ -626,8 +605,6 @@ object ConfigManager {
     /** Remote preference listeners bypass the polling TTL for an immediate redraw. */
     fun invalidateHookIconPreferences() {
         val expired = SystemClock.elapsedRealtime() - REFRESH_INTERVAL_MS
-        lastLawniconsRefreshMs.set(expired)
-        lastLawniconsPackagesRefreshMs.set(expired)
         lastWallpaperColorSettingsRefreshMs.set(expired)
         lastCircleRefreshMs.set(expired)
         lastGeneratedIconBorderRefreshMs.set(expired)
@@ -636,84 +613,52 @@ object ConfigManager {
         refreshIconPreferences()
     }
 
-    private fun refreshLawniconsDisabledPackages() {
-        if (remotePrefsProvider == null || !claimRefresh(lastLawniconsPackagesRefreshMs)) return
-        val value = readRemoteLawniconsDisabledPackages()
-        if (value != cachedLawniconsDisabledPackages) {
-            cachedLawniconsDisabledPackages = value
-            runCatching { CacheManager.clearAll() }
-        }
-    }
-
-    private fun readRemoteLawniconsDisabledPackages(): Set<String> = try {
-        remotePrefsProvider?.invoke()?.getStringSet(KEY_LAWNICONS_DISABLED_PACKAGES, emptySet())
-            ?.toSet() ?: cachedLawniconsDisabledPackages
-    } catch (_: Throwable) {
-        cachedLawniconsDisabledPackages
-    }
-
     private fun normalizedPackage(identity: String): String? = identity.trim().substringBefore('/')
         .takeIf { it.isNotEmpty() && it != "unknown" }
 
-    // Each nullable per-app value independently inherits its global default.
-    fun getDefaultIconSourceStyleFromUi(): IconSourceStyle =
-        IconSourceStyle.fromId(readUiString(KEY_DEFAULT_ICON_SOURCE_STYLE, ""))
-            ?: legacyDefaultIconSourceStyleFromUi()
+    private fun storedSourceSelection(values: Map<String, *>): IconSourceChain? =
+        IconSourceChain.decode(values[KEY_DEFAULT_ICON_SOURCE_CHAIN] as? String)
+            ?: legacyIconSourceChain(values[KEY_DEFAULT_ICON_SOURCE_STYLE] as? String)
 
-    private fun legacyDefaultIconSourceStyleFromUi(): IconSourceStyle = synchronized(uiPrefsLock) {
-        // The old flag defaulted to true. Only an actually stored choice is
-        // migrated; a fresh install now starts with native-first fallback.
-        val localHasChoice = fallbackPrefs?.contains(KEY_LAWNICONS_ENABLED) == true
-        val hasChoice = if (KEY_LAWNICONS_ENABLED in pendingRemoteKeys()) localHasChoice
-            else runCatching { uiRemotePreferences()?.contains(KEY_LAWNICONS_ENABLED) == true }
-                .getOrDefault(false) || localHasChoice
-        if (!hasChoice) IconSourceStyle.NATIVE
-        else if (isLawniconsEnabledFromUi()) IconSourceStyle.LAWNICONS else IconSourceStyle.NATIVE_GENERATED
+    private fun legacyLawniconsChain(enabled: Boolean): IconSourceChain =
+        requireNotNull(legacyIconSourceChain(if (enabled) "lawnicons" else "native_generated"))
+
+    fun getDefaultIconSourceChainFromUi(): IconSourceChain = synchronized(uiPrefsLock) {
+        IconSourceChain.decode(readUiString(KEY_DEFAULT_ICON_SOURCE_CHAIN, ""))?.let { return@synchronized it }
+        legacyIconSourceChain(readUiString(KEY_DEFAULT_ICON_SOURCE_STYLE, ""))?.let { return@synchronized it }
+        // Earlier releases defaulted the Lawnicons switch to true. Migrate only an explicit choice.
+        val hasLocalFlag = fallbackPrefs?.contains(KEY_LAWNICONS_ENABLED) == true
+        val hasRemoteFlag = KEY_LAWNICONS_ENABLED !in pendingRemoteKeys() &&
+            runCatching { uiRemotePreferences()?.contains(KEY_LAWNICONS_ENABLED) == true }.getOrDefault(false)
+        if (hasLocalFlag || hasRemoteFlag) legacyLawniconsChain(readUiBoolean(KEY_LAWNICONS_ENABLED, true))
+        else IconSourceChain.DEFAULT
     }
 
-    fun setDefaultIconSourceStyle(style: IconSourceStyle) =
-        writeUiPreference(KEY_DEFAULT_ICON_SOURCE_STYLE, style.id)
+    fun setDefaultIconSourceChain(chain: IconSourceChain) =
+        writeUiPreference(KEY_DEFAULT_ICON_SOURCE_CHAIN, chain.encode())
 
-    fun getAllAppIconOverridesFromUi(): Map<String, AppIconOverrides> {
-        val saved = AppIconOverridesCodec.decode(readUiString(KEY_APP_ICON_OVERRIDES, ""))
-        return mergeLegacyIconOverrides(saved, getLawniconsDisabledPackagesFromUi())
+    fun getAllAppIconOverridesFromUi(): Map<String, AppIconOverrides> = synchronized(uiPrefsLock) {
+        val encoded = readUiString(KEY_APP_ICON_OVERRIDES, "")
+        val excluded = if (AppIconOverridesCodec.isComplete(encoded)) emptySet()
+            else readUiStringSet(KEY_LAWNICONS_DISABLED_PACKAGES)
+        AppIconOverridesCodec.decode(encoded, excluded)
     }
-
-    private fun mergeLegacyIconOverrides(saved: Map<String, AppIconOverrides>, disabled: Set<String>): Map<String, AppIconOverrides> =
-        saved.toMutableMap().apply {
-            disabled.forEach { pkg ->
-                val value = saved[pkg] ?: AppIconOverrides()
-                put(pkg, legacyExcludedIconOverrides(value))
-            }
-        }
-
-    private fun legacyExcludedIconOverrides(value: AppIconOverrides): AppIconOverrides =
-        value.copy(style = if (value.style == IconSourceStyle.GENERATED) IconSourceStyle.GENERATED
-            else IconSourceStyle.NATIVE_GENERATED)
 
     fun getAppIconOverridesFromUi(packageName: String): AppIconOverrides =
         getAllAppIconOverridesFromUi()[normalizedPackage(packageName)] ?: AppIconOverrides()
 
-    fun setAppIconOverrides(packageName: String, overrides: AppIconOverrides, replaceLegacySource: Boolean = false) {
+    fun setAppIconOverrides(packageName: String, overrides: AppIconOverrides) {
         val pkg = normalizedPackage(packageName) ?: return
         synchronized(uiPrefsLock) {
-            val saved = AppIconOverridesCodec.decode(readUiString(KEY_APP_ICON_OVERRIDES, "")).toMutableMap()
-            val previousStyle = saved[pkg]?.style
+            val saved = getAllAppIconOverridesFromUi().toMutableMap()
             val normalized = overrides.normalized()
             if (normalized.hasOverrides) saved[pkg] = normalized else saved.remove(pkg)
-            // Replace only this package's legacy choice; resetting now truly
-            // inherits defaults without changing other packages' old choices.
-            writeUiPreference(KEY_APP_ICON_OVERRIDES, AppIconOverridesCodec.encode(saved))
-            val disabled = getLawniconsDisabledPackagesFromUi()
-            if (pkg in disabled && (replaceLegacySource || !normalized.hasOverrides ||
-                    normalized.style?.let { it != IconSourceStyle.NATIVE_GENERATED && it != previousStyle } == true)) {
-                writeUiPreference(KEY_LAWNICONS_DISABLED_PACKAGES, disabled - pkg)
-            }
+            writeUiPreference(KEY_APP_ICON_OVERRIDES, AppIconOverridesCodec.encode(saved), editedPackage = pkg)
         }
     }
 
     fun getEffectiveIconStyleFromUi(identity: String?): EffectiveIconStyle {
-        val defaults = EffectiveIconStyle(getDefaultIconSourceStyleFromUi(), getIconRoundnessPercentFromUi(),
+        val defaults = EffectiveIconStyle(getDefaultIconSourceChainFromUi(), getIconRoundnessPercentFromUi(),
             getIconSizePercentFromUi(), (getGeneratedIconBorderRatioFromUi() * 100).roundToInt(),
             getGeneratedArtworkRoundnessPercentFromUi(), getGeneratedArtworkFollowIconRoundnessFromUi())
         return (identity?.let(::getAppIconOverridesFromUi) ?: AppIconOverrides()).resolve(defaults)
@@ -722,41 +667,27 @@ object ConfigManager {
     fun getEffectiveIconStyle(identity: String?): EffectiveIconStyle {
         if (remotePrefsProvider == null) return getEffectiveIconStyleFromUi(identity)
         refreshIconOverrides()
-        refreshLawniconsDisabledPackages()
-        val pkg = identity?.let(::normalizedPackage)
-        val saved = cachedAppIconOverrides[pkg] ?: AppIconOverrides()
-        val overrides = if (pkg in cachedLawniconsDisabledPackages) legacyExcludedIconOverrides(saved) else saved
-        val defaults = EffectiveIconStyle(cachedDefaultIconSourceStyle
-            ?: IconSourceStyle.NATIVE,
+        val settings = cachedIconSourceSettings
+        val defaults = EffectiveIconStyle(settings.defaultChain,
             getIconRoundnessPercent(), getIconSizePercent(), (generatedIconBorderRatio * 100).roundToInt(),
             getGeneratedArtworkRoundnessPercent(), getGeneratedArtworkFollowIconRoundness())
-        return overrides.resolve(defaults)
+        return (settings.overrides[identity?.let(::normalizedPackage)] ?: AppIconOverrides()).resolve(defaults)
     }
 
-    /** Native-first and Lawnicons-first may use the bundle; legacy exclusions opt out. */
-    internal fun permitsLawniconsFallback(identity: String?): Boolean =
-        getEffectiveIconStyle(identity).style.permitsLawniconsFallback
-
-    /** Preview draft counterpart of legacy source migration, without saving the draft. */
-    fun permitsLawniconsFallbackFromUi(identity: String?, overrides: AppIconOverrides): Boolean =
-        (overrides.style ?: getDefaultIconSourceStyleFromUi()).permitsLawniconsFallback
-
-    private fun readRemoteIconOverrides(): Pair<IconSourceStyle?, Map<String, AppIconOverrides>>? = try {
-        remotePrefsProvider?.invoke()?.let { prefs ->
-            (IconSourceStyle.fromId(prefs.getString(KEY_DEFAULT_ICON_SOURCE_STYLE, null))
-                ?: if (!prefs.contains(KEY_LAWNICONS_ENABLED)) IconSourceStyle.NATIVE
-                else if (prefs.getBoolean(KEY_LAWNICONS_ENABLED, true)) IconSourceStyle.LAWNICONS
-                else IconSourceStyle.NATIVE_GENERATED) to
-                AppIconOverridesCodec.decode(prefs.getString(KEY_APP_ICON_OVERRIDES, "").orEmpty())
+    private fun readRemoteIconSourceSettings(): IconSourceSettings? = try {
+        remotePrefsProvider?.invoke()?.all?.let { values ->
+            val excluded = (values[KEY_LAWNICONS_DISABLED_PACKAGES] as? Set<*>).orEmpty().filterIsInstance<String>().toSet()
+            val chain = storedSourceSelection(values) ?: (values[KEY_LAWNICONS_ENABLED] as? Boolean)?.let(::legacyLawniconsChain)
+            IconSourceSettings(chain ?: IconSourceChain.DEFAULT,
+                AppIconOverridesCodec.decode(values[KEY_APP_ICON_OVERRIDES] as? String ?: "", excluded))
         }
     } catch (_: Throwable) { null }
 
     private fun refreshIconOverrides() {
         if (remotePrefsProvider == null || !claimRefresh(lastIconOverridesRefreshMs)) return
-        val (style, overrides) = readRemoteIconOverrides() ?: return
-        if (style != cachedDefaultIconSourceStyle || overrides != cachedAppIconOverrides) {
-            cachedDefaultIconSourceStyle = style
-            cachedAppIconOverrides = overrides
+        val settings = readRemoteIconSourceSettings() ?: return
+        if (settings != cachedIconSourceSettings) {
+            cachedIconSourceSettings = settings
             runCatching { CacheManager.clearAll() }
             runCatching { MiuiIconShapeCompat.invalidateMiuiCaches() }
         }

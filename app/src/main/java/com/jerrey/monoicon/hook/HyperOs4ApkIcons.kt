@@ -20,13 +20,14 @@ import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
+import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import java.io.Closeable
 import java.io.File
 
 /** Mount the declared base/split APKs at highest priority in a private Resources instance. */
-internal class HyperOs4ApkIcons(context: Context, app: ApplicationInfo, config: Configuration) : Closeable {
+internal class HyperOs4ApkIcons(context: Context, private val app: ApplicationInfo, config: Configuration) : Closeable {
     private val resources = (context.applicationContext ?: context).createPackageContext("android", 0)
         .createConfigurationContext(config).resources
     private val loader = ResourcesLoader()
@@ -50,10 +51,14 @@ internal class HyperOs4ApkIcons(context: Context, app: ApplicationInfo, config: 
         }
     }
 
-    fun drawable(activity: ActivityInfo): Drawable {
+    fun drawable(activity: ActivityInfo): Drawable = drawable(activity.iconResource, activity.themeResource)
+
+    fun applicationDrawable(): Drawable = drawable(app.icon, app.theme)
+
+    private fun drawable(icon: Int, themeResource: Int): Drawable {
         val theme = resources.newTheme()
-        if (activity.themeResource != 0) theme.applyStyle(activity.themeResource, true)
-        val id = activity.iconResource.takeIf { it != 0 } ?: android.R.drawable.sym_def_app_icon
+        if (themeResource != 0) theme.applyStyle(themeResource, true)
+        val id = icon.takeIf { it != 0 } ?: android.R.drawable.sym_def_app_icon
         val value = TypedValue()
         resources.getValue(id, value, true)
         if (value.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) {
@@ -97,27 +102,32 @@ internal data class HyperOs4RenderSettings(
     val background: Int,
     val configuration: Configuration,
 ) {
-    private val defaults = EffectiveIconStyle(style.sourceStyle, style.roundnessPercent,
+    private val defaults = EffectiveIconStyle(style.sourceChain, style.roundnessPercent,
         style.sizePercent, style.generatedBorderPercent, style.generatedArtworkRoundnessPercent,
         style.generatedArtworkFollowIconRoundness)
 
     fun appearance(pkg: String): EffectiveIconStyle =
         (style.appOverrides[pkg] ?: AppIconOverrides()).resolve(defaults)
 
-    fun drawable(apkIcons: HyperOs4ApkIcons, activity: ActivityInfo, size: Int): ColoredMonochromeDrawable? {
-        val appearance = appearance(activity.packageName)
+    fun drawable(
+        context: Context, apkIcons: HyperOs4ApkIcons, activity: ActivityInfo, size: Int,
+    ): ColoredMonochromeDrawable? = build(context, apkIcons.drawable(activity),
+        "${activity.packageName}/${activity.name}", PackageIconEligibility.usesApplicationIcon(activity), size)?.drawable
+
+    fun build(
+        context: Context, raw: Drawable?, identity: String, packageDefault: Boolean, size: Int,
+    ): ThemedIconBuilder.Result? {
+        val appearance = appearance(identity.substringBefore('/'))
         val strategy = AospMonochromeMaskStrategy(
             generatedBorderRatio = appearance.generatedBorderRatio,
-            sourceStyle = appearance.style,
-            allowLawniconsFallback = appearance.style.permitsLawniconsFallback,
+            sourceChain = appearance.sourceChain,
             apkRenderSize = size,
+            resourceContext = context,
         ).also { it.configureCache(style.theme, "desktop") }
-        val identity = "${activity.packageName}/${activity.name}"
-        val generated = strategy.generate(apkIcons.drawable(activity), identity)
-        val mask = generated?.mask ?: return null
-        if (!AospMonochromeMaskStrategy.hasUsableGlyph(mask, generated.tonal)) return null
+        val generated = strategy.generate(raw, identity, packageDefault = packageDefault) ?: return null
+        val mask = generated.mask ?: return null
         val recipe = ThemedIconBuilder.Recipe(mask, foreground, background, generated.source, generated.tonal, identity)
-        return ThemedIconBuilder.drawable(recipe, appearance, dynamicColors = false).drawable
+        return ThemedIconBuilder.drawable(recipe, appearance, dynamicColors = false)
     }
 
     companion object {

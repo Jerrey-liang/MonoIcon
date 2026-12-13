@@ -9,11 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -22,7 +25,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -31,14 +36,19 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -123,7 +133,7 @@ class IconStylePreferencesComposeTest {
 
     @Test
     fun appSettingsEntryIsAlwaysAvailableAndReturnsToTheStyleTab() {
-        ConfigManager.setLawniconsEnabled(false)
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain.DEFAULT.withEnabled(IconSource.LAWNICONS, false))
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
@@ -198,18 +208,64 @@ class IconStylePreferencesComposeTest {
     }
 
     @Test
-    fun allFourDefaultStylesPersist() {
+    fun draggingAcrossMultipleRowsReordersDefaultSourcesAndKeepsTheirSwitchesIndependent() {
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain.DEFAULT)
         showStyleScreen()
-        for ((label, style) in listOf(
-            "App native" to com.jerrey.monoicon.config.IconSourceStyle.NATIVE,
-            "Native → MonoIcon" to com.jerrey.monoicon.config.IconSourceStyle.NATIVE_GENERATED,
-            "MonoIcon generated" to com.jerrey.monoicon.config.IconSourceStyle.GENERATED,
-            "Lawnicons" to com.jerrey.monoicon.config.IconSourceStyle.LAWNICONS,
-        )) {
-            composeRule.onNodeWithTag("default-icon-style").performScrollTo().performClick()
-            composeRule.onNodeWithText(label).performClick()
-            composeRule.runOnIdle { assertEquals(style, ConfigManager.getDefaultIconSourceStyleFromUi()) }
+        val perfectIcons = IconSource.PERFECT_ICONS
+        defaultSourceControl(perfectIcons, "toggle").performScrollTo().assertIsOn()
+            .performTouchInput { click(Offset(right - 36.dp.toPx(), center.y)) }.assertIsOff()
+        val handle = defaultSourceControl(perfectIcons, "reorder").performScrollTo()
+        val lastHandle = defaultSourceControl(IconSource.GENERATED, "reorder").performScrollTo()
+        val fromY = handle.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+        val destination = lastHandle.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val toY = destination.center.y + destination.height / 4f
+        handle.performTouchInput {
+            swipe(start = center, end = center + Offset(0f, toY - fromY), durationMillis = 600L)
         }
+
+        val order = listOf(IconSource.NATIVE, IconSource.LAWNICONS, IconSource.GENERATED, perfectIcons)
+        assertDefaultSourceOrder(order)
+        var expected = IconSourceChain(order, IconSource.entries.toSet() - perfectIcons)
+        composeRule.runOnIdle { assertEquals(expected, ConfigManager.getDefaultIconSourceChainFromUi()) }
+        defaultSourceControl(perfectIcons, "toggle").assertIsOff()
+
+        for (source in expected.enabledInOrder) {
+            defaultSourceControl(source, "toggle").performScrollTo().assertIsOn().performClick().assertIsOff()
+            expected = expected.withEnabled(source, false)
+            composeRule.runOnIdle { assertEquals(expected, ConfigManager.getDefaultIconSourceChainFromUi()) }
+        }
+        val originalIconHint = composeRule.onNodeWithText("All sources are off. The original app icon is used.")
+        originalIconHint.performScrollTo().assertIsDisplayed()
+        for (source in IconSource.entries) {
+            defaultSourceControl(source, "toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
+            expected = expected.withEnabled(source, true)
+            composeRule.runOnIdle { assertEquals(expected, ConfigManager.getDefaultIconSourceChainFromUi()) }
+        }
+        originalIconHint.assertDoesNotExist()
+        assertDefaultSourceOrder(order)
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun reorderHandlesOfferAccessibleMovesAtBothEndsOnANarrowScreen() {
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain.DEFAULT)
+        showStyleScreen(modifier = Modifier.width(320.dp))
+        val firstHandle = defaultSourceControl(IconSource.NATIVE, "reorder").performScrollTo().assertIsDisplayed()
+            .assert(hasContentDescription("Reorder App native"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 1 of 4"))
+        val moveDown = "Move App native down"
+        assertEquals(listOf(moveDown), firstHandle.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label })
+        firstHandle.performCustomAccessibilityActionWithLabel(moveDown)
+        firstHandle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 2 of 4"))
+
+        val lastHandle = defaultSourceControl(IconSource.GENERATED, "reorder").performScrollTo().assertIsDisplayed()
+        val moveUp = "Move MonoIcon generated up"
+        assertEquals(listOf(moveUp), lastHandle.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label })
+        lastHandle.performCustomAccessibilityActionWithLabel(moveUp)
+
+        val order = listOf(IconSource.PERFECT_ICONS, IconSource.NATIVE, IconSource.GENERATED, IconSource.LAWNICONS)
+        assertDefaultSourceOrder(order)
+        composeRule.runOnIdle { assertEquals(IconSourceChain(order), ConfigManager.getDefaultIconSourceChainFromUi()) }
     }
 
     @Test
@@ -294,7 +350,7 @@ class IconStylePreferencesComposeTest {
     @Test
     fun eachParameterHasItsOwnPageWithLivePreviewAboveTheSlider() {
         // Every example on this page must actually use the adjustable generated mask.
-        ConfigManager.setDefaultIconSourceStyle(com.jerrey.monoicon.config.IconSourceStyle.GENERATED)
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
@@ -329,7 +385,7 @@ class IconStylePreferencesComposeTest {
 
     @Test
     fun artworkEndpointsPersistAndFollowingTemporarilyDisablesIndependentControl() {
-        ConfigManager.setDefaultIconSourceStyle(com.jerrey.monoicon.config.IconSourceStyle.GENERATED)
+        ConfigManager.setDefaultIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
         val parameter = mutableStateOf(com.jerrey.monoicon.ui.screens.IconStyleParameter.ARTWORK_ROUNDNESS)
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
@@ -398,12 +454,23 @@ class IconStylePreferencesComposeTest {
             ProgressBarRangeInfo(43f, 0f..100f)))
     }
 
-    private fun showStyleScreen(wallpaper: State<WallpaperSnapshot>? = null) {
+    private fun defaultSourceControl(source: IconSource, action: String) =
+        composeRule.onNodeWithTag("default-icon-source-${source.id}-$action")
+
+    private fun assertDefaultSourceOrder(expected: List<IconSource>) {
+        val positions = IconSource.entries.associateWith { source ->
+            composeRule.onNodeWithTag("default-icon-source-${source.id}").fetchSemanticsNode().positionInRoot.y
+        }
+        assertEquals(expected.size, positions.values.toSet().size)
+        assertEquals(expected, IconSource.entries.sortedBy(positions::getValue))
+    }
+
+    private fun showStyleScreen(wallpaper: State<WallpaperSnapshot>? = null, modifier: Modifier = Modifier) {
         val variant = mutableStateOf("tonal_spot")
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
-                    KernelPage(title = strings.iconStyle) {
+                    KernelPage(title = strings.iconStyle, modifier = modifier) {
                         IconStyleScreen(variant.value, { variant.value = it }, wallpaperSnapshot = wallpaper?.value)
                     }
                 }

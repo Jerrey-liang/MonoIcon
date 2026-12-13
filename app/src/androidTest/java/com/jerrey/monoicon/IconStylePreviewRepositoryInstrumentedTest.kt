@@ -10,7 +10,8 @@ import android.graphics.Paint
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.MonetPalette
 import com.jerrey.monoicon.theme.mask.MaskStrategy
@@ -30,8 +31,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class IconStylePreviewRepositoryInstrumentedTest {
+    private val generatedOnly = IconSourceChain(enabled = setOf(IconSource.GENERATED))
+    private val nativeThenGenerated = generatedOnly.withEnabled(IconSource.NATIVE, true)
+    private val nativeThenLawnicons = nativeThenGenerated.withEnabled(IconSource.LAWNICONS, true)
+    private val lawniconsFirst = nativeThenLawnicons.move(IconSource.LAWNICONS, -2)
+
     @Test
-    fun borderOnlyPreviewContainsOnlyDesktopGeneratedAppsForEverySourceMode() = runBlocking {
+    fun borderOnlyPreviewContainsOnlyDesktopGeneratedApps() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pm = context.packageManager
         val desktopComponents = pm.queryIntentActivities(
@@ -46,91 +52,84 @@ class IconStylePreviewRepositoryInstrumentedTest {
             ComponentName.unflattenFromString(it)?.packageName == context.packageName
         })
 
-        for (style in IconSourceStyle.entries) {
-            for (allowFallback in listOf(false, true)) {
-                val examples = IconStylePreviewRepository.loadExamples(
-                    context,
-                    style,
-                    allowLawniconsFallback = allowFallback,
-                    generatedBorderOnly = true,
-                )
-                val label = "style=$style fallback=$allowFallback"
-                assertTrue("$label keeps the real result count instead of filling samples", examples.size <= 6)
-                assertTrue("$label contains only installed launcher activities affected by the border", examples.all {
-                    it.identity in desktopComponents &&
-                        !it.lawnicons && it.source != MaskStrategy.SOURCE_LAWNICONS &&
-                        !it.bundledSample && !it.identity.startsWith("framework:") &&
-                        adjustsGeneratedBorder(it.source)
-                })
-                if (style == IconSourceStyle.GENERATED) {
-                    assertTrue("$label has a real generated launcher preview", examples.isNotEmpty())
-                }
-            }
+        val chains = listOf(
+            generatedOnly, nativeThenGenerated, nativeThenLawnicons, lawniconsFirst,
+            IconSourceChain(enabled = setOf(IconSource.NATIVE)),
+            IconSourceChain(enabled = emptySet()),
+        )
+        for (chain in chains) {
+            val examples = IconStylePreviewRepository.loadExamples(context, chain, generatedBorderOnly = true)
+            assertTrue("$chain keeps the real result count instead of filling samples", examples.size <= 6)
+            assertTrue("$chain contains only installed launcher activities affected by the border", examples.all {
+                it.identity in desktopComponents && !it.bundledSample && it.generatedBorderSupported
+            })
+            if (chain == generatedOnly) assertTrue(examples.isNotEmpty())
+            if (IconSource.GENERATED !in chain.enabled) assertTrue(examples.isEmpty())
         }
     }
 
     @Test
-    fun directNativePreviewNeverUsesLawniconsEvenAfterItsCacheWasPopulated() = runBlocking {
+    fun disabledLawniconsIsSkippedEvenAfterThePackCacheWasPopulated() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        IconStylePreviewRepository.loadExamples(context, IconSourceStyle.LAWNICONS)
-        val nativePriority = IconStylePreviewRepository.loadExamples(context, IconSourceStyle.NATIVE_GENERATED,
-            allowLawniconsFallback = true)
-        assertEquals(6, nativePriority.size)
-        assertTrue("Direct native priority generates when the native mask is missing",
-            nativePriority.none { it.lawnicons || it.source == MaskStrategy.SOURCE_LAWNICONS || it.bundledSample })
-        val nativeOnly = IconStylePreviewRepository.loadExamples(context, IconSourceStyle.NATIVE,
-            allowLawniconsFallback = false)
-        assertEquals(6, nativeOnly.size)
-        assertTrue("Native preview preserves the old global Lawnicons exclusion",
-            nativeOnly.none { it.lawnicons || it.source == MaskStrategy.SOURCE_LAWNICONS || it.bundledSample })
-        val legacy = IconStylePreviewRepository.loadExamples(context, lawniconsEnabled = false)
-        assertTrue("The boolean compatibility entry point also excludes Lawnicons",
-            legacy.none { it.lawnicons || it.source == MaskStrategy.SOURCE_LAWNICONS || it.bundledSample })
+        IconStylePreviewRepository.loadExamples(context, lawniconsFirst)
+        val examples = IconStylePreviewRepository.loadExamples(context, nativeThenGenerated)
+        assertEquals(6, examples.size)
+        assertTrue(examples.none { it.iconSource == IconSource.LAWNICONS || it.bundledSample })
     }
 
     @Test
-    fun nativePreviewUsesLawniconsForMissingNativeAndKeepsBothChainsSeparateInCache() = runBlocking {
+    fun nativeThenLawniconsAndDirectGenerationKeepTheirMasksSeparate() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = LawniconsAppsRepository.loadLauncherApps(context).firstOrNull {
             it.hasLawnicons && !it.hasNativeMonochrome
         }
         assertNotNull("The device provides a launcher app with only a Lawnicons authored resource", app)
         val candidate = requireNotNull(app)
-        val pack = IconStylePreviewRepository.loadAppExample(context, candidate, IconSourceStyle.LAWNICONS,
-            allowLawniconsFallback = true).single()
+        val pack = IconStylePreviewRepository.loadAppExample(context, candidate, lawniconsFirst).single()
         assertEquals(MaskStrategy.SOURCE_LAWNICONS, pack.source)
-        val direct = IconStylePreviewRepository.loadAppExample(context, candidate, IconSourceStyle.NATIVE_GENERATED,
-            allowLawniconsFallback = true).single()
-        assertTrue("The direct chain bypasses the populated pack cache",
-            direct.source != MaskStrategy.SOURCE_NATIVE && direct.source != MaskStrategy.SOURCE_LAWNICONS)
-        val native = IconStylePreviewRepository.loadAppExample(context, candidate, IconSourceStyle.NATIVE,
-            allowLawniconsFallback = true).single()
-        assertEquals("The default native chain falls back to the authored pack", MaskStrategy.SOURCE_LAWNICONS, native.source)
-        val directAgain = IconStylePreviewRepository.loadAppExample(context, candidate, IconSourceStyle.NATIVE_GENERATED,
-            allowLawniconsFallback = true).single()
-        val nativeAgain = IconStylePreviewRepository.loadAppExample(context, candidate, IconSourceStyle.NATIVE,
-            allowLawniconsFallback = true).single()
+        val direct = IconStylePreviewRepository.loadAppExample(context, candidate, nativeThenGenerated).single()
+        assertEquals(IconSource.GENERATED, direct.iconSource)
+        val native = IconStylePreviewRepository.loadAppExample(context, candidate, nativeThenLawnicons).single()
+        assertEquals(MaskStrategy.SOURCE_LAWNICONS, native.source)
+        val directAgain = IconStylePreviewRepository.loadAppExample(context, candidate, nativeThenGenerated).single()
+        val nativeAgain = IconStylePreviewRepository.loadAppExample(context, candidate, nativeThenLawnicons).single()
         assertEquals(direct.source, directAgain.source)
-        assertTrue(direct.mask.sameAs(directAgain.mask))
+        assertTrue(direct.bitmap.sameAs(directAgain.bitmap))
         assertEquals(MaskStrategy.SOURCE_LAWNICONS, nativeAgain.source)
-        assertTrue(native.mask.sameAs(nativeAgain.mask))
+        assertTrue(native.bitmap.sameAs(nativeAgain.bitmap))
     }
 
     @Test
-    fun changingToGeneratedStyleDoesNotReuseNativeOrLawniconsPreviewMasks() = runBlocking {
+    fun generatedOnlyDoesNotReuseAnAuthoredMask() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val lawnicons = IconStylePreviewRepository.loadExamples(context, IconSourceStyle.LAWNICONS)
-        assertTrue("Lawnicons includes a real bundle example", lawnicons.any { it.lawnicons })
-        IconStylePreviewRepository.loadExamples(context, IconSourceStyle.NATIVE)
-        IconStylePreviewRepository.loadExamples(context, IconSourceStyle.NATIVE_GENERATED)
+        val lawnicons = IconStylePreviewRepository.loadExamples(context, lawniconsFirst)
+        assertTrue("Lawnicons includes a real bundle example", lawnicons.any { it.iconSource == IconSource.LAWNICONS })
+        IconStylePreviewRepository.loadExamples(context, nativeThenLawnicons)
+        IconStylePreviewRepository.loadExamples(context, nativeThenGenerated)
 
-        val generated = IconStylePreviewRepository.loadExamples(context, IconSourceStyle.GENERATED)
+        val generated = IconStylePreviewRepository.loadExamples(context, generatedOnly)
         assertEquals("The same six-icon preview is retained", 6, generated.size)
-        assertTrue("Generated style bypasses both authored sources even after their caches are populated",
-            generated.all { !it.lawnicons && it.source != MaskStrategy.SOURCE_NATIVE &&
-                it.source != MaskStrategy.SOURCE_LAWNICONS })
-        assertTrue("Generated style must not display a synthetic Lawnicons sample",
-            generated.none { it.bundledSample })
+        assertTrue("Authored sources and their samples are skipped", generated.all {
+            !it.bundledSample && (it.iconSource == IconSource.GENERATED || it.iconSource == null)
+        })
+    }
+
+    @Test
+    fun originalFallbackRetainsItsColorsWhenAllSourcesAreDisabled() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = LawniconsAppsRepository.loadLauncherApps(context).first { it.packageName == context.packageName }
+        val disabled = IconSourceChain(enabled = emptySet())
+        val examples = IconStylePreviewRepository.loadAppExample(context, app, disabled)
+        val original = examples.single()
+        assertEquals(null, original.source)
+        val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
+        val preview = IconStylePreviewRepository.renderExamples(examples, colors, 100, 0, 0f, 0.5f).single()
+        try {
+            assertTrue(original.bitmap.sameAs(preview))
+            assertTrue(Color.alpha(preview.getPixel(preview.width / 2, preview.height / 2)) > 0)
+        } finally {
+            preview.recycle()
+        }
     }
 
     @Test
@@ -138,9 +137,10 @@ class IconStylePreviewRepositoryInstrumentedTest {
         val mask = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         Canvas(mask).drawRect(48f, 48f, 144f, 144f, Paint().apply { color = Color.WHITE })
         val examples = listOf(
-            IconStyleExample("generated", null, mask, false, source = MaskStrategy.SOURCE_AOSP_LEGACY),
-            IconStyleExample("native", null, mask, false, source = MaskStrategy.SOURCE_NATIVE),
-            IconStyleExample("lawnicons", null, mask, true),
+            IconStyleExample("generated", null, mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("native", null, mask, MaskStrategy.SOURCE_NATIVE),
+            IconStyleExample("lawnicons", null, mask, MaskStrategy.SOURCE_LAWNICONS),
+            IconStyleExample("perfect-icons", null, mask, MaskStrategy.SOURCE_PERFECT_ICONS),
         )
         val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
         val frames = mutableListOf<List<Bitmap>>()
@@ -162,7 +162,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
                     assertEquals("Artwork radius preserves outer alpha at $x,$y",
                         Color.alpha(frames[0][0].getPixel(x, y)), Color.alpha(frame[0].getPixel(x, y)))
                 }
-                for (index in 1..2) assertTrue("Authored source $index ignores artwork radius", frames[0][index].sameAs(frame[index]))
+                for (index in 1 until examples.size) assertTrue("Authored source $index ignores artwork radius", frames[0][index].sameAs(frame[index]))
             }
         } finally {
             frames.flatten().forEach(Bitmap::recycle)
@@ -175,9 +175,10 @@ class IconStylePreviewRepositoryInstrumentedTest {
         val mask = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         Canvas(mask).drawRect(48f, 48f, 144f, 144f, Paint().apply { color = Color.WHITE })
         val examples = listOf(
-            IconStyleExample("generated", null, mask, false, source = MaskStrategy.SOURCE_AOSP_LEGACY),
-            IconStyleExample("native", null, mask, false, source = MaskStrategy.SOURCE_NATIVE),
-            IconStyleExample("lawnicons", null, mask, true),
+            IconStyleExample("generated", null, mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("native", null, mask, MaskStrategy.SOURCE_NATIVE),
+            IconStyleExample("lawnicons", null, mask, MaskStrategy.SOURCE_LAWNICONS),
+            IconStyleExample("perfect-icons", null, mask, MaskStrategy.SOURCE_PERFECT_ICONS),
         )
         val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
         val full = IconStylePreviewRepository.renderExamples(examples, colors, 100, 100, 1f)
@@ -200,7 +201,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
             }
             assertEquals("default preview retains exterior plate", Color.RED, full[0].getPixel(96, 16))
             assertEquals("zero border brings artwork into the old margin", Color.BLUE, none[0].getPixel(96, 16))
-            for (index in 1..2) {
+            for (index in 1 until examples.size) {
                 assertTrue("Authored source $index keeps its plate", full[index].sameAs(reduced[index]))
                 assertTrue("Authored source $index keeps its plate", full[index].sameAs(none[index]))
             }
@@ -224,7 +225,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
             MaskStrategy.SOURCE_FOREGROUND, MaskStrategy.SOURCE_LUMINANCE)
         try {
             for (source in sources) {
-                val example = IconStyleExample("generated.sparse", "Sparse", mask, false, source = source)
+                val example = IconStyleExample("generated.sparse", "Sparse", mask, source)
                 val artworkAreas = mutableListOf<Int>()
                 for (ratio in listOf(1f, 0.5f, 0f)) {
                     val preview = IconStylePreviewRepository.renderExamples(listOf(example), colors, 37, 72, ratio).single()
@@ -295,21 +296,19 @@ class IconStylePreviewRepositoryInstrumentedTest {
             val examples = IconStylePreviewRepository.loadAppExample(
                 context,
                 LawniconsApp(packageName, packageName, identity),
-                IconSourceStyle.GENERATED,
-                allowLawniconsFallback = false,
+                generatedOnly,
             )
             assertEquals("$packageName contributes exactly one real detail preview", 1, examples.size)
             val example = examples.single()
             assertEquals(identity, example.identity)
-            assertEquals(false, example.lawnicons)
             assertEquals(false, example.bundledSample)
             assertTrue("$packageName must use an adjustable generated source, got ${example.source}",
-                adjustsGeneratedBorder(example.source))
+                example.generatedBorderSupported)
 
             // loadAppExample owns this cached mask. Keep it alive and reuse it for every setting;
             // only locally rendered outputs and the independent snapshot may be recycled.
-            val savedMask = requireNotNull(example.mask.copy(
-                example.mask.config ?: Bitmap.Config.ARGB_8888, false))
+            val savedMask = requireNotNull(example.bitmap.copy(
+                example.bitmap.config ?: Bitmap.Config.ARGB_8888, false))
             val rendered = mutableListOf<Bitmap>()
             try {
                 val default100 = IconStylePreviewRepository.renderExamples(
@@ -371,34 +370,34 @@ class IconStylePreviewRepositoryInstrumentedTest {
                 assertTrue("$packageName 0% retains cover-fit beyond the normalized default",
                     zeroMaximumExtent > maximumCenteredExtent)
 
-                val maskPixels = IntArray(example.mask.width * example.mask.height)
-                example.mask.getPixels(maskPixels, 0, example.mask.width, 0, 0,
-                    example.mask.width, example.mask.height)
+                val maskPixels = IntArray(example.bitmap.width * example.bitmap.height)
+                example.bitmap.getPixels(maskPixels, 0, example.bitmap.width, 0, 0,
+                    example.bitmap.width, example.bitmap.height)
                 val maximumAlpha = maskPixels.maxOf { Color.alpha(it) }
                 val sourceThreshold = minOf(32, maximumAlpha)
-                val sourceBounds = bounds(example.mask) { Color.alpha(it) >= sourceThreshold }
+                val sourceBounds = bounds(example.bitmap) { Color.alpha(it) >= sourceThreshold }
                 val sourceExtent = maxOf(
-                    example.mask.width / 2f - sourceBounds.left,
-                    sourceBounds.right - example.mask.width / 2f,
-                    example.mask.height / 2f - sourceBounds.top,
-                    sourceBounds.bottom - example.mask.height / 2f,
+                    example.bitmap.width / 2f - sourceBounds.left,
+                    sourceBounds.right - example.bitmap.width / 2f,
+                    example.bitmap.height / 2f - sourceBounds.top,
+                    sourceBounds.bottom - example.bitmap.height / 2f,
                 )
-                val baseScale = minOf(plate.width().toFloat() / example.mask.width,
-                    plate.height().toFloat() / example.mask.height)
+                val baseScale = minOf(plate.width().toFloat() / example.bitmap.width,
+                    plate.height().toFloat() / example.bitmap.height)
                 val defaultScale = normalizedDefaultFraction * plateShortSide /
                     (2f * sourceExtent * baseScale)
                 assertEquals("$packageName normalized default preserves the source horizontal center",
-                    plateCenterX + (sourceBounds.exactCenterX() - example.mask.width / 2f) *
+                    plateCenterX + (sourceBounds.exactCenterX() - example.bitmap.width / 2f) *
                         baseScale * defaultScale,
                     defaultArtwork.exactCenterX(), 2f)
                 assertEquals("$packageName normalized default preserves the source vertical center",
-                    plateCenterY + (sourceBounds.exactCenterY() - example.mask.height / 2f) *
+                    plateCenterY + (sourceBounds.exactCenterY() - example.bitmap.height / 2f) *
                         baseScale * defaultScale,
                     defaultArtwork.exactCenterY(), 2f)
                 assertTrue("$packageName whole-icon coverage changes only when icon size changes",
                     opaqueArea(userSize100) > opaqueArea(border100))
                 assertTrue("$packageName rendering must not edit the cached generated mask",
-                    savedMask.sameAs(example.mask))
+                    savedMask.sameAs(example.bitmap))
             } finally {
                 rendered.forEach(Bitmap::recycle)
                 savedMask.recycle()
