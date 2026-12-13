@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import com.jerrey.monoicon.logging.logw
@@ -73,9 +74,14 @@ internal object HyperOs4SystemEvents {
             }, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED), Context.RECEIVER_EXPORTED)
         }
         observe("configuration") {
+            val changes = HyperOs4ConfigurationChanges(app.resources.configuration.uiMode)
             app.registerReceiver(object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    val reason = if (intent.action == Intent.ACTION_CONFIGURATION_CHANGED) HyperOs4ThemeSync.STYLE else HyperOs4ThemeSync.SCAN
+                    val reason = when (intent.action) {
+                        Intent.ACTION_CONFIGURATION_CHANGED -> changes.refreshReason(app.resources.configuration.uiMode)
+                        Intent.ACTION_USER_UNLOCKED -> HyperOs4ThemeSync.SCAN
+                        else -> return
+                    }
                     wake(context, reason)
                 }
             }, IntentFilter().apply {
@@ -105,13 +111,32 @@ internal object HyperOs4SystemEvents {
     }
 }
 
+/** Applying the icon theme can broadcast another configuration change with the same night mode. */
+internal class HyperOs4ConfigurationChanges(initialUiMode: Int) {
+    private var lastNightMode = nightMode(initialUiMode)
+
+    fun refreshReason(uiMode: Int): String {
+        val current = nightMode(uiMode) ?: return HyperOs4ThemeSync.STYLE
+        val previous = lastNightMode
+        lastNightMode = current
+        return if (previous != null && previous != current) HyperOs4ThemeSync.REFRESH_ICONS else HyperOs4ThemeSync.STYLE
+    }
+
+    private fun nightMode(uiMode: Int): Boolean? = when (uiMode and Configuration.UI_MODE_NIGHT_MASK) {
+        Configuration.UI_MODE_NIGHT_YES -> true
+        Configuration.UI_MODE_NIGHT_NO -> false
+        else -> null
+    }
+}
+
 /** The manifest restricts delivery to privileged system senders. */
 class HyperOs4RefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != LauncherSafetyMonitor.ACTION_RESTARTED) {
             val reason = intent.action ?: HyperOs4ThemeSync.SCAN
             if (reason in setOf(HyperOs4ThemeSync.SCAN, HyperOs4ThemeSync.STYLE, HyperOs4ThemeSync.WALLPAPER,
-                    HyperOs4ThemeSync.CHECK, HyperOs4ThemeSync.VALIDATION, HyperOs4ThemeSync.PACKAGE, HyperOs4ThemeSync.LARGE)) {
+                    HyperOs4ThemeSync.CHECK, HyperOs4ThemeSync.VALIDATION, HyperOs4ThemeSync.PACKAGE,
+                    HyperOs4ThemeSync.LARGE, HyperOs4ThemeSync.REFRESH_ICONS)) {
                 HyperOs4ThemeSync.enqueue(context, reason, intent.getStringExtra("package"),
                     intent.getStringExtra(HyperOs4ThemeSync.VALIDATION_RESULT))
             }

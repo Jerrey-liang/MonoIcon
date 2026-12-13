@@ -20,6 +20,7 @@ internal object ThemeArchiveProtocol {
     const val ASSET = "MONOICON_LARGE_ASSET "
     const val ROOT_DENIED = "ROOT_DENIED "
     const val ERROR = "ERROR "
+    private const val REFRESH_SENT = "refreshed"
 
     private val denied = Regex(
         """(?ix)\b(?:permission\s+denied|access\s+denied|not\s+(?:authorized|allowed)|operation\s+not\s+permitted|
@@ -69,16 +70,28 @@ internal object ThemeArchiveProtocol {
     fun encode(result: ThemeArchiveResult): String {
         val flags = "${if (result.changed) 1 else 0} ${if (result.refreshSucceeded) 1 else 0}"
         val failure = result.refreshFailure?.let(::singleLine)
-        return if (result.refreshSucceeded || failure.isNullOrEmpty()) flags else "$flags $failure"
+        return when {
+            result.refreshSucceeded && result.refreshSent -> "$flags $REFRESH_SENT"
+            !result.refreshSucceeded && !failure.isNullOrEmpty() -> "$flags $failure"
+            else -> flags
+        }
     }
 
     fun result(value: String): ThemeArchiveResult {
         val parts = value.split(' ', limit = 3)
         val flag = setOf("0", "1")
-        if (parts.size < 2 || parts[0] !in flag || parts[1] !in flag || parts[1] == "1" && parts.size != 2) {
+        val detail = parts.getOrNull(2)
+        if (parts.size < 2 || parts[0] !in flag || parts[1] !in flag ||
+            parts[1] == "1" && detail != null && detail != REFRESH_SENT) {
             throw ThemeArchiveOperationException(ThemeArchiveFailureKind.ROOT_SESSION, "Invalid root theme helper result")
         }
-        return ThemeArchiveResult(parts[0] == "1", parts[1] == "1", parts.getOrNull(2)?.takeIf(String::isNotBlank))
+        val succeeded = parts[1] == "1"
+        return ThemeArchiveResult(
+            changed = parts[0] == "1",
+            refreshSucceeded = succeeded,
+            refreshFailure = detail?.takeUnless { succeeded || it.isBlank() },
+            refreshSent = succeeded && detail == REFRESH_SENT,
+        )
     }
 
     fun exceptionDetail(error: Throwable): String {

@@ -16,7 +16,7 @@ import java.util.zip.ZipOutputStream
 internal object ThemeIconZip {
     private const val INDEX = "META-INF/monoicon-theme-v1.tsv"
     private const val SHADOW = "META-INF/monoicon-theme-alternates/"
-    private const val DRAWABLES = "res/drawable-xxhdpi/"
+    const val DRAWABLES = "res/drawable-xxhdpi/"
     internal const val MAX_ARCHIVE = 384L * 1024 * 1024
     private const val MAX_EXPANDED = 768L * 1024 * 1024
     private const val MAX_FILES = 32768
@@ -219,17 +219,21 @@ internal object ThemeIconZip {
     }
 
     private fun validateName(pkg: String, name: String) {
-        require(name.length <= 1024 && name.startsWith(DRAWABLES) && name.endsWith(".png")) {
-            "Invalid icon path in MonoIcon theme archive"
+        require(isValidIconPath(pkg, name)) { "Invalid icon path in MonoIcon theme archive for $pkg" }
+    }
+
+    fun isValidIconPath(pkg: String, name: String): Boolean {
+        if (name.length > 1024 || !name.startsWith(DRAWABLES) || !name.endsWith(".png")) {
+            return false
         }
         val stem = name.removePrefix(DRAWABLES).removeSuffix(".png")
-        if (stem == pkg) return
-        val cls = if (stem.startsWith("$pkg#")) stem.substringAfter('#') else stem
-        require(stem.startsWith("$pkg#") || stem.startsWith("$pkg.")) { "Icon path does not match its package name" }
-        require(cls.split('.').all { part ->
-            part.isNotEmpty() && Character.isJavaIdentifierStart(part.first()) &&
-                part.all { Character.isJavaIdentifierPart(it) && !Character.isIdentifierIgnorable(it) }
-        }) { "Invalid theme component name" }
+        if (stem == pkg) return true
+        if (!stem.startsWith("$pkg#") && !stem.startsWith("$pkg.")) return false
+
+        // Android activity aliases need only fit in a single UTF-8 ZIP entry and index field.
+        val component = stem.substring(pkg.length + 1)
+        return component.isNotEmpty() && component.none { it == '/' || it == '\\' || it.isISOControl() } &&
+            Charsets.UTF_8.newEncoder().canEncode(component)
     }
 
     private fun copyEntry(from: ZipFile, entry: ZipEntry, to: ZipOutputStream, name: String = entry.name,

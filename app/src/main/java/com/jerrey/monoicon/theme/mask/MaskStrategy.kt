@@ -2,6 +2,7 @@ package com.jerrey.monoicon.theme.mask
 
 import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.cache.MonochromeCache
+import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.mask.GenerateResult
 
 /**
@@ -54,5 +55,13 @@ interface MaskStrategy {
 
         /** Lawnicons 内置 bundle（作者绘制掩码，Phase 8）。 */
         const val SOURCE_LAWNICONS = 7
+        const val SOURCE_PERFECT_ICONS = 8
+
+        fun iconSource(maskSource: Int): IconSource = when (maskSource) {
+            SOURCE_NATIVE -> IconSource.NATIVE
+            SOURCE_LAWNICONS -> IconSource.LAWNICONS
+            SOURCE_PERFECT_ICONS -> IconSource.PERFECT_ICONS
+            else -> IconSource.GENERATED
+        }
     }
 }

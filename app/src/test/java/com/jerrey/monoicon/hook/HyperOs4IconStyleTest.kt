@@ -1,7 +1,8 @@
 package com.jerrey.monoicon.hook
 
 import com.jerrey.monoicon.config.AppIconOverrides
-import com.jerrey.monoicon.config.IconSourceStyle
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -9,8 +10,7 @@ import org.junit.Test
 
 class HyperOs4IconStyleTest {
     private val original = HyperOs4IconStyle(
-        "pixel_default", "material_2025", "tonal_spot", false, true, emptySet(),
-        sourceStyle = IconSourceStyle.LAWNICONS,
+        "pixel_default", "material_2025", "tonal_spot", false, IconSourceChain.DEFAULT,
     )
 
     @Test fun containedBorderInvalidatesPreviouslyExportedIcons() {
@@ -20,23 +20,21 @@ class HyperOs4IconStyleTest {
     }
 
     @Test fun changingAnAppSelectionRequiresNewExportEvenWhenPaletteIsUnchanged() {
-        val excluded = original.copy(disabledPackages = setOf("com.example.app"))
+        val appChain = original.sourceChain.withEnabled(IconSource.LAWNICONS, false)
+        val excluded = original.copy(appOverrides = mapOf("com.example.app" to AppIconOverrides(sourceChain = appChain)))
         assertNotEquals(original.signature(), excluded.signature())
-        assertEquals(original.signature(), excluded.copy(disabledPackages = emptySet()).signature())
+        assertEquals(original.signature(), excluded.copy(appOverrides = emptyMap()).signature())
     }
 
     @Test fun preferenceSetIterationOrderDoesNotInvalidateAnOtherwiseIdenticalGeneration() {
-        assertEquals(
-            original.copy(disabledPackages = linkedSetOf("com.example.a", "com.example.b")).signature(),
-            original.copy(disabledPackages = linkedSetOf("com.example.b", "com.example.a")).signature(),
-        )
+        val chain = IconSourceChain(enabled = IconSource.entries.reversed().toSet())
+        assertEquals(original.signature(), original.copy(sourceChain = chain).signature())
     }
 
     @Test fun switchingEngineOrVariantInvalidatesEvenVariantsWithMatchingColorOutput() {
         assertNotEquals(original.signature(), original.copy(engine = "material_3").signature())
         assertNotEquals(original.signature(), original.copy(variant = "monochrome").signature())
         assertNotEquals(original.signature(), original.copy(circle = true).signature())
-        assertNotEquals(original.signature(), original.copy(lawnicons = false).signature())
     }
 
     @Test fun eachGeometryControlRequiresNewImagesWithTheSamePalette() {
@@ -61,18 +59,18 @@ class HyperOs4IconStyleTest {
     }
 
     @Test fun globalPriorityAndEveryPerAppParameterInvalidateExports() {
-        assertNotEquals(original.signature(), original.copy(sourceStyle = IconSourceStyle.NATIVE).signature())
-        assertNotEquals(original.copy(sourceStyle = IconSourceStyle.NATIVE).signature(),
-            original.copy(sourceStyle = IconSourceStyle.NATIVE_GENERATED).signature())
-        assertNotEquals(original.signature(), original.copy(lawniconsFallback = false).signature())
-        for (override in listOf(AppIconOverrides(style = IconSourceStyle.GENERATED),
+        val moved = original.sourceChain.move(IconSource.PERFECT_ICONS, -1)
+        val disabled = original.sourceChain.withEnabled(IconSource.PERFECT_ICONS, false)
+        assertNotEquals(original.signature(), original.copy(sourceChain = moved).signature())
+        assertNotEquals(original.signature(), original.copy(sourceChain = disabled).signature())
+        for (override in listOf(AppIconOverrides(sourceChain = moved),
             AppIconOverrides(roundnessPercent = 10), AppIconOverrides(sizePercent = 0),
             AppIconOverrides(borderPercent = 0), AppIconOverrides(generatedArtworkRoundnessPercent = 50),
             AppIconOverrides(generatedArtworkFollowIconRoundness = false))) {
             assertNotEquals(original.signature(), original.copy(appOverrides = mapOf("com.example.a" to override)).signature())
         }
         val a = "com.example.a" to AppIconOverrides(sizePercent = 60)
-        val b = "com.example.b" to AppIconOverrides(style = IconSourceStyle.NATIVE)
+        val b = "com.example.b" to AppIconOverrides(sourceChain = disabled)
         assertEquals(original.copy(appOverrides = linkedMapOf(a, b)).signature(),
             original.copy(appOverrides = linkedMapOf(b, a)).signature())
     }

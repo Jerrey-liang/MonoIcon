@@ -42,6 +42,7 @@ import com.jerrey.monoicon.ui.settings.rememberNavigationBadges
 import com.jerrey.monoicon.ui.settings.settingsText
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
+import com.jerrey.monoicon.ui.systemPrefersJapanese
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -55,6 +56,7 @@ import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.nav.core.*
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -90,7 +92,8 @@ private val RouteSaver = listSaver<NavBackStack, String>(
         when (route) {
             is AppIconRoute -> "APP_ICON|" + route.app.let { app ->
                 listOf(app.packageName, app.label, app.identity,
-                    app.hasNativeMonochrome.toString(), app.hasLawnicons.toString()).joinToString("|") {
+                    app.hasNativeMonochrome.toString(), app.hasLawnicons.toString(),
+                    app.hasPerfectIcons.toString()).joinToString("|") {
                     Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8))
                 }
             }
@@ -102,7 +105,8 @@ private val RouteSaver = listSaver<NavBackStack, String>(
             val fields = saved.removePrefix("APP_ICON|").split('|').map {
                 String(Base64.getUrlDecoder().decode(it), Charsets.UTF_8)
             }
-            AppIconRoute(LawniconsApp(fields[0], fields[1], fields[2], fields[3].toBoolean(), fields[4].toBoolean()))
+            AppIconRoute(LawniconsApp(fields[0], fields[1], fields[2], fields[3].toBoolean(),
+                fields[4].toBoolean(), fields.getOrNull(5).toBoolean()))
         } else AppRoute.valueOf(saved)
     }.toTypedArray()) },
 )
@@ -117,7 +121,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val activity = LocalActivity.current
     var language by rememberSaveable { mutableStateOf(AppLanguage.fromId(ConfigManager.getLanguageFromUi())) }
-    val strings = stringsFor(language, systemPrefersChinese(context))
+    val strings = stringsFor(language, systemPrefersChinese(context), systemPrefersJapanese(context))
     val settings by UiPreferences.state.collectAsState()
     val routes = rememberSaveable(saver = RouteSaver) { navBackStackOf(AppRoute.MAIN) }
     fun open(route: AppRoute) { if (route !in routes) routes.add(route) }
@@ -363,7 +367,7 @@ internal fun KernelLazyPage(
     actions: @Composable () -> Unit = {},
     pinnedContent: (@Composable () -> Unit)? = null,
     topBarContent: (@Composable (Float) -> Unit)? = null,
-    popupHost: @Composable () -> Unit = {},
+    popupHost: @Composable () -> Unit = { MiuixPopupHost() },
     content: LazyListScope.() -> Unit,
 ) {
     val settings by UiPreferences.state.collectAsState()
