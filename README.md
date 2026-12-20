@@ -24,7 +24,7 @@ HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下
 
 1. 从发布页下载并安装 APK。
 2. 在 LSPosed 中启用 MonoIcon。HyperOS 4 勾选「系统界面」和「系统框架」，首次启用「系统框架」后重启手机。HyperOS 3 勾选「系统桌面」和「系统界面」。
-3. 打开 MonoIcon，按 Root 管理器提示授权。「启用模块」默认开启。需要重新加载桌面和系统界面时，可使用右上角电源菜单。HyperOS 4 选择「重启桌面和系统界面」，HyperOS 3 选择「重启作用域」。
+3. 打开 MonoIcon，按 Root 管理器提示授权。「启用模块」默认开启。需要重新加载桌面和系统界面时，可使用右上角的重启菜单。HyperOS 4 选择「重启桌面和系统界面」，HyperOS 3 选择「重启作用域」。
 4. 在「图标样式」选择配色和形状。HyperOS 4 会在图标样式变更或系统切换深浅色模式时刷新桌面图标。也可在主页点「刷新桌面图标」，在「运行诊断」查看同步状态。
 
 需要使用 Perfect Icons 时，MonoIcon 会按包名在后台下载并缓存图标。图案取自 Perfect Icons 的前景，背景色始终由 MonoIcon 根据当前配色生成。下载期间或前景不可用时会继续尝试下一来源。所有来源都不可用时保留应用图标。[Perfect Icons 项目](https://github.com/pzcn/Perfect-Icons-Completion-Project)
@@ -81,7 +81,7 @@ HyperOS 3 uses Java launcher icon processing. On HyperOS 4, MonoIcon syncs syste
 
 1. Download and install the APK from the release page.
 2. Enable MonoIcon in LSPosed. On HyperOS 4, select **System UI** and **System Framework**, then reboot if you enabled **System Framework** for the first time. On HyperOS 3, select **System launcher** and **System UI**.
-3. Open MonoIcon and grant root access when prompted. **Enable module** is on by default. To reload the launcher and System UI, open the top-right power menu. Select **Restart launcher and System UI** on HyperOS 4 or **Restart scope** on HyperOS 3.
+3. Open MonoIcon and grant root access when prompted. **Enable module** is on by default. To reload the launcher and System UI, open the top-right restart menu. Select **Restart launcher and System UI** on HyperOS 4 or **Restart scope** on HyperOS 3.
 4. Choose your colours and shape under **Icon style**. On HyperOS 4, launcher icons refresh when you change their style or switch between light and dark modes. To refresh them manually, select **Refresh launcher icons** on **Home**. Open **Diagnostics** to check sync status.
 
 MonoIcon downloads and caches Perfect Icons artwork by package name when needed. It uses the foreground artwork and draws the background with the current MonoIcon palette. If the download is pending or the foreground is unusable, MonoIcon tries the next source. If no source works, the app keeps its original icon. [Perfect Icons project](https://github.com/pzcn/Perfect-Icons-Completion-Project)

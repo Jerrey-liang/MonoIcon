@@ -8,19 +8,15 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
@@ -29,8 +25,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Tag
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
@@ -52,14 +46,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.jerrey.monoicon.BuildConfig
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.hook.HyperOs4ThemeSync
@@ -67,7 +59,6 @@ import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.safety.LauncherSafety
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.XposedState
-import com.jerrey.monoicon.ui.formatVersion
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
 import com.jerrey.monoicon.ui.UiLanguage
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
@@ -78,7 +69,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -155,7 +145,7 @@ fun OverviewScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         HomeUpdateCard(labels)
-        StatusHeroCard(status.active, enabled, labels)
+        HomeStatusCard(status.active, enabled, labels)
         Card(modifier = Modifier.fillMaxWidth()) {
             LiquidSwitchPreference(
                 title = strings.masterSwitch,
@@ -283,99 +273,31 @@ private fun LauncherIconRefreshPreference(moduleEnabled: Boolean, switching: Boo
     )
 }
 
-/** KernelSU's intrinsic card, clipped corner icon and text offsets. */
-@Composable
-private fun StatusHeroCard(active: Boolean, enabled: Boolean, labels: HomeLabels) {
-    val strings = LocalStrings.current
-    val version = labels.version + formatVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
-    val cardModifier = Modifier.fillMaxWidth().testTag("home-status-hero")
-    if (!active) {
-        Card(modifier = cardModifier) {
-            BasicComponent(
-                title = strings.inactive,
-                summary = "${labels.activateHint}\n$version",
-                startAction = {
-                    Icon(
-                        Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 6.dp),
-                        tint = colorScheme.onBackground,
-                    )
-                },
-            )
-        }
-        return
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Card(
-            modifier = cardModifier,
-            colors = CardDefaults.defaultColors(
-                color = when {
-                    isDynamicColor -> colorScheme.secondaryContainer
-                    colorScheme.surface.luminance() < 0.5f -> Color(0xFF1A3825)
-                    else -> Color(0xFFDFFAE4)
-                },
-            ),
-        ) {
-            Box {
-                Box(
-                    modifier = Modifier.fillMaxSize().offset(27.dp, 31.dp),
-                    contentAlignment = Alignment.BottomEnd,
-                ) {
-                    Icon(
-                        modifier = Modifier.size(110.dp),
-                        imageVector = Icons.Rounded.CheckCircleOutline,
-                        tint = if (isDynamicColor) colorScheme.primary.copy(alpha = 0.8f) else Color(0xFF36D167),
-                        contentDescription = null,
-                    )
-                }
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(16.dp, 10.dp),
-                    contentAlignment = Alignment.BottomStart,
-                ) {
-                    Text(text = "MonoIcon", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                }
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(16.dp, 14.dp),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    Column {
-                        Text(
-                            text = if (enabled) labels.working else "${strings.active} [${labels.moduleDisabled}]",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(1.dp))
-                        Text(text = version, fontSize = 15.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun SystemInfoCards(systemInfo: HomeSystemInfo, lsposedVersion: String, labels: HomeLabels) {
     val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsStateWithLifecycle()
     val wallpaperColorStrings = rememberWallpaperColorSourceStrings()
     @Composable
-    fun InfoText(icon: ImageVector, title: String, content: String, bottomPadding: Dp = 24.dp) {
+    fun InfoText(icon: ImageVector, title: String, content: String) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.padding(end = 12.dp).size(24.dp), tint = colorScheme.onSurface)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp).background(colorScheme.primary.copy(0.1f), CircleShape).padding(8.dp),
+                tint = colorScheme.primary,
+            )
             Column {
-                Text(text = title, fontSize = MiuixTheme.textStyles.headline1.fontSize, fontWeight = FontWeight.Medium, color = colorScheme.onSurface)
-                Text(text = content, fontSize = MiuixTheme.textStyles.body2.fontSize, color = colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 2.dp))
+                Text(title, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium, color = colorScheme.onSurface)
+                Text(content, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurfaceVariantSummary)
             }
         }
     }
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             InfoText(Icons.Filled.Tag, labels.lsposedVersion, lsposedVersion)
             InfoText(Icons.Filled.Dashboard, labels.systemUiVersion, systemInfo.systemUiVersion)
             InfoText(Icons.Filled.Home, labels.launcherVersion, systemInfo.launcherVersion)
@@ -385,7 +307,6 @@ private fun SystemInfoCards(systemInfo: HomeSystemInfo, lsposedVersion: String, 
                 icon = Icons.Filled.Palette,
                 title = wallpaperColorStrings.title,
                 content = wallpaperColorStrings.modeName(wallpaperColorMode),
-                bottomPadding = 0.dp,
             )
         }
     }
@@ -436,7 +357,7 @@ private fun HomeUpdateCard(labels: HomeLabels) {
 @Composable
 private fun homeLabels() = HomeLabels(LocalStrings.current.uiLanguage)
 
-private class HomeLabels(private val language: UiLanguage) {
+internal class HomeLabels(private val language: UiLanguage) {
     private fun text(zh: String, ja: String, en: String) = language.pick(zh, ja, en)
     val working = text("工作中", "動作中", "Working")
     val version = text("版本：", "バージョン: ", "Version: ")

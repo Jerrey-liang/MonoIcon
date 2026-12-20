@@ -63,6 +63,7 @@ import com.jerrey.monoicon.ui.settings.effect.BgEffectBackground
 import com.jerrey.monoicon.ui.settings.effect.ColorBlendToken
 import com.jerrey.monoicon.ui.settings.rememberUiSettings
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.liquid.LiquidBarButton
 import com.jerrey.monoicon.BuildConfig
 import androidx.compose.ui.platform.LocalUriHandler
 import com.jerrey.monoicon.ui.UiLanguage
@@ -73,7 +74,6 @@ import com.jerrey.monoicon.ui.liquid.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -150,7 +150,7 @@ fun AboutScreen(
                         alpha = ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f),
                     ),
                     navigationIcon = {
-                        IconButton(
+                        LiquidBarButton(
                             onClick = actions.onBack
                         ) {
                             val layoutDirection = LocalLayoutDirection.current

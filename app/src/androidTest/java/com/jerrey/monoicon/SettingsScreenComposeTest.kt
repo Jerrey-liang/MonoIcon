@@ -6,11 +6,15 @@ import android.content.res.Configuration
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcher
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,7 +47,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -52,8 +58,11 @@ import androidx.test.runner.lifecycle.Stage
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
+import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.MonoIconApp
 import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.screens.HomeLabels
+import com.jerrey.monoicon.ui.screens.HomeStatusCard
 import com.jerrey.monoicon.ui.screens.WallpaperColorSourceStrings
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
@@ -71,6 +80,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 /** Navigation regression coverage for KernelSU's four-page Miuix pager. */
@@ -128,6 +139,46 @@ class SettingsScreenComposeTest {
     }
 
     @Test
+    fun compactBarKeepsFullTabNamesAndSelectionAtLargeFontScale() {
+        val strings = currentStrings()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                Box(Modifier.widthIn(max = 320.dp)) { MonoIconApp() }
+            }
+        }
+        assertNavigation(strings, selectedIndex = 0)
+        val bounds = labels(strings).map { tab(it).fetchSemanticsNode().boundsInRoot }.sortedBy { it.left }
+        assertTrue(bounds.zipWithNext().all { (a, b) -> a.right <= b.left })
+        tab(strings.runtimeDiagnostics).performTouchInput { click() }
+        assertNavigation(strings, selectedIndex = 2)
+    }
+
+    @Test
+    fun homeStatusSeparatesActivationFromTheMasterSwitch() {
+        val strings = currentStrings()
+        val labels = HomeLabels(strings.uiLanguage)
+        val active = mutableStateOf(false)
+        val enabled = mutableStateOf(true)
+        val theme = ThemeController()
+        composeRule.setContent {
+            MiuixTheme(controller = theme) {
+                CompositionLocalProvider(LocalStrings provides strings) {
+                    HomeStatusCard(active.value, enabled.value, labels)
+                }
+            }
+        }
+        composeRule.onNodeWithText(strings.inactive).assertIsDisplayed()
+        composeRule.onNodeWithText(labels.activateHint).assertIsDisplayed()
+        composeRule.runOnIdle { active.value = true }
+        composeRule.onNodeWithText(labels.working).assertIsDisplayed()
+        composeRule.onNodeWithText(labels.activateHint).assertDoesNotExist()
+        composeRule.runOnIdle { enabled.value = false }
+        composeRule.onNodeWithText(labels.moduleDisabled, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(labels.working).assertDoesNotExist()
+        composeRule.onNodeWithTag("home-status-hero").assertHasNoClickAction()
+    }
+
+    @Test
     fun homeShowsModuleVersionAndSystemVersionsWithoutHeroAction() {
         val language = currentStrings().uiLanguage
         val home = hasAnyAncestor(hasTestTag("main-page-0"))
@@ -170,19 +221,19 @@ class SettingsScreenComposeTest {
         }
         tab(strings.iconStyle).performClick()
 
-        val appIcons = composeRule.onNodeWithTag("open-app-icon-settings")
-        appIcons.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-        val grant = composeRule.onNodeWithTag("grant-installed-apps-permission")
-        grant.performScrollTo().assertIsDisplayed().performClick()
+        val appIcons = "open-app-icon-settings"
+        composeRule.revealStyleRow(appIcons).assertIsNotEnabled()
+        val grant = composeRule.revealStyleRow("grant-installed-apps-permission")
+        grant.performClick()
 
         grant.assertDoesNotExist()
-        appIcons.performScrollTo().assertIsDisplayed().assertHasClickAction().performClick()
+        composeRule.revealStyleRow(appIcons).assertHasClickAction().performClick()
         val appPage = composeRule.onNodeWithTag("app-icon-settings-page")
         appPage.assertIsDisplayed()
 
         composeRule.runOnIdle { granted.value = false }
         appPage.assertDoesNotExist()
-        appIcons.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeRule.revealStyleRow(appIcons).assertIsNotEnabled()
     }
 
     @Test

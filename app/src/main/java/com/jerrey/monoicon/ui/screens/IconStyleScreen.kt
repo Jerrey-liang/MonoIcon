@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
@@ -153,7 +154,9 @@ fun IconStyleScreen(
                     title = labels.perAppTitle,
                     summary = if (canCustomizeAppIcons) labels.perAppSummary else labels.perAppPermissionRequired,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Apps) },
-                    modifier = Modifier.testTag("open-app-icon-settings"),
+                    modifier = Modifier.testTag("open-app-icon-settings").semantics(mergeDescendants = true) {
+                        if (!canCustomizeAppIcons) disabled()
+                    },
                     enabled = canCustomizeAppIcons,
                     onClick = onOpenLawniconsApps,
                 )

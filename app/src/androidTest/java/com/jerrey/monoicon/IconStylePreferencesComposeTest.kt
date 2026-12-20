@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,8 +28,10 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -137,11 +141,11 @@ class IconStylePreferencesComposeTest {
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
-        composeRule.onNodeWithTag("open-app-icon-settings").performScrollTo().performClick()
+        composeRule.revealStyleRow("open-app-icon-settings").performClick()
         composeRule.onNodeWithTag("app-icon-settings-page").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(strings.back).performClick()
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).assertIsDisplayed()
-        composeRule.onNodeWithTag("open-app-icon-settings").performScrollTo().performClick()
+        composeRule.revealStyleRow("open-app-icon-settings").performClick()
         pressBack()
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).assertIsDisplayed()
     }
@@ -151,7 +155,7 @@ class IconStylePreferencesComposeTest {
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and hasText(strings.iconStyle)).performClick()
-        composeRule.onNodeWithTag("open-wallpaper-color-source").performScrollTo().performClick()
+        composeRule.revealStyleRow("open-wallpaper-color-source").performClick()
         composeRule.onNodeWithTag("wallpaper-color-source-page").assertIsDisplayed()
         composeRule.onNodeWithText("Wallpaper preview").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(strings.back).performClick()
@@ -355,20 +359,23 @@ class IconStylePreferencesComposeTest {
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
         for ((tag, value) in listOf("icon-roundness" to 37, "icon-size" to 62, "icon-border-size" to 24, "artwork-roundness" to 81)) {
-            composeRule.onNodeWithTag("open-$tag").performScrollTo().performClick()
+            composeRule.revealStyleRow("open-$tag").performClick()
             composeRule.onNodeWithTag("$tag-page").assertIsDisplayed()
-            composeRule.onNodeWithTag("icon-style-preview").assertIsDisplayed()
+            // The style tab also keeps a preview composed behind the detail page.
+            val detail = hasAnyAncestor(hasTestTag("$tag-page"))
+            val preview = composeRule.onNode(detail and hasTestTag("icon-style-preview"))
+            preview.assertIsDisplayed()
             val slider = composeRule.onNodeWithTag(tag).performScrollTo()
-            val previewBottom = composeRule.onNodeWithTag("pinned-preview-host").fetchSemanticsNode().boundsInRoot.bottom
+            val previewBottom = composeRule.onNode(detail and hasTestTag("pinned-preview-host")).fetchSemanticsNode().boundsInRoot.bottom
             assertTrue("The pinned preview is above the controls", previewBottom <= slider.fetchSemanticsNode().boundsInRoot.top)
             slider.performSemanticsAction(SemanticsActions.SetProgress) { it(value.toFloat()) }
             slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo,
                 ProgressBarRangeInfo(value.toFloat(), 0f..100f)))
             composeRule.waitUntil(5_000) {
-                composeRule.onNodeWithTag("icon-style-preview").fetchSemanticsNode()
+                preview.fetchSemanticsNode()
                     .config[SemanticsProperties.StateDescription].contains(strings.iconBorderSize)
             }
-            composeRule.onNodeWithTag("icon-style-preview").assert(SemanticsMatcher.expectValue(
+            preview.assert(SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription, strings.iconRoundness + ": ${ConfigManager.getIconRoundnessPercentFromUi()}%, " +
                     strings.iconSize + ": ${ConfigManager.getIconSizePercentFromUi()}%, " +
                     strings.iconBorderSize + ": ${Math.round(ConfigManager.getGeneratedIconBorderRatioFromUi() * 100)}%, " +
@@ -492,4 +499,17 @@ class IconStylePreferencesComposeTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun updateState() = updateField("mutableState").get(null) as MutableStateFlow<UpdateState>
+}
+
+/** Scroll past the floating bar as well as the list boundary before a touch click. */
+internal fun SemanticsNodeInteractionsProvider.revealStyleRow(tag: String): SemanticsNodeInteraction {
+    val row = onNodeWithTag(tag).performScrollTo()
+    val barTop = onNodeWithTag("main-navigation").fetchSemanticsNode().boundsInRoot.top
+    val overlap = row.fetchSemanticsNode().boundsInRoot.bottom - barTop
+    if (overlap > 0f) {
+        onNode(hasTestTag("kernel-page-scroll") and hasAnyAncestor(hasTestTag("main-page-1")))
+            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, overlap) }
+    }
+    assertTrue("The tap target must clear the floating bar", row.fetchSemanticsNode().boundsInRoot.center.y < barTop)
+    return row.assertIsDisplayed()
 }
