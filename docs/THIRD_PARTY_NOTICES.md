@@ -60,9 +60,9 @@ MonoIcon 的开关和滑块参考了 Kyant0 的 AndroidLiquidGlass 示例，使�
 
 MonoIcon’s switches and sliders use the track sampling approach demonstrated in Kyant0’s AndroidLiquidGlass [LiquidToggle](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidToggle.kt) and [LiquidSlider](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidSlider.kt) examples. [Apache-2.0 licence](licenses/Apache-2.0.txt)
 
-首页的状态配色与分层图标参考了 FlClash 的[状态卡](https://github.com/concord-net/FlClash/blob/75e06dad8d33cb9967868e1c9e45e313b7fc7b99/lib/views/dashboard/widgets/status_card.dart)和[状态徽标](https://github.com/concord-net/FlClash/blob/75e06dad8d33cb9967868e1c9e45e313b7fc7b99/lib/views/dashboard/widgets/status_badge.dart)。底栏的悬浮布局和底部渐隐参考了 LoveIwara 的[浮动标签栏](https://github.com/FoxSensei001/LoveIwara/blob/397336b260424f9582524e4f42a8b6729f561b04/lib/app/ui/widgets/glass/glass_floating_tab_bar.dart)和[边缘渐变](https://github.com/FoxSensei001/LoveIwara/blob/397336b260424f9582524e4f42a8b6729f561b04/lib/app/ui/widgets/glass/edge_fade_scrim.dart)。
+底栏的悬浮布局和底部渐隐参考了 LoveIwara 的[浮动标签栏](https://github.com/FoxSensei001/LoveIwara/blob/397336b260424f9582524e4f42a8b6729f561b04/lib/app/ui/widgets/glass/glass_floating_tab_bar.dart)和[边缘渐变](https://github.com/FoxSensei001/LoveIwara/blob/397336b260424f9582524e4f42a8b6729f561b04/lib/app/ui/widgets/glass/edge_fade_scrim.dart)。
 
-FlClash’s dashboard and status badges informed the home card. LoveIwara’s floating tabs and edge fade informed the navigation layout. MonoIcon implements these visual ideas in Compose without bundling either Flutter project’s code or assets.
+LoveIwara’s floating tabs and edge fade informed the navigation layout. MonoIcon implements these visual ideas in Compose without bundling LoveIwara’s code or assets.
 
 ## Miuix 与 Material 图标（Miuix and Material icons）
 

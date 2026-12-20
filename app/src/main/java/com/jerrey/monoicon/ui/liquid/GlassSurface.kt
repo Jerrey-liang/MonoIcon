@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
@@ -34,19 +33,15 @@ internal fun LiquidBarButton(
     val surface = MiuixTheme.colorScheme.surfaceContainer
     IconButton(
         onClick = onClick,
-        modifier = modifier.glassSurface(LocalBarBackdrop.current, CircleShape, surface, toolbar = true),
+        modifier = modifier.barButtonGlass(LocalBarBackdrop.current, surface),
         enabled = enabled,
         holdDownState = holdDownState,
         content = content,
     )
 }
 
-internal fun Modifier.glassSurface(
-    backdrop: Backdrop?,
-    shape: Shape,
-    surface: Color,
-    toolbar: Boolean = false,
-): Modifier {
+private fun Modifier.barButtonGlass(backdrop: Backdrop?, surface: Color): Modifier {
+    val shape = CircleShape
     val dark = surface.luminance() < 0.5f
     val edge = Brush.linearGradient(
         0f to Color.White.copy(if (dark) 0.46f else 0.95f),
@@ -69,12 +64,11 @@ internal fun Modifier.glassSurface(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            blur(if (toolbar) 6.dp.toPx() else 2.dp.toPx())
+            blur(6.dp.toPx())
             lens(10.dp.toPx(), 9.dp.toPx(), depthEffect = true)
         },
         onDrawSurface = {
-            // Page text may pass behind the toolbar. The logo samples only its own artwork.
-            drawRect(surface, alpha = if (toolbar) 0.7f else 0.33f)
+            drawRect(surface, alpha = 0.7f)
             drawRect(sheen)
         },
     )

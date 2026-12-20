@@ -58,11 +58,8 @@ import androidx.test.runner.lifecycle.Stage
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
-import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.MonoIconApp
 import com.jerrey.monoicon.ui.UiLanguage
-import com.jerrey.monoicon.ui.screens.HomeLabels
-import com.jerrey.monoicon.ui.screens.HomeStatusCard
 import com.jerrey.monoicon.ui.screens.WallpaperColorSourceStrings
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
@@ -80,8 +77,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 /** Navigation regression coverage for KernelSU's four-page Miuix pager. */
@@ -151,31 +146,6 @@ class SettingsScreenComposeTest {
         assertTrue(bounds.zipWithNext().all { (a, b) -> a.right <= b.left })
         tab(strings.runtimeDiagnostics).performTouchInput { click() }
         assertNavigation(strings, selectedIndex = 2)
-    }
-
-    @Test
-    fun homeStatusSeparatesActivationFromTheMasterSwitch() {
-        val strings = currentStrings()
-        val labels = HomeLabels(strings.uiLanguage)
-        val active = mutableStateOf(false)
-        val enabled = mutableStateOf(true)
-        val theme = ThemeController()
-        composeRule.setContent {
-            MiuixTheme(controller = theme) {
-                CompositionLocalProvider(LocalStrings provides strings) {
-                    HomeStatusCard(active.value, enabled.value, labels)
-                }
-            }
-        }
-        composeRule.onNodeWithText(strings.inactive).assertIsDisplayed()
-        composeRule.onNodeWithText(labels.activateHint).assertIsDisplayed()
-        composeRule.runOnIdle { active.value = true }
-        composeRule.onNodeWithText(labels.working).assertIsDisplayed()
-        composeRule.onNodeWithText(labels.activateHint).assertDoesNotExist()
-        composeRule.runOnIdle { enabled.value = false }
-        composeRule.onNodeWithText(labels.moduleDisabled, substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText(labels.working).assertDoesNotExist()
-        composeRule.onNodeWithTag("home-status-hero").assertHasNoClickAction()
     }
 
     @Test
