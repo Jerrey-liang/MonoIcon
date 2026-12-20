@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.runtime.Composable
@@ -24,7 +23,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,8 +30,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -42,12 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
@@ -114,23 +109,12 @@ internal fun IconSourcePriority(
                             )
                         },
                     )
-                    val enabled = source in chain.enabled
-                    val toggle: (Boolean) -> Unit = { onChange(chain.withEnabled(source, it)) }
-                    BasicComponent(
+                    LiquidSwitchPreference(
                         title = words.sourceName(source),
                         insideMargin = PaddingValues(start = 6.dp, end = PageSpacing.cardStart, top = 4.dp, bottom = 4.dp),
-                        modifier = Modifier.weight(1f).testTag("$sourceTag-toggle").toggleable(
-                            value = enabled,
-                            role = Role.Switch,
-                            onValueChange = toggle,
-                        ),
-                        endActions = {
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = toggle,
-                                modifier = Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {},
-                            )
-                        },
+                        modifier = Modifier.weight(1f).testTag("$sourceTag-toggle"),
+                        checked = source in chain.enabled,
+                        onCheckedChange = { onChange(chain.withEnabled(source, it)) },
                     )
                 }
             }

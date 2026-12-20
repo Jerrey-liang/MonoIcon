@@ -27,6 +27,7 @@ import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.settings.LauncherIconPreference
 import com.jerrey.monoicon.ui.settings.SendLogDialog
 import com.jerrey.monoicon.ui.settings.settingsText
@@ -34,7 +35,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -74,7 +74,7 @@ fun ModuleSettingsScreen(
                     logi("MonoIcon.Settings", "language=${option.id}")
                 },
             )
-            SwitchPreference(
+            LiquidSwitchPreference(
                 title = settingsText("settings_hide_launcher_icon"),
                 summary = settingsText("settings_hide_launcher_icon_summary"),
                 startAction = { SettingsIcon(Icons.Rounded.VisibilityOff) },

@@ -22,11 +22,11 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.uiLanguage
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -156,7 +156,7 @@ fun IconStyleParameterScreen(parameter: IconStyleParameter, onBack: () -> Unit) 
                     },
                 )
                 if (parameter == IconStyleParameter.ROUNDNESS) {
-                    SwitchPreference(
+                    LiquidSwitchPreference(
                         title = words.artworkFollowIconRoundness,
                         summary = (if (artworkFollowRoundness) words.artworkFollowIconSummary else words.artworkIndependentSummary) + "\n${words.generatedBorderOnly}",
                         checked = artworkFollowRoundness,

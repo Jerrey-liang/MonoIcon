@@ -54,6 +54,12 @@ MonoIcon downloads the foreground and background layers from the Perfect Icons C
 
 The Material 2025 and Material Design 3 colour implementations derive from Google's Material Color Utilities (2025 and 2021 specifications) and retain its Apache-2.0 copyright notices in the source files. [Upstream project](https://github.com/material-foundation/material-color-utilities) [Apache-2.0 licence](licenses/Apache-2.0.txt)
 
+## Liquid Glass 控件（Liquid Glass controls）
+
+MonoIcon 的开关和滑块参考了 Kyant0 的 AndroidLiquidGlass 示例，使用 Miuix 的图层采样和 MonoIcon 现有的折射着色器绘制滑钮。
+
+MonoIcon’s switches and sliders use the track sampling approach demonstrated in Kyant0’s AndroidLiquidGlass [LiquidToggle](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidToggle.kt) and [LiquidSlider](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidSlider.kt) examples. [Apache-2.0 licence](licenses/Apache-2.0.txt)
+
 ## Miuix 与 Material 图标（Miuix and Material icons）
 
 Miuix libraries, adapted Miuix example liquid-glass helpers and Material icons are distributed under their upstream Apache-2.0 terms. The adapted source files retain their attributions. [Miuix](https://github.com/compose-miuix-ui/miuix) [Material icons](https://github.com/google/material-design-icons) [Apache-2.0 licence](licenses/Apache-2.0.txt)
