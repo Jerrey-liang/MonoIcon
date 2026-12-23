@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
 import androidx.core.content.edit
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.logw
@@ -17,13 +15,11 @@ import com.jerrey.monoicon.theme.archive.ThemeArchiveConflictException
 import com.jerrey.monoicon.theme.archive.ThemeArchiveInstaller
 import com.jerrey.monoicon.theme.archive.ThemeArchiveResult
 import com.jerrey.monoicon.theme.archive.ThemeArchiveStatus
-import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** App-process owner. Job work items survive process death and are acknowledged after commit. */
 internal object HyperOs4ThemeSync {
@@ -40,8 +36,6 @@ internal object HyperOs4ThemeSync {
     private const val MODULE_SWITCH = "module-switch"
     private const val RECOVER = "recover"
     private const val ADOPT = "adopt"
-    private const val PERFECT_ICONS = "perfect-icons"
-    private const val APPLIED_PERFECT_ICONS = "appliedPerfectIcons"
     private const val PREFS = "hyperos4-theme-sync"
     private const val PENDING_ICON_REFRESH = "pendingIconRefresh"
     private const val JOB = 0x4d495448
@@ -51,7 +45,6 @@ internal object HyperOs4ThemeSync {
     val progress = mutableProgress.asStateFlow()
     private val mutableConflict = MutableStateFlow(false)
     private val mutableRecoverable = MutableStateFlow(false)
-    private val perfectIconsSyncQueued = AtomicBoolean(false)
     val canRecoverOriginal = mutableRecoverable.asStateFlow()
     val status = mutableStatus.asStateFlow()
     val conflict = mutableConflict.asStateFlow()
@@ -59,6 +52,8 @@ internal object HyperOs4ThemeSync {
     fun init(app: Context) {
         if (!HyperOs4Environment.isSupported(app)) return
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Pre-bundle releases tracked downloaded packages. A new APK invalidates its own PNG keys.
+        if (prefs.contains("appliedPerfectIcons")) prefs.edit { remove("appliedPerfectIcons") }
         installTime = runCatching {
             app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0)).lastUpdateTime
         }.getOrDefault(0L)
@@ -88,17 +83,6 @@ internal object HyperOs4ThemeSync {
         }
         WallpaperSourceRepository.addListener {
             if (ConfigManager.xposedService() != null) enqueue(app, STYLE)
-        }
-        PerfectIcons.addListener {
-            if (ConfigManager.xposedService() != null && ConfigManager.isEnabledFromUi() && !conflict.value &&
-                perfectIconsSyncQueued.compareAndSet(false, true)
-            ) {
-                // Coalesce nearby downloads into one archive transaction.
-                Handler(Looper.getMainLooper()).postDelayed({
-                    perfectIconsSyncQueued.set(false)
-                    enqueue(app, PERFECT_ICONS)
-                }, 1500L)
-            }
         }
         if (ConfigManager.xposedService() != null) enqueue(app, STYLE)
     }
@@ -249,7 +233,6 @@ internal object HyperOs4ThemeSync {
         remove("needsScan")
         remove("pausedByValidation")
         remove(VALIDATION_RESULT)
-        remove(APPLIED_PERFECT_ICONS)
     }
 
     /** Serialized by the JobService executor. Interrupted deliveries stay pending. */
@@ -368,12 +351,8 @@ internal object HyperOs4ThemeSync {
             }
             at(ThemeSyncStage.READ_WALLPAPER) { WallpaperSourceRepository.refreshAndAwait(context, force = WALLPAPER in requests) }
             val signature = at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }
-            val perfectPackages = at(ThemeSyncStage.PREPARE_RENDER) { PerfectIcons.cachedPackages(context) }
-            val previouslyAvailable = prefs.getStringSet(APPLIED_PERFECT_ICONS, emptySet()).orEmpty()
-            // Compare persistent cache state so an interrupted process can recover a completed download.
-            val packages = (intents.asSequence().filter { it.action == PACKAGE }
-                .mapNotNull { it.getStringExtra("package") }.toSet()) +
-                (perfectPackages - previouslyAvailable) + (previouslyAvailable - perfectPackages)
+            val packages = intents.asSequence().filter { it.action == PACKAGE }
+                .mapNotNull { it.getStringExtra("package") }.toSet()
             val fullScan = at(ThemeSyncStage.SAVE_SYNC_STATE) {
                 needsReconcile(context) || state != ThemeArchiveStatus.ACTIVE || SCAN in requests ||
                     ADOPT in requests || prefs.getString("signature", null) != signature ||
@@ -396,7 +375,7 @@ internal object HyperOs4ThemeSync {
                 var archiveRefreshed = false
                 if (updateArchive) {
                     val icons = at(ThemeSyncStage.RENDER_ICONS) {
-                        HyperOs4ThemeRenderer.render(context, directory, plan, perfectPackages, ::current)
+                        HyperOs4ThemeRenderer.render(context, directory, plan, ::current)
                     } ?: return interrupted("Stopped during icon rendering")
                     if (!current()) return interrupted("Job stopped or module disabled before installation")
                     if (signature != at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }) {
@@ -417,7 +396,6 @@ internal object HyperOs4ThemeSync {
                 at(ThemeSyncStage.SAVE_SYNC_STATE) {
                     prefs.save {
                         putString("signature", signature)
-                        putStringSet(APPLIED_PERFECT_ICONS, perfectPackages)
                         if (plan.full) remove("needsScan")
                     }
                     finishIconRefresh(prefs, pendingRefresh)

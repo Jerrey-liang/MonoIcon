@@ -9,14 +9,12 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.BitmapDrawable
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.loge
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
-import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import io.github.libxposed.api.XposedInterface
@@ -243,9 +241,7 @@ internal object SystemUiIconHooks {
         // Refresh before looking up a finished bitmap: a hit otherwise skips mask generation.
         val preferences = ConfigManager.getEffectiveIconStyle(pkg)
         val colors = PixelMonetColorEngine.getIconColors()
-        val perfectRevision = if (IconSource.PERFECT_ICONS in preferences.sourceChain.enabled)
-            PerfectIcons.revision(pkg) else 0L
-        val key = "$pkg|${width}x$height|$preferences|$perfectRevision|${colors.foreground}|${colors.background}"
+        val key = "$pkg|${width}x$height|$preferences|${colors.foreground}|${colors.background}"
         bitmapCache[key]?.get()?.takeIf { !it.isRecycled }?.let { return it }
 
         val source = rawIconFor(manager, pkg) ?: BitmapDrawable(contextOf(manager)?.resources, original)

@@ -49,7 +49,6 @@ internal object HyperOs4ThemeRenderer {
     @Synchronized
     fun render(
         context: Context, directory: File, plan: ThemeRenderPlan,
-        perfectPackages: Set<String> = PerfectIcons.cachedPackages(context),
         isCurrent: () -> Boolean = { true },
     ): Map<String, Map<String, File>>? {
         if (!isCurrent()) return null
@@ -81,7 +80,6 @@ internal object HyperOs4ThemeRenderer {
             val appearance = settings.appearance(pkg)
             val usesPerfectIcons = IconSource.PERFECT_ICONS in appearance.sourceChain.enabled &&
                 PerfectIcons.isSupported(context, pkg)
-            val perfectRevision = PerfectIcons.UPSTREAM_COMMIT.takeIf { usesPerfectIcons && pkg in perfectPackages }.orEmpty()
             val stamp = apkStamp(environment, appearance, apk.longVersionCode,
                 apk.lastUpdateTime, app.publicSourceDir, app.splitPublicSourceDirs)
             val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
@@ -93,8 +91,7 @@ internal object HyperOs4ThemeRenderer {
                 recover: () -> Drawable? = { null },
                 load: () -> Drawable,
             ): File? {
-                val retryPerfect = packageDefault && usesPerfectIcons && perfectRevision.isEmpty()
-                return cache.png(pkg, key, force = redraw || retryPerfect) { file ->
+                return cache.png(pkg, key, force = redraw) { file ->
                     val raw = try {
                         load()
                     } catch (failure: Exception) {
@@ -118,17 +115,16 @@ internal object HyperOs4ThemeRenderer {
             val packageIcon: File?
             try {
                 // An explicit launcher activity can have different artwork from the application.
-                // Keep its usual package fallback until Perfect Icons actually resolves.
+                // Keep the activity fallback if the bundled package artwork is unusable.
                 packageIcon = if (usesPerfectIcons && !PackageIconEligibility.usesApplicationIcon(primary)) {
-                    val key = digest(pkg, "package", stamp, perfectRevision, app.icon.toString(), app.theme.toString())
+                    val key = digest(pkg, "package", stamp, app.icon.toString(), app.theme.toString())
                     renderPng(pkg, key, packageDefault = true, perfectOnly = true) { icons.value.applicationDrawable() }
                 } else null
                 for (activity in activities) {
                     if (!isCurrent()) return null
                     val cls = activity.name
                     val packageDefault = PackageIconEligibility.usesApplicationIcon(activity)
-                    val revision = if (packageDefault) perfectRevision else ""
-                    val key = digest(pkg, cls, stamp, revision, activity.iconResource.toString(), activity.themeResource.toString())
+                    val key = digest(pkg, cls, stamp, packageDefault.toString(), activity.iconResource.toString(), activity.themeResource.toString())
                     val png = renderPng("$pkg/$cls", key, packageDefault,
                         recover = { pm.getDrawable(pkg, activity.iconResource, app) }) { icons.value.drawable(activity) }
                         ?: continue
@@ -158,7 +154,7 @@ internal object HyperOs4ThemeRenderer {
                 touchscreen, keyboard, keyboardHidden, hardKeyboardHidden, navigation, navigationHidden,
                 fontScale, fontWeightAdjustment, grammaticalGender).joinToString("/")
         }
-        return digest("monoicon-theme-192-v1", Build.FINGERPRINT, module.longVersionCode.toString(),
+        return digest("monoicon-theme-192-v2", PerfectIcons.UPSTREAM_COMMIT, Build.FINGERPRINT, module.longVersionCode.toString(),
             module.lastUpdateTime.toString(), qualifiers, settings.style.theme, settings.style.engine,
             settings.style.variant, settings.foreground.toString(), settings.background.toString())
     }

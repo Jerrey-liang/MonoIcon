@@ -120,7 +120,7 @@ class AospMonochromeMaskStrategy(
         val name = identity ?: return null
         if (!(packageDefault ?: PackageIconEligibility.isPackageDefault(context, name))) return null
         val packageName = name.substringBefore('/')
-        val mask = PerfectIcons.mask(context, packageName, size.coerceIn(96, 512), readStored = apkRenderSize != null)
+        val mask = PerfectIcons.mask(context, packageName, size.coerceIn(96, 512))
             ?: return null
         return usableMask(mask, MaskStrategy.SOURCE_PERFECT_ICONS)
     }

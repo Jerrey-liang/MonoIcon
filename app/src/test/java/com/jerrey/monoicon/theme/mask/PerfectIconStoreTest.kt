@@ -4,15 +4,12 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.util.Base64
 
 class PerfectIconStoreTest {
-    @get:Rule val temporary = TemporaryFolder()
 
     // Synthetic solid PNGs of different dimensions. Git hash-object includes the blob header.
     private val bg = Base64.getDecoder().decode(
@@ -32,28 +29,48 @@ class PerfectIconStoreTest {
         assertThrows(IllegalArgumentException::class.java) { read("pinned\n$line\n$line") }
     }
 
-    @Test fun readsBothOriginalLayersAndChecksTheirOrderAndHash() {
-        val file = File(temporary.root, "revision/com.Example.pair")
-        PerfectIconStore.publish(file, PerfectIconStore.Layers(bg, fg))
-        val decoded = file.inputStream().use { PerfectIconStore.read(it, entry) }
-        assertArrayEquals(bg, decoded.background)
-        assertArrayEquals(fg, decoded.foreground)
-        assertEquals(listOf(file.name), file.parentFile!!.list()!!.toList())
-        val reversed = PerfectIconEntry(entry.foreground, entry.background)
-        assertThrows(IOException::class.java) { file.inputStream().use { PerfectIconStore.read(it, reversed) } }
-        val changed = file.readBytes().apply { this[lastIndex - 20] = (this[lastIndex - 20] + 1).toByte() }
-        assertThrows(IOException::class.java) { PerfectIconStore.read(changed.inputStream(), entry) }
+    @Test fun readsBundledLayersAndRejectsWrongOrderOrCorruption() {
+        val images = mapOf("perfect-icons/layers/${entry.background}.icon" to bg,
+            "perfect-icons/layers/${entry.foreground}.icon" to fg)
+        val result = PerfectIconStore.read(entry) { images.getValue(it).inputStream() }
+        assertArrayEquals(bg, result.background)
+        assertArrayEquals(fg, result.foreground)
+        assertThrows(IOException::class.java) { PerfectIconStore.read(entry) { fg.inputStream() } }
+        val changed = bg.copyOf().apply { this[lastIndex - 20] = (this[lastIndex - 20] + 1).toByte() }
+        assertThrows(IOException::class.java) { PerfectIconStore.read(entry) { changed.inputStream() } }
     }
 
-    @Test fun rejectsPartialOversizedAndTrailingDataBeforePublishingItToRenderers() {
-        val file = temporary.newFile()
-        PerfectIconStore.publish(file, PerfectIconStore.Layers(bg, fg))
-        val bytes = file.readBytes()
-        listOf(bytes.copyOf(7), bytes.copyOf(bytes.size - 1), bytes + 0.toByte(),
-            bytes.copyOf().apply { this[4] = 0x7f }).forEach { bad ->
-            assertThrows(IOException::class.java) { PerfectIconStore.read(bad.inputStream(), entry) }
+    @Test fun rejectsInvalidOrOversizedLayersAndNonCatalogPaths() {
+        for (bad in listOf(bg.copyOf(7), bg.copyOf(bg.size - 1), bg + 0.toByte(),
+            bg.copyOf().apply { this[16] = 1 }, ByteArray(PerfectIconStore.MAX_LAYER_BYTES + 1))) {
+            assertThrows(IOException::class.java) { PerfectIconStore.read(entry) { bad.inputStream() } }
         }
-        val oversized = bg.copyOf().apply { this[16] = 1 }
-        assertThrows(IOException::class.java) { PerfectIconStore.validate(oversized, entry.background) }
+        assertThrows(IllegalArgumentException::class.java) {
+            PerfectIconStore.read(entry.copy(background = "../a")) { error("Invalid path was opened") }
+        }
+    }
+
+    @Test fun pinnedCatalogResolvesEveryOriginalLayerOffline() {
+        val assets = File("src/main/assets")
+        val catalog = File(assets, "perfect-icons/packages.tsv").bufferedReader().use {
+            PerfectIconStore.readCatalog(it, PerfectIcons.UPSTREAM_COMMIT)
+        }
+        assertEquals(2363, catalog.size)
+        val files = mutableSetOf<String>()
+        for (entry in catalog.values) {
+            PerfectIconStore.read(entry) { name ->
+                files.add(name)
+                File(assets, name).inputStream()
+            }
+        }
+        val expected = File(assets, "perfect-icons/layers").listFiles()!!.map { it.relativeTo(assets).path }.toSet()
+        assertEquals(expected, files)
+        val webp = File(assets, "perfect-icons/layers/${catalog.getValue("com.twitter.android").foreground}.icon")
+        val bytes = webp.readBytes()
+        assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
+        assertThrows(IOException::class.java) {
+            bytes[26] = 1
+            PerfectIconStore.validate(bytes, catalog.getValue("com.twitter.android").foreground)
+        }
     }
 }

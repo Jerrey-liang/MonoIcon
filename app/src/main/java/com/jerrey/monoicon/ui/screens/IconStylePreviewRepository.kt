@@ -15,7 +15,6 @@ import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
-import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +43,6 @@ object IconStylePreviewRepository {
         val identity: String,
         val chain: IconSourceChain,
         val appVersion: Long,
-        val perfectRevision: Long?,
     )
     private val previews = object : LruCache<PreviewKey, IconStyleExample>(4 * 1024 * 1024) {
         override fun sizeOf(key: PreviewKey, value: IconStyleExample): Int = value.bitmap.allocationByteCount
@@ -117,7 +115,7 @@ object IconStylePreviewRepository {
             currentCoroutineContext().ensureActive()
             val original = appContext.getDrawable(resource) ?: continue
             val identity = "framework:$resource"
-            val key = PreviewKey(identity, sourceChain, 0, null)
+            val key = PreviewKey(identity, sourceChain, 0)
             examples += previews.get(key) ?: resolveExample(maskStrategy, original, identity, null, packageDefault = false)
                 .also { previews.put(key, it) }
         }
@@ -177,19 +175,13 @@ object IconStylePreviewRepository {
         val pm = context.packageManager
         val packageDefault = activity?.let(PackageIconEligibility::usesApplicationIcon) ?: (identity == pkg)
         val version = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)).lastUpdateTime
-        val perfectIndex = if (packageDefault) chain.enabledInOrder.indexOf(IconSource.PERFECT_ICONS) else -1
-        val perfectRevision = if (perfectIndex >= 0) PerfectIcons.revision(pkg) else null
-        val key = PreviewKey(identity, chain, version, perfectRevision)
+        val key = PreviewKey(identity, chain, version)
         val cached = previews.get(key)
         if (cached != null) return cached.copy(label = label)
 
         val original = LawniconsAppsRepository.loadSourceIcon(pm, pkg, activity)
         val example = resolveExample(strategy, original, identity, label, packageDefault)
-        val selectedIndex = example.iconSource?.let(chain.enabledInOrder::indexOf) ?: -1
-        val perfectMayReplace = perfectIndex >= 0 && (selectedIndex < 0 || selectedIndex > perfectIndex) &&
-            PerfectIcons.isSupported(context, pkg)
-        // Retry a supported pair on the next preview load if a download has yet to succeed.
-        if (!perfectMayReplace) previews.put(key, example)
+        previews.put(key, example)
         return example
     }
 
