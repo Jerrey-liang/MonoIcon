@@ -26,6 +26,18 @@ internal data class ThemeSyncReport(
     val stage: ThemeSyncStage? = null,
     val cause: String = "",
 ) {
+    /** A later manual request owns the pending status. A safety interlock still applies to all jobs. */
+    fun canPublish(request: String?, pending: String?): Boolean {
+        if (pending == null) return true
+        return when (state) {
+            // A successful job removes its matching request before publishing.
+            "active", "inactive" -> false
+            "conflict", "rejected" -> true
+            // Delivery errors can occur before a batch and its request can be read.
+            else -> stage == ThemeSyncStage.DELIVER_JOB || pending == request
+        }
+    }
+
     fun encode(): String = listOfNotNull(state, stage?.let { "$STAGE_PREFIX${it.name}" },
         cause.takeIf(String::isNotBlank)).joinToString("\n")
 

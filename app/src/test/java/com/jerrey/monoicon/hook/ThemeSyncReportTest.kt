@@ -33,6 +33,31 @@ class ThemeSyncReportTest {
                         paused: Boolean = false) =
         ThemeSyncSnapshot.restore(value, time, saved, 10, false, conflict, paused)
 
+    @Test fun anOlderCompletionOrFailureCannotReplaceANewerRefreshStatus() {
+        for (result in listOf(
+            ThemeSyncReport("error", ThemeSyncStage.SCHEDULE),
+            ThemeSyncReport("error", ThemeSyncStage.CHECK_ARCHIVE),
+            ThemeSyncReport("refresh", ThemeSyncStage.REFRESH_ICONS),
+            ThemeSyncReport("refresh", ThemeSyncStage.REFRESH_LARGE_ICONS),
+            ThemeSyncReport("interrupted", ThemeSyncStage.RENDER_ICONS),
+        )) {
+            assertFalse(result.canPublish(request = "old", pending = "new"))
+            assertFalse(result.canPublish(request = null, pending = "new"))
+            assertTrue(result.canPublish(request = "new", pending = "new"))
+            assertTrue(result.canPublish(request = null, pending = null))
+        }
+        for (state in listOf("active", "inactive")) {
+            assertFalse(ThemeSyncReport(state).canPublish(request = "old", pending = "new"))
+            assertTrue(ThemeSyncReport(state).canPublish(request = "old", pending = null))
+        }
+    }
+
+    @Test fun pendingRequestsDoNotConcealSafetyInterlocksOrDeliveryFailures() {
+        assertTrue(ThemeSyncReport("conflict").canPublish(request = "old", pending = "new"))
+        assertTrue(ThemeSyncReport("rejected").canPublish(request = null, pending = "new"))
+        assertTrue(ThemeSyncReport("error", ThemeSyncStage.DELIVER_JOB).canPublish(request = null, pending = "new"))
+    }
+
     @Test fun staleStatusFromEarlierInstallationAndUnversionedErrorsAreDiscarded() {
         assertEquals("waiting", restore("error\nInvalid theme component name", time = 0).report.state)
         assertEquals("waiting", restore("error\nInvalid theme component name").report.state)
