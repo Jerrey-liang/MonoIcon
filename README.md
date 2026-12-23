@@ -56,6 +56,10 @@ HyperOS 4 的「刷新桌面图标」会重新生成所有可见桌面应用的 
 
 反馈时请附上机型、系统版本、桌面版本、MonoIcon 和 LSPosed 版本、复现步骤及实际表现。若涉及 HyperOS 4 同步，请附上诊断中的同步阶段和原因。若涉及大图标，也请注明图标尺寸和系统主题。 [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
 
+## 构建未签名的 Debug APK
+
+使用 JDK 21 和项目指定的 Android SDK、NDK 与 CMake，运行 `bash gradlew -Pmonoicon.unsignedDebug=true :app:assembleDebug`。输出文件为 `app/build/outputs/apk/debug/app-debug-unsigned.apk`。安装前需自行签名，覆盖已有安装时需使用相同的签名证书。省略该参数时保留默认的 Debug 签名。
+
 ## 许可
 
 MonoIcon 采用 **GPL-3.0-or-later**。 [项目许可声明](docs/LICENSE) [许可证全文](LICENSE) [第三方许可与署名](docs/THIRD_PARTY_NOTICES.md)
@@ -118,6 +122,10 @@ On HyperOS 4, **Refresh launcher icons** rebuilds the PNGs for every visible lau
 - On HyperOS 3, startup protection may disable the module if the launcher fails to start. To retry, turn **Enable module** back on and select **Restart scope**.
 
 When reporting an issue, include your device model, OS and launcher versions, MonoIcon and LSPosed versions, steps to reproduce and what happened. For HyperOS 4 sync issues, include the stage and cause from Diagnostics. For large icon issues, include the icon size and system theme. [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
+
+### Build an unsigned debug APK
+
+With JDK 21 and the configured Android SDK, NDK and CMake, run `bash gradlew -Pmonoicon.unsignedDebug=true :app:assembleDebug`. Sign `app/build/outputs/apk/debug/app-debug-unsigned.apk` before installing it. Updating an existing installation requires the same signing certificate. Omitting the property keeps normal debug signing.
 
 ### Licence
 
