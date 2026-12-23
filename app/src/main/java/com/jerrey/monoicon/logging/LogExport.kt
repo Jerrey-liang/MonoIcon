@@ -2,6 +2,10 @@ package com.jerrey.monoicon.logging
 
 import android.content.Context
 import android.net.Uri
+import com.jerrey.monoicon.hook.HookDiagnostics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Writes the runtime log to a user-chosen document (Phase 14).
@@ -19,6 +23,17 @@ object LogExport {
 
     /** Timestamped name the picker pre-fills. */
     fun suggestedFileName(): String = LogStore.exportFileName()
+
+    /** A host that is starting or unavailable must not prevent local log export. */
+    suspend fun collectHostLogs(context: Context) = withContext(Dispatchers.IO) {
+        try {
+            HookDiagnostics.collectRecentLogs(context.applicationContext)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            logw("MonoIcon.Log", "Host logs unavailable. Exporting local history", failure)
+        }
+    }
 
     /**
      * Copies the current log into [uri].

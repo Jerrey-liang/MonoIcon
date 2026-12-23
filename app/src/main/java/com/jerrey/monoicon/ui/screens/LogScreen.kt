@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +27,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.jerrey.monoicon.logging.LogExport
 import com.jerrey.monoicon.logging.LogStore
 import com.jerrey.monoicon.ui.LocalStrings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -51,7 +55,7 @@ fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
     val strings = LocalStrings.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var lines by remember { mutableStateOf(visibleLines()) }
+    var lines by remember { mutableStateOf(LogStore.visibleLines()) }
 
     // Poll the store's revision counter rather than subscribing to it, so the
     // store stays free of any Compose dependency and can run in the launcher
@@ -59,29 +63,34 @@ fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
     LaunchedEffect(lifecycleOwner, isActive) {
         if (!isActive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { LogExport.collectHostLogs(context) }
             var renderedRevision = -1L
             while (true) {
                 val revision = LogStore.revision()
                 if (revision != renderedRevision) {
                     renderedRevision = revision
-                    lines = visibleLines()
+                    lines = LogStore.visibleLines()
                 }
                 delay(POLL_INTERVAL_MS)
             }
         }
     }
 
+    val scope = rememberCoroutineScope()
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(LogExport.MIME_TYPE)
     ) { uri ->
         // A null uri is the user cancelling the picker — nothing to report.
         if (uri == null) return@rememberLauncherForActivityResult
-        val ok = LogExport.writeTo(context, uri)
-        Toast.makeText(
-            context,
-            if (ok) strings.logsExportDone else strings.logsExportFailed,
-            Toast.LENGTH_SHORT,
-        ).show()
+        scope.launch {
+            LogExport.collectHostLogs(context)
+            val ok = withContext(Dispatchers.IO) { LogExport.writeTo(context, uri) }
+            Toast.makeText(
+                context,
+                if (ok) strings.logsExportDone else strings.logsExportFailed,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     Column(
@@ -106,18 +115,6 @@ fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
 
         LogLines(lines = lines, emptyText = strings.logsEmpty)
     }
-}
-
-/**
- * The most recent entries, oldest first.
- *
- * Only the tail is rendered — a long session can hold far more than a user
- * will scroll through, and the export always writes the complete history.
- */
-private fun visibleLines(): List<String> {
-    val entries = LogStore.snapshot()
-    val start = (entries.size - LogStore.MAX_VISIBLE_ENTRIES).coerceAtLeast(0)
-    return entries.subList(start, entries.size).map { LogStore.format(it) }
 }
 
 @Composable

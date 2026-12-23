@@ -7,9 +7,12 @@ internal object ThemeIconRefresh {
         broadcast: () -> Unit,
         warn: (String, Throwable) -> Unit,
         resolve: (String) -> Class<*> = { Class.forName(it) },
+        trace: (String) -> Unit = {},
     ): String? {
         fun attempt(operation: String, action: () -> Unit): Throwable? =
-            runCatching(action).exceptionOrNull()?.let { error ->
+            runCatching(action).onSuccess {
+                runCatching { trace("$operation succeeded") }
+            }.exceptionOrNull()?.let { error ->
                 val cause = (error as? InvocationTargetException)?.targetException ?: error
                 warn(operation, cause)
                 cause

@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import com.jerrey.monoicon.cache.CacheManager
+import com.jerrey.monoicon.logging.LogcatLogger
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logi
+import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.mask.MiuiIconShapeCompat
 import com.jerrey.monoicon.theme.render.IconShape
@@ -70,10 +74,11 @@ object ConfigManager {
     private const val KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS = "generated_artwork_follow_icon_roundness"
     private const val KEY_NOTIFICATION_ICONS = "notification_icons"
     private const val KEY_LANGUAGE = "ui_language"
+    private const val KEY_VERBOSE_LOGGING = "verbose_logging"
     private const val KEY_PENDING_REMOTE = "pending_remote_keys"
     private val uiKeys = setOf(
         KEY_ENABLED, KEY_SAFETY_BLOCKED, KEY_THEME_ID, KEY_VARIANT_ID,
-        KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE,
+        KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE, KEY_VERBOSE_LOGGING,
         KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE,
         KEY_ICON_ROUNDNESS, KEY_ICON_SIZE, KEY_GENERATED_ICON_BORDER,
         KEY_GENERATED_ARTWORK_ROUNDNESS, KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS,
@@ -118,6 +123,12 @@ object ConfigManager {
     }
 
     private fun notifyConfigChanged(key: String?) {
+        if (key == null || key == KEY_VERBOSE_LOGGING) {
+            LogcatLogger.setDebugEnabled(readUiBoolean(KEY_VERBOSE_LOGGING, true))
+            logi(TAG, "Detailed logging enabled=${LogcatLogger.isDebugEnabled}")
+            if (key == KEY_VERBOSE_LOGGING) return // Logging must not trigger a new theme sync.
+        }
+        logd(TAG) { "Notify key=${key ?: "service"} listeners=${configListeners.size} bound=${remoteService != null}" }
         if (key == null || key == KEY_WALLPAPER_COLOR_MODE || key == KEY_COLOR_ENGINE_ID) {
             updateUiWallpaperColorSettings()
         }
@@ -126,7 +137,7 @@ object ConfigManager {
         }
         configListeners.forEach { listener ->
             runCatching { listener(key) }
-                .onFailure { android.util.Log.w(TAG, "config listener failed: ${it.message}") }
+                .onFailure { logw(TAG, "config listener failed", it) }
         }
     }
 
@@ -150,6 +161,7 @@ object ConfigManager {
             fallbackPrefs = context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .also { it.edit().putBoolean(KEY_NOTIFICATION_ICONS, true).apply() }
+            LogcatLogger.setDebugEnabled(readUiBoolean(KEY_VERBOSE_LOGGING, true))
             updateUiWallpaperColorSettings()
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
                 override fun onServiceBind(service: XposedService) {
@@ -157,13 +169,13 @@ object ConfigManager {
                         uiRemotePrefs = try {
                             service.getRemotePreferences(PREFS_NAME).also(::reconcileUiPreferences)
                         } catch (t: Throwable) {
-                            android.util.Log.w(TAG, "preference sync failed: ${t.message}")
+                            logw(TAG, "preference sync failed", t)
                             null
                         }
                         mutableServiceState.value = service
                     }
                     notifyConfigChanged(null)
-                    android.util.Log.i(TAG, "XposedService bound")
+                    logi(TAG, "XposedService bound")
                 }
 
                 override fun onServiceDied(service: XposedService) {
@@ -174,13 +186,13 @@ object ConfigManager {
                     }
                     if (changed) {
                         notifyConfigChanged(null)
-                        android.util.Log.i(TAG, "XposedService died")
+                        logi(TAG, "XposedService died")
                     }
                 }
             })
             uiInitRegistrations.incrementAndGet()
         } catch (t: Throwable) {
-            android.util.Log.w(TAG, "init failed: ${t.message}")
+            logw(TAG, "init failed", t)
         }
     }
 
@@ -237,6 +249,10 @@ object ConfigManager {
 
     /** Mirror every setting locally, including writes made while LSPosed is bound. */
     private fun writeUiPreference(key: String, value: Any, editedPackage: String? = null) {
+        logd(TAG) {
+            val summary = if (key == KEY_APP_ICON_OVERRIDES) "package=$editedPackage" else "value=$value"
+            "Saving $key $summary remoteBound=${remoteService != null}"
+        }
         synchronized(uiPrefsLock) {
             val local = fallbackPrefs
             try {
@@ -251,7 +267,7 @@ object ConfigManager {
                     editor.apply()
                 }
             } catch (t: Throwable) {
-                android.util.Log.w(TAG, "local setting write failed for $key: ${t.message}")
+                logw(TAG, "Local setting write failed for $key", t)
             }
             try {
                 uiRemotePreferences()?.let { remote ->
@@ -259,6 +275,7 @@ object ConfigManager {
                         reconcileAppIconOverrides(local.all, remote.all, pendingRemoteKeys()) ?: value
                     } else value
                     remote.edit().putValue(key, syncedValue).apply()
+                    logd(TAG) { "Remote preference saved key=$key" }
                     local?.edit()?.apply {
                         if (editedPackage != null) {
                             putValue(key, syncedValue)
@@ -269,7 +286,7 @@ object ConfigManager {
                 }
             } catch (t: Throwable) {
                 // Keep the local pending marker so a later service bind can replay it.
-                android.util.Log.w(TAG, "remote setting write failed for $key: ${t.message}")
+                logw(TAG, "Remote setting write failed for $key, retry on bind", t)
             }
         }
         notifyConfigChanged(key)
@@ -281,6 +298,7 @@ object ConfigManager {
         val localValues = local.all
         val remoteValues = remote.all
         val pending = pendingRemoteKeys()
+        logd(TAG) { "Synchronizing preferences pending=$pending localKeys=${localValues.size} remoteKeys=${remoteValues.size}" }
         val remoteEditor = remote.edit()
         val localEditor = local.edit()
         for (key in uiKeys) {
@@ -315,6 +333,7 @@ object ConfigManager {
         // Do not discard pending edits if the remote write fails.
         remoteEditor.apply()
         localEditor.remove(KEY_PENDING_REMOTE).remove(KEY_PENDING_APP_PACKAGES).apply()
+        logd(TAG) { "Synchronized preferences sourceChain=${source != null} overrides=${overrides != null}" }
     }
 
     /** Replay offline edits per package, retaining other applications discovered at service bind. */
@@ -382,6 +401,8 @@ object ConfigManager {
      * preferences so the hook processes see the same value.
      */
     fun setLanguage(languageId: String) = writeUiPreference(KEY_LANGUAGE, languageId)
+
+    fun setVerboseLogging(enabled: Boolean) = writeUiPreference(KEY_VERBOSE_LOGGING, enabled)
 
     /** Reads the toggle (UI side; falls back to shared prefs). */
     fun isEnabledFromUi(): Boolean = !isSafetyBlockedFromUi() && readUiBoolean(KEY_ENABLED, true)
@@ -461,13 +482,13 @@ object ConfigManager {
             cachedCircleIconsEnabled.set(appearance.first == 100)
             lastCircleValue = cachedCircleIconsEnabled.get()
             lastCircleRefreshMs.set(now)
-            android.util.Log.i(
+            logi(
                 TAG,
                 "hook-side init, enabled=${cachedEnabled.get()} sources=${cachedIconSourceSettings.defaultChain} " +
                     "circle=${cachedCircleIconsEnabled.get()} notif=true",
             )
         } catch (t: Throwable) {
-            android.util.Log.w(TAG, "initForHooks failed: ${t.message}")
+            logw(TAG, "initForHooks failed", t)
         }
     }
 
@@ -499,9 +520,11 @@ object ConfigManager {
 
     private fun readRemote(): Boolean = try {
         remotePrefsProvider?.invoke()?.let {
+            LogcatLogger.setDebugEnabled(it.getBoolean(KEY_VERBOSE_LOGGING, true))
             !it.getBoolean(KEY_SAFETY_BLOCKED, false) && it.getBoolean(KEY_ENABLED, true)
         } ?: cachedEnabled.get()
     } catch (t: Throwable) {
+        logw(TAG, "Hook setting read failed, retaining enabled=${cachedEnabled.get()}", t)
         cachedEnabled.get()
     }
 
@@ -719,9 +742,9 @@ object ConfigManager {
                 try {
                     CacheManager.clearAll()
                     MiuiIconShapeCompat.invalidateMiuiCaches()
-                    android.util.Log.i(TAG, "icon roundness=$roundness size=$size → icon caches cleared")
+                    logi(TAG, "icon roundness=$roundness size=$size → icon caches cleared")
                 } catch (t: Throwable) {
-                    android.util.Log.w(TAG, "cache clear after geometry change failed: ${t.message}")
+                    logw(TAG, "cache clear after geometry change failed", t)
                 }
             }
         }

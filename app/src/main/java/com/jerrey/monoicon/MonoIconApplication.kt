@@ -3,7 +3,6 @@ package com.jerrey.monoicon
 import android.app.Application
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.LogStore
-import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.loge
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
@@ -21,27 +20,21 @@ import com.jerrey.monoicon.ui.settings.UiPreferences
  *
  * The launcher and SystemUI processes never see this class: LSPosed loads the
  * module APK into them directly, without going through [Application]. Those
- * processes get the in-memory half of [LogStore] and nothing else, which is
- * all they can meaningfully use.
+ * processes keep a bounded diagnostic tail and report it through HookDiagnostics.
  */
 class MonoIconApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
 
+        val fileLogReady = LogStore.install(this)
+        logi(TAG, "MonoIcon v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) debug=${BuildConfig.DEBUG} " +
+            "SDK=${android.os.Build.VERSION.SDK_INT} application created (pid ${android.os.Process.myPid()})")
+        logi(TAG, "file log ${if (fileLogReady) "ready" else "unavailable — memory only"}")
+
+        installCrashLogger()
         UiPreferences.init(this)
         PredictiveBackPreference.apply(this, UiPreferences.state.value.predictiveBack)
-
-        // The hook process turns this on for itself in IconThemeHook, but that
-        // code never runs here — without this line the settings process would
-        // drop every debug entry, and the log page would show lifecycle lines
-        // only. Debug stays off in release builds, where the per-icon
-        // diagnostics are not worth the locking cost.
-        LogcatLogger.setDebugEnabled(BuildConfig.DEBUG)
-
-        val fileLogReady = LogStore.install(this)
-        logi(TAG, "application created (pid ${android.os.Process.myPid()})")
-        logi(TAG, "file log ${if (fileLogReady) "ready" else "unavailable — memory only"}")
 
         // ConfigManager.init binds the SharedPreferences the launcher hook
         // process reads. Doing it here (idempotent — the settings activity still calls
@@ -50,7 +43,6 @@ class MonoIconApplication : Application() {
             .onSuccess { logi(TAG, "config initialised") }
             .onFailure { loge(TAG, "config initialisation failed", it) }
 
-        installCrashLogger()
         LauncherIconPreference.initialize(this)
         PixelMonetColorEngine.init(this)
         com.jerrey.monoicon.hook.HyperOs4ThemeSync.init(this)

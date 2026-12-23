@@ -25,6 +25,29 @@ class ThemeIconRefreshTest {
         assertFalse(ThemeRootMount.unsupportedOption(2, "su: unknown option -x", marker))
     }
 
+    @Test fun refreshTracesReportDeliveredStepsWithoutBecomingProtocolErrors() {
+        val steps = mutableListOf<String>()
+        val failure = ThemeIconRefresh.request(
+            broadcast = {},
+            warn = { name, _ -> fail(name) },
+            resolve = { Api::class.java },
+            trace = {
+                steps += it
+                throw IOException("Diagnostic sink unavailable")
+            },
+        )
+        assertNull(failure)
+        assertEquals(listOf(
+            "IconCustomizer.clearCustomizedIcons succeeded",
+            "ThemeResources.getSystem().resetIcons succeeded",
+            "MiuiConfiguration.sendThemeConfigurationChangeMsg(8) succeeded",
+            "ACTION_THEME_CHANGED broadcast succeeded",
+        ), steps)
+        val traces = steps.joinToString("\n") { ThemeArchiveProtocol.TRACE + it }
+        assertEquals("unavailable", ThemeArchiveProtocol.detail("$traces\nunavailable"))
+        assertEquals("0 1", ThemeArchiveProtocol.reply(0, "$traces\n${ThemeArchiveProtocol.MARKER}0 1", true))
+    }
+
     @Test fun alternateResetAndBestEffortBroadcastDoNotHideConfigurationDelivery() {
         val calls = mutableListOf<String>()
         val errors = mutableMapOf<String, Throwable>()

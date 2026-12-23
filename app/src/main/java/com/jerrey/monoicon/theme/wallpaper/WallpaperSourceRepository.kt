@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,7 @@ enum class WallpaperStatus { LOADING, READY, THUMBNAIL, UNAVAILABLE }
 /** The module process reads Root wallpaper. Hook processes receive seed colors only. */
 object WallpaperSourceRepository {
     internal const val MODULE = "com.jerrey.monoicon"
+    private const val TAG = "MonoIcon.Wallpaper"
     private const val HOME = WallpaperManager.FLAG_SYSTEM
     private const val REFRESH_TTL_MS = 10_000L
     private const val ROOT_RETRY_MS = 5_000L
@@ -134,6 +136,7 @@ object WallpaperSourceRepository {
             val previous = colorOptions
             val options = ColorOptions(mode, engine == IconColorEngineId.ANDROID_WALLPAPER)
             if (previous == options) return
+            logd(TAG) { "Color options $previous -> $options" }
             colorOptions = options
             mutableState.update { snapshot ->
                 val keepSystem = mode != WallpaperColorMode.ROOT_ONLY
@@ -176,15 +179,27 @@ object WallpaperSourceRepository {
     fun refreshAndAwait(context: Context, force: Boolean = false): WallpaperSnapshot {
         init(context)
         val future = requestRefresh(force)
-        if (Looper.myLooper() == Looper.getMainLooper() || Thread.currentThread() === workerThread) return state.value
-        return try {
+        if (Looper.myLooper() == Looper.getMainLooper() || Thread.currentThread() === workerThread) {
+            logd(TAG) { "Nonblocking read, using current wallpaper snapshot" }
+            return state.value
+        }
+        val start = SystemClock.elapsedRealtime()
+        logd(TAG) { "Await wallpaper force=$force mode=${colorOptions.mode} completed=${future?.isDone}" }
+        val snapshot = try {
             future?.get(12, TimeUnit.SECONDS) ?: state.value
-        } catch (_: InterruptedException) {
+        } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
+            logw(TAG, "Wallpaper wait interrupted, using current snapshot", error)
             state.value
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            logw(TAG, "Wallpaper wait failed, using current snapshot", error)
             state.value
         }
+        logd(TAG) {
+            "Wallpaper ready system=${snapshot.systemSeedColors.size} root=${snapshot.rootSeedColors.size} " +
+                "rootLoading=${snapshot.rootColorLoading} elapsedMs=${SystemClock.elapsedRealtime() - start}"
+        }
+        return snapshot
     }
 
     /** Notifies icon consumers on the worker when the effective seed colors change. */
@@ -199,13 +214,16 @@ object WallpaperSourceRepository {
         if (appContext == null) return@synchronized null
         if (pending != null) {
             if (force) dirty = true
+            logd(TAG) { "Coalesced wallpaper request force=$force dirty=$dirty" }
             return@synchronized pending
         }
         if (!force && lastRefreshAt != 0L && SystemClock.elapsedRealtime() - lastRefreshAt < REFRESH_TTL_MS) {
+            logd(TAG) { "Reusing cached wallpaper colors ageMs=${SystemClock.elapsedRealtime() - lastRefreshAt}" }
             return@synchronized CompletableFuture.completedFuture(state.value)
         }
         dirty = true
         CompletableFuture<WallpaperSnapshot>().also {
+            logd(TAG) { "Queued wallpaper read force=$force" }
             pending = it
             worker.execute(::drainRefreshes)
         }
@@ -225,7 +243,7 @@ object WallpaperSourceRepository {
             try {
                 refreshColors(context, options)
             } catch (failure: Exception) {
-                logw("MonoIcon.Wallpaper", "Wallpaper colors unavailable: ${failure.javaClass.simpleName}")
+                logw(TAG, "Wallpaper colors unavailable", failure)
                 updateColors(options) { it.copy(rootColorLoading = false) }?.let {
                     notifyConsumers(context, it, options)
                 }
@@ -240,15 +258,19 @@ object WallpaperSourceRepository {
         val systemRead = mode != WallpaperColorMode.ROOT_ONLY
         val systemSeeds = if (systemRead) {
             runCatching { WallpaperPreviewImages.androidSeeds(manager.getWallpaperColors(HOME)) }
+                .onFailure { logw(TAG, "System wallpaper color read failed", it) }
                 .getOrDefault(emptyList())
         } else emptyList()
-        if (!mode.needsRoot(systemSeeds.firstOrNull())) {
+        val needsRoot = mode.needsRoot(systemSeeds.firstOrNull())
+        logd(TAG) { "Color read mode=$mode system=${systemSeeds.size} needsRoot=$needsRoot module=${context.packageName == MODULE}" }
+        if (!needsRoot) {
             publishColors(context, options, systemSeeds, emptyList())
             return
         }
 
         if (context.packageName != MODULE) {
             val ownerColors = WallpaperColorProvider.read(context)
+            logd(TAG) { "Received owner colors available=${ownerColors != null}" }
             val system = ownerColors?.system.orEmpty().takeIf { systemRead }.orEmpty()
             val root = ownerColors?.takeIf { it.rootFromAndroid == options.androidRootColors }?.root.orEmpty()
             publishColors(context, options, system, root)
@@ -293,6 +315,10 @@ object WallpaperSourceRepository {
                 rootColorsFromAndroid = options.androidRootColors,
             )
         } ?: return
+        logd(TAG) {
+            "Published mode=${options.mode} system=${system.size} root=${root.size} " +
+                "fallback=${snapshot.seedColors(options.mode).isEmpty()}"
+        }
         notifyConsumers(context, snapshot, options)
     }
 
@@ -303,13 +329,17 @@ object WallpaperSourceRepository {
         )
         if (lastNotifiedColorsInUse != colorsInUse) {
             lastNotifiedColorsInUse = colorsInUse
-            listeners.forEach { listener -> runCatching { listener(snapshot) } }
+            logd(TAG) { "Effective colors changed, notifying ${listeners.size} listeners" }
+            listeners.forEach { listener ->
+                runCatching { listener(snapshot) }.onFailure { logw(TAG, "Color listener failed", it) }
+            }
         }
         if (context.packageName == MODULE) {
             val colors = colorsForProvider(snapshot, options.mode)
             if (lastNotifiedColors != colors) {
                 lastNotifiedColors = colors
                 runCatching { context.contentResolver.notifyChange(WallpaperColorProvider.URI, null) }
+                    .onFailure { logw(TAG, "Color provider notification failed", it) }
             }
         }
     }
@@ -347,7 +377,7 @@ object WallpaperSourceRepository {
             val preview = try {
                 loadPreview(context)
             } catch (failure: Exception) {
-                logw("MonoIcon.Wallpaper", "Wallpaper preview unavailable: ${failure.javaClass.simpleName}")
+                logw(TAG, "Wallpaper preview unavailable", failure)
                 null
             }
             mutableState.update { it.copy(bitmap = preview?.bitmap, status = preview?.status ?: WallpaperStatus.UNAVAILABLE) }
@@ -433,9 +463,11 @@ object WallpaperSourceRepository {
             (cached.bitmap != null && wallpaper.identity.canReuseImage && wallpaper.liveInfo == null))
         if (reuse && (androidSeedMethod == null || cached.seeds?.fromAndroid == androidSeedMethod ||
                 cached.bitmap == null)) {
+            logd(TAG) { "Reusing Root result image=${cached.bitmap != null} seeds=${cached.seeds?.colors?.size}" }
             return@synchronized cached
         }
         val bitmap = if (reuse) null else RootWallpaperPreview.read(context, liveWallpaper = wallpaper.liveInfo != null)
+        logd(TAG) { "Root wallpaper live=${wallpaper.liveInfo != null} cached=$reuse imageRead=${bitmap != null}" }
         val image = bitmap ?: cached?.bitmap
         val previousSeeds = if (bitmap == null) cached?.seeds else null
         val seeds = if (image != null && androidSeedMethod != null && previousSeeds?.fromAndroid != androidSeedMethod &&
@@ -443,9 +475,11 @@ object WallpaperSourceRepository {
             runCatching {
                 if (androidSeedMethod) WallpaperPreviewImages.androidSeedsFromBitmap(image)
                 else WallpaperPreviewImages.seedsFromBitmap(image)
-            }.getOrNull()?.let { RootSeeds(androidSeedMethod, it) }
+            }.onFailure { logw(TAG, "Root wallpaper color extraction failed", it) }
+                .getOrNull()?.let { RootSeeds(androidSeedMethod, it) }
         } else previousSeeds
         if (wallpaper.identity != readHomeWallpaper(manager).identity) {
+            logd(TAG) { "Discarding stale Root read after wallpaper change" }
             bitmap?.recycle()
             return@synchronized null
         }
@@ -471,13 +505,13 @@ object WallpaperSourceRepository {
                         if (colorOptions.mode != WallpaperColorMode.SYSTEM_ONLY) invalidate()
                     }
                 })
-            }
+            }.onFailure { logw(TAG, "Cannot register color provider observer", it) }
         }
         runCatching {
             WallpaperManager.getInstance(context).addOnColorsChangedListener({ _, which ->
                 if (which and HOME != 0) invalidate()
             }, handler)
-        }
+        }.onFailure { logw(TAG, "Cannot register wallpaper colors listener", it) }
         runCatching {
             context.registerReceiver(object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) = invalidate()
@@ -486,6 +520,6 @@ object WallpaperSourceRepository {
                 addAction("miui.gallery.action.WALLPAPER_CHANGED")
                 addAction("android.intent.action.UPDATE_DESKTOP_VIDEO_WALLPAPER")
             }, Context.RECEIVER_EXPORTED)
-        }
+        }.onFailure { logw(TAG, "Cannot register wallpaper receiver", it) }
     }
 }

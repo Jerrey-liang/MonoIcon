@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import com.jerrey.monoicon.cache.CacheManager
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logi
+import com.jerrey.monoicon.logging.logw
 
 /**
  * Package-change cache invalidation (Phase 4.0-B).
@@ -52,10 +55,10 @@ object PackageChangeReceiver {
             }
             context.applicationContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             registered = true
-            android.util.Log.i(TAG, "Package change receiver registered")
+            logi(TAG, "Package change receiver registered")
         } catch (t: Throwable) {
             // Isolation: registration failure must not affect launcher startup
-            android.util.Log.w(TAG, "register failed: ${t.message}")
+            logw(TAG, "register failed", t)
             registered = false
         }
     }
@@ -65,10 +68,10 @@ object PackageChangeReceiver {
             if (intent == null) return
             val pkg = intent.data?.schemeSpecificPart ?: return
             CacheManager.invalidatePackage(pkg)
-            android.util.Log.i(TAG, "invalidated pkg=$pkg action=${intent.action}")
+            logd(TAG) { "Invalidated pkg=$pkg action=${intent.action}" }
         } catch (t: Throwable) {
             // Isolation: receiver errors must never crash the launcher
-            android.util.Log.w(TAG, "handle failed: ${t.message}")
+            logw(TAG, "handle failed", t)
         }
     }
 }

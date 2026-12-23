@@ -240,6 +240,8 @@ class SettingsScreenComposeTest {
             .assertCountEquals(0)
         composeRule.onNode(hasTestTag("hide-launcher-icon") and hasAnyAncestor(hasTestTag("main-page-3")))
             .performScrollTo().assertIsDisplayed().assertHasClickAction()
+        composeRule.onNode(hasTestTag("verbose-logging") and hasAnyAncestor(hasTestTag("main-page-3")))
+            .performScrollTo().assertIsDisplayed().assertHasClickAction()
         composeRule.onNodeWithText(strings.masterSwitch).assertIsNotDisplayed()
 
         tab(strings.overview).performClick()

@@ -14,6 +14,7 @@ import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.mask.GenerateResult
 
 /** Resolves the configured sources and renders the first usable mask with AOSP geometry. */
@@ -70,8 +71,16 @@ class AospMonochromeMaskStrategy(
                         generatedMask(it, d ?: it, size, borderRatio, rawCached != null)
                     }
                 }
+            }.onSuccess { result ->
+                logd(TAG) { "icon=$identity attempted=$source size=$size usable=${result != null}" }
+            }.onFailure { failure ->
+                logw(TAG, "icon=$identity source=$source failed, trying next source", failure)
             }.getOrNull()
-        } ?: return null // The caller keeps the original icon.
+        }
+        if (resolved == null) {
+            logd(TAG) { "icon=$identity no usable mask enabled=${chain.enabledInOrder} rawAvailable=${preferred != null}" }
+            return null
+        }
 
         val (mask, source, keyBitmap, tonal) = resolved
         logd(TAG) { "[AospMask] source=$source raw=$rawUsed identity=$identity" }

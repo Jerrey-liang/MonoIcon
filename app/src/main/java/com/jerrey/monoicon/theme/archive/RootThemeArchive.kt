@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit
 /** Fixed root entry point, launched by name through app_process. */
 @Keep
 object RootThemeArchive {
+    private fun trace(message: String) = println(ThemeArchiveProtocol.TRACE + message)
+
     @JvmStatic
     fun main(args: Array<String>) {
         val uid = Process.myUid()
@@ -31,6 +33,7 @@ object RootThemeArchive {
             val verb = args.single()
             require(verb in setOf("full", "update", "restore", "status", "accept", "recoverable", "recover",
                 "reconcile-icon-mode", "refresh-icons", "large-list", "large-apply", "large-restore")) { "Unknown root theme operation" }
+            trace("Begin verb=$verb uid=0")
             val themeDir = File("/data/system/theme")
             require(themeDir.canonicalFile == themeDir && themeDir.isDirectory) { "HyperOS theme directory unavailable" }
             val stateDir = File("/data/system/monoicon-theme")
@@ -50,6 +53,7 @@ object RootThemeArchive {
             }
             RandomAccessFile(lock, "rw").use { file ->
                 file.channel.lock().use {
+                    trace("Validated workspace and acquired lock")
                     try {
                         retireLegacyLauncherIcons()
                     } catch (e: Exception) {
@@ -58,8 +62,9 @@ object RootThemeArchive {
                     // Persist the directory entry before the first journal can protect a rename.
                     if (!File(stateDir, "state-v1").exists()) syncDirectory(checkNotNull(stateDir.parentFile))
                     val store = ThemeArchiveStore(File(themeDir, "icons"), stateDir, ::preserveAttributes,
-                        ::syncDirectory, { refreshIcons(stateDir) }, ::readDefaultIcon, ::writeDefaultIcon)
+                        ::syncDirectory, { refreshIcons(stateDir) }, ::readDefaultIcon, ::writeDefaultIcon, ::trace)
                     store.cleanInterruptedWork()
+                    trace("Cleaned interrupted work")
                     when (verb) {
                         "large-list", "large-apply", "large-restore" -> largeIcons(verb, stateDir, store)
                         "status" -> store.status().name
@@ -86,6 +91,7 @@ object RootThemeArchive {
                                         out.write(buffer, 0, count)
                                     }
                                 }
+                                trace("Received patch bytes=${patch.length()}")
                                 ThemeArchiveProtocol.encode(store.apply(patch, verb == "full"))
                             } finally {
                                 patch.delete()
@@ -128,6 +134,7 @@ object RootThemeArchive {
             }
         }
         val pending = store.needsRefresh()
+        trace("Large icons verb=$verb pendingRefresh=$pending")
         val result = if (verb == "large-apply") {
             archive.reconcileIconMode(forceRefresh = pending)
         } else {
@@ -204,6 +211,7 @@ object RootThemeArchive {
      * observe. Failure leaves a durable pending refresh that the next apply/restore retries. */
     private fun refreshIcons(stateDir: File): String? = ThemeIconRefresh.request(
         broadcast = { broadcastThemeChange(stateDir) },
+        trace = ::trace,
         warn = { operation, error ->
             println(WARNING + "$operation: ${ThemeArchiveProtocol.exceptionDetail(error)}")
         },

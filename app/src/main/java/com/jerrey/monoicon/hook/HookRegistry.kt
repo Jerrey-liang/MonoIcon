@@ -1,6 +1,8 @@
 package com.jerrey.monoicon.hook
 
 import android.os.SystemClock
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
@@ -45,11 +47,13 @@ object HookRegistry {
         val previous = installationGroup.get()
         installationGroup.set(name)
         return try {
+            logd(TAG) { "Installing hook group=$name required=$required" }
             install()
+            logd(TAG) { "Completed hook group=$name installed=$installedCount total=$size" }
             true
         } catch (t: Throwable) {
             failPending(name, required, t)
-            android.util.Log.w(TAG, "$name: ${t.javaClass.simpleName} — ${t.message}")
+            logw(TAG, "Hook installation failed group=$name required=$required", t)
             false
         } finally {
             installationGroup.set(previous)
@@ -75,6 +79,7 @@ object HookRegistry {
 
     /** Discovery failures for independent overloads must not disappear behind a successful sibling. */
     internal fun discoveryFailed(id: String, failure: Throwable) {
+        logw(TAG, "Hook discovery failed id=$id", failure)
         entries.computeIfPresent(id) { _, entry ->
             if (entry.installed) entry else entry.copy(status = Status.FAILED,
                 detail = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}".take(320))
@@ -106,6 +111,7 @@ object HookRegistry {
                     runCatching { observed(id) }
                     callback(chain)
                 }
+            logd(TAG) { "Installed hook id=$id member=$member" }
             entries.compute(id) { _, current ->
                 (current ?: entry).copy(member = member, status = Status.INSTALLED, detail = "Interceptor installed")
             }
@@ -130,7 +136,10 @@ object HookRegistry {
                 entry.copy(hitObserved = true, firstHitElapsedMs = SystemClock.elapsedRealtime())
             }
         }
-        if (changed) HookDiagnostics.changed()
+        if (changed) {
+            logd(TAG) { "First hook invocation id=$id" }
+            HookDiagnostics.changed()
+        }
     }
 
     fun snapshot(): List<HookEntry> = entries.values.sortedBy { it.name }

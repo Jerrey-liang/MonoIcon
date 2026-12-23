@@ -6,6 +6,8 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.archive.ThemeIconZip
 import com.jerrey.monoicon.theme.mask.MaskStrategy
@@ -62,14 +64,25 @@ internal object HyperOs4ThemeRenderer {
         check(packages != null || catalog.isNotEmpty()) { "Launcher catalog unavailable" }
         val settings = HyperOs4RenderSettings.current(context)
         val environment = environment(context, settings)
+        logd(TAG) {
+            "Launcher catalog packages=${catalog.size} activities=${catalog.values.sumOf { it.size }} " +
+                "theme=${settings.style.theme} engine=${settings.style.engine} variant=${settings.style.variant} " +
+                "foreground=${settings.foreground.toUInt().toString(16)} background=${settings.background.toUInt().toString(16)}"
+        }
         check(directory.mkdirs() || directory.isDirectory) { "Could not access the icon rendering workspace" }
         val cache = ThemePngCache(File(context.cacheDir, "hyperos-theme-png"),
             Files.createTempDirectory(directory.toPath(), "icons-").toFile())
         val output = mutableMapOf<String, Map<String, File>>()
         var firstSourceFailure: IOException? = null
+        var cached = 0
+        var themedCount = 0
+        var rawFallback = 0
+        var sourcesDisabled = 0
+        var loadFailures = 0
         for ((pkg, activities) in catalog) {
             if (!isCurrent()) return null
             if (activities.isEmpty()) {
+                logd(TAG) { "package=$pkg no visible launcher activities, removing indexed entries" }
                 output[pkg] = emptyMap()
                 cache.retain(pkg, emptySet())
                 continue
@@ -83,6 +96,11 @@ internal object HyperOs4ThemeRenderer {
             val stamp = apkStamp(environment, appearance, apk.longVersionCode,
                 apk.lastUpdateTime, app.publicSourceDir, app.splitPublicSourceDirs)
             val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
+            logd(TAG) {
+                "package=$pkg main=$main activities=${activities.size} force=$redraw " +
+                    "sources=${appearance.sourceChain.encode()} perfectAvailable=$usesPerfectIcons " +
+                    "roundness=${appearance.roundnessPercent} size=${appearance.sizePercent}"
+            }
             val icons = lazy { HyperOs4ApkIcons(context, app, settings.configuration) }
             val byActivity = linkedMapOf<String, File>()
             val keep = mutableSetOf<String>()
@@ -91,25 +109,55 @@ internal object HyperOs4ThemeRenderer {
                 recover: () -> Drawable? = { null },
                 load: () -> Drawable,
             ): File? {
+                var hit = true
                 return cache.png(pkg, key, force = redraw) { file ->
+                    hit = false
+                    logd(TAG) { "icon=$identity cache=${if (redraw) "bypass" else "miss"} packageDefault=$packageDefault" }
                     val raw = try {
                         load()
                     } catch (failure: Exception) {
                         val reason = "Could not load the APK icon for $identity"
                         if (firstSourceFailure == null) firstSourceFailure = IOException(reason, failure)
-                        logw(TAG, "$reason: ${failure.message ?: failure.javaClass.simpleName}")
-                        runCatching(recover).getOrNull()
+                        loadFailures++
+                        logw(TAG, reason, failure)
+                        runCatching(recover).onFailure { logw(TAG, "Fallback load failed for $identity", it) }.getOrNull()
                     }
                     val themed = settings.build(context, raw, identity, packageDefault, SIZE)
-                    if (perfectOnly && themed?.source != MaskStrategy.SOURCE_PERFECT_ICONS) return@png false
-                    val drawable = themed?.drawable ?: raw ?: return@png false
+                    if (perfectOnly && themed?.source != MaskStrategy.SOURCE_PERFECT_ICONS) {
+                        logd(TAG) { "icon=$identity no dedicated package artwork, use launcher activity" }
+                        return@png false
+                    }
+                    val drawable = themed?.drawable ?: raw
+                    if (drawable == null) {
+                        logw(TAG, "icon=$identity skipped, no usable source or original")
+                        return@png false
+                    }
                     try {
                         drawable.writeHyperOsPng(file, SIZE, SIZE)
                     } catch (failure: Exception) {
                         throw IOException("Could not write the PNG for $identity", failure)
                     }
+                    when {
+                        themed != null -> themedCount++
+                        appearance.sourceChain.enabled.isEmpty() -> sourcesDisabled++
+                        else -> rawFallback++
+                    }
+                    logd(TAG) {
+                        val source = when {
+                            themed != null -> MaskStrategy.iconSource(themed.source).name
+                            appearance.sourceChain.enabled.isEmpty() -> "ORIGINAL_DISABLED"
+                            else -> "ORIGINAL_FALLBACK"
+                        }
+                        "icon=$identity source=$source raw=${raw?.javaClass?.simpleName} bytes=${file.length()}"
+                    }
                     true
-                }?.also { keep += key }
+                }?.also {
+                    if (hit) {
+                        cached++
+                        logd(TAG) { "icon=$identity cache=hit key=${key.take(12)}" }
+                    }
+                    keep += key
+                }
             }
             val primary = activities.firstOrNull { it.name == main } ?: activities.first()
             val packageIcon: File?
@@ -134,8 +182,13 @@ internal object HyperOs4ThemeRenderer {
                 if (icons.isInitialized()) icons.value.close()
             }
             output[pkg] = ThemeIconEntries.entries(pkg, main, byActivity, packageIcon)
+            logd(TAG) { "package=$pkg archiveEntries=${output[pkg]?.keys}" }
             cache.retain(pkg, keep)
         }
+        // Count source PNGs before package and activity aliases point at the same file.
+        logi(TAG, "Rendered packages=${catalog.size} empty=${output.values.count { it.isEmpty() }} " +
+            "cached=$cached themed=$themedCount rawFallback=$rawFallback sourcesDisabled=$sourcesDisabled " +
+            "loadFailures=$loadFailures entries=${output.values.sumOf { it.size }}")
         if (packages == null && output.values.all { it.isEmpty() }) {
             val reason = if (firstSourceFailure == null) "No launcher icon produced a usable glyph"
                 else "No icons were rendered for the ${catalog.size} launcher apps"
@@ -190,6 +243,7 @@ internal object ThemeIconEntries {
             val name = if (cls.startsWith("$pkg.")) cls else "$pkg#$cls"
             val path = "$prefix$name.png"
             if (ThemeIconZip.isValidIconPath(pkg, path)) put(path, file)
+            else logd("MonoIcon.ThemeArchive") { "Skipped unrepresentable alias package=$pkg length=${cls.length}" }
         }
     }
 }

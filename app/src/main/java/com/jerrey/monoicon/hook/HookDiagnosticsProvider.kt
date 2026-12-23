@@ -8,6 +8,10 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import com.jerrey.monoicon.logging.HookLogBuffer
+import com.jerrey.monoicon.logging.LogStore
+import com.jerrey.monoicon.logging.LogcatLogger
+import com.jerrey.monoicon.logging.logd
 
 /** Only same-user, real launcher/SystemUI callers may publish their own diagnostic snapshot. */
 class HookDiagnosticsProvider : ContentProvider() {
@@ -32,6 +36,9 @@ class HookDiagnosticsProvider : ContentProvider() {
         }
         require(snapshot.processName == snapshot.packageName || snapshot.processName.startsWith("${snapshot.packageName}:"))
         require(snapshot.startedElapsedMs > 0 && snapshot.capturedElapsedMs >= snapshot.startedElapsedMs)
+        val recent = extras.getStringArrayList(HookDiagnostics.EXTRA_LOGS).orEmpty()
+        require(recent.size <= HookLogBuffer.MAX_EVENTS + 1 && recent.all { it.length <= HookLogBuffer.MAX_LINE })
+        require(recent.sumOf { it.length } <= HookLogBuffer.MAX_CHARS)
         val identity = Binder.clearCallingIdentity()
         try {
             synchronized(snapshotLock) {
@@ -45,6 +52,14 @@ class HookDiagnosticsProvider : ContentProvider() {
                     (snapshot.pid == previous.pid && snapshot.startedElapsedMs == previous.startedElapsedMs &&
                         snapshot.capturedElapsedMs >= previous.capturedElapsedMs)) {
                     require(prefs.edit().putString(snapshot.processName, HookDiagnostics.encode(snapshot)).commit())
+                    val host = "${snapshot.packageName}/$pid"
+                    logd("MonoIcon.Diagnostics") {
+                        "Received host=$host installed=${snapshot.points.count { it.installed }} " +
+                            "hits=${snapshot.points.count { it.hitObserved }} lines=${recent.size}"
+                    }
+                    if (LogcatLogger.isDebugEnabled) for (line in recent) {
+                        LogStore.record(LogStore.LEVEL_DEBUG, host, line.replace('\r', ' ').replace('\n', ' '))
+                    }
                 }
             }
             return Bundle().apply { putBoolean("accepted", true) }

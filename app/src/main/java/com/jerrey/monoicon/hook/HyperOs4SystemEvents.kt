@@ -14,6 +14,7 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.safety.LauncherSafety
 import io.github.libxposed.api.XposedInterface
@@ -41,6 +42,7 @@ internal object HyperOs4SystemEvents {
     }
 
     fun wake(context: Context, reason: String, pkg: String? = null, validationResult: String? = null) {
+        logd("MonoIcon.Events") { "Sending event=$reason package=$pkg validation=$validationResult" }
         context.sendBroadcast(Intent(reason)
             .setComponent(ComponentName(MODULE, HyperOs4RefreshReceiver::class.java.name))
             .putExtra("package", pkg)
@@ -107,7 +109,9 @@ internal object HyperOs4SystemEvents {
     }
 
     private inline fun observe(name: String, register: () -> Unit) {
-        runCatching(register).onFailure { logw("MonoIcon.Theme", "Could not observe $name: ${it.message}") }
+        runCatching(register)
+            .onSuccess { logd("MonoIcon.Events") { "Registered $name observer" } }
+            .onFailure { logw("MonoIcon.Theme", "Could not observe $name", it) }
     }
 }
 
@@ -134,6 +138,7 @@ class HyperOs4RefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != LauncherSafetyMonitor.ACTION_RESTARTED) {
             val reason = intent.action ?: HyperOs4ThemeSync.SCAN
+            logd("MonoIcon.Events") { "Received event=$reason package=${intent.getStringExtra("package")}" }
             if (reason in setOf(HyperOs4ThemeSync.SCAN, HyperOs4ThemeSync.STYLE, HyperOs4ThemeSync.WALLPAPER,
                     HyperOs4ThemeSync.CHECK, HyperOs4ThemeSync.VALIDATION, HyperOs4ThemeSync.PACKAGE,
                     HyperOs4ThemeSync.LARGE, HyperOs4ThemeSync.REFRESH_ICONS)) {

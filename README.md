@@ -39,6 +39,12 @@ Perfect Icons 已内置在 APK 中，首次使用也能离线加载。各应用�
 
 如果 HyperOS 要求授权读取已安装应用列表，请在「图标样式」中授权后使用「应用图标定制」。
 
+## 刷新和日志
+
+HyperOS 4 的「刷新桌面图标」会重新生成所有可见桌面应用的 PNG。日常扫描仍会复用未变更的图标。在「运行诊断」中刷新可核对归档和图标模式。若有未完成的手动请求，系统会重试。诊断区分上次运行、本次同步和仅检查归档的结果。归档已应用并不能证明桌面已经重新加载。
+
+「模块设置 → 详细运行日志」默认开启。复现一次问题后，选择「发送日志 → 保存日志」，按同一批次的 `sync=` 查找渲染来源、缓存、Root 归档、系统刷新和失败阶段。日志保留在应用私有目录，最多两份，每份约 4 MiB。导出也会尝试收集正在运行的 Hook 进程的近期日志。文件可能包含包名、组件名和异常堆栈，分享前请检查。关闭详细日志后仍会记录基本状态和错误。应用启动时的 GitHub 版本检查独立于离线图标。
+
 ## 已知限制与排查
 
 - 日历和时钟的普通图标使用静态图案。更换大图标形状后，若仍显示旧样式，可重启桌面。
@@ -95,6 +101,12 @@ To hide MonoIcon's own icon, turn on **Hide launcher icon** in **Module settings
 To switch to Japanese, choose **日本語** in the **Language** section of **Module settings**.
 
 If HyperOS requires permission to read installed apps, grant it from **Icon style** to use **App icon customization**.
+
+### Refresh and logs
+
+On HyperOS 4, **Refresh launcher icons** rebuilds the PNGs for every visible launcher app. Routine scans reuse unchanged icons. Refreshing **Diagnostics** checks the archive and icon mode and retries any pending manual request. The status distinguishes previous sessions, current syncs and archive checks. An active archive alone cannot confirm that the launcher has reloaded it.
+
+**Module settings → Detailed logging** is on by default. After reproducing an issue, choose **Send logs → Save logs**. Follow the same `sync=` identifier across rendering, cache decisions, root operations, system refresh and failures. The app keeps two private log files of up to 4 MiB each. Export also requests recent logs from running hook hosts. Review package names, components and stack traces before sharing. Turning off detailed logging retains basic status and errors. The GitHub release check at startup runs independently of offline icon rendering.
 
 ### Known limits and troubleshooting
 
