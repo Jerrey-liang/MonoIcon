@@ -19,6 +19,17 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import java.util.HexFormat
 
+/** A full scan controls which packages to visit, independently of PNG invalidation. */
+internal class ThemeRenderPlan(
+    private val changedPackages: Set<String>,
+    fullScan: Boolean = false,
+    private val forceRefresh: Boolean = false,
+) {
+    val full = fullScan || forceRefresh
+    val selection = if (full) null else changedPackages
+    fun redraw(pkg: String) = forceRefresh || pkg in changedPackages
+}
+
 internal object HyperOs4ThemeRenderer {
     private const val SIZE = 192
     private const val TAG = "MonoIcon.ThemeArchive"
@@ -30,17 +41,19 @@ internal object HyperOs4ThemeRenderer {
     }
 
     /**
-     * A null selection reconciles the entire launcher catalog, reusing current PNGs.
-     * A package event forces those packages only, even when the APK timestamp is unchanged.
+     * A null selection reconciles the entire launcher catalog. A refresh also rebuilds
+     * cached PNGs, which can contain raw fallback artwork after a transient source failure.
+     * Retain package invalidation even if the event was batched with a full scan.
      * An absent package has an empty entry map, so the installer can remove all its old entries.
      */
     @Synchronized
     fun render(
-        context: Context, directory: File, packages: Set<String>?,
+        context: Context, directory: File, plan: ThemeRenderPlan,
         perfectPackages: Set<String> = PerfectIcons.cachedPackages(context),
         isCurrent: () -> Boolean = { true },
     ): Map<String, Map<String, File>>? {
         if (!isCurrent()) return null
+        val packages = plan.selection
         require(packages == null || packages.all { ThemeIconEntries.validPackage(it) }) {
             "Sync request contains an invalid package name"
         }
@@ -62,6 +75,7 @@ internal object HyperOs4ThemeRenderer {
                 cache.retain(pkg, emptySet())
                 continue
             }
+            val redraw = plan.redraw(pkg)
             val app = activities.first().applicationInfo
             val apk = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
             val appearance = settings.appearance(pkg)
@@ -80,7 +94,7 @@ internal object HyperOs4ThemeRenderer {
                 load: () -> Drawable,
             ): File? {
                 val retryPerfect = packageDefault && usesPerfectIcons && perfectRevision.isEmpty()
-                return cache.png(pkg, key, force = packages != null || retryPerfect) { file ->
+                return cache.png(pkg, key, force = redraw || retryPerfect) { file ->
                     val raw = try {
                         load()
                     } catch (failure: Exception) {

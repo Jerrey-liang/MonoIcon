@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.hook.HyperOs4ThemeRenderer
+import com.jerrey.monoicon.hook.ThemeRenderPlan
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import android.graphics.BitmapFactory
 import org.junit.Assert.assertEquals
@@ -22,7 +23,7 @@ class HyperOs4ExportInstrumentedTest {
         val directory = File(context.cacheDir, "hyperos4-test-system-icons")
         try {
             val missing = "com.jerrey.monoicon.uninstalled"
-            val icons = HyperOs4ThemeRenderer.render(context, directory, setOf(context.packageName, missing))!!
+            val icons = HyperOs4ThemeRenderer.render(context, directory, ThemeRenderPlan(setOf(context.packageName, missing)))!!
             assertTrue(icons.getValue(missing).isEmpty())
             val entries = icons.getValue(context.packageName)
             val prefix = "res/drawable-xxhdpi/" + context.packageName
@@ -36,7 +37,7 @@ class HyperOs4ExportInstrumentedTest {
             val previous = IconDrawableCache.get(identity)
             try {
                 IconDrawableCache.put(identity, ColorDrawable(Color.MAGENTA))
-                val rebuilt = HyperOs4ThemeRenderer.render(context, directory, setOf(context.packageName))!!
+                val rebuilt = HyperOs4ThemeRenderer.render(context, directory, ThemeRenderPlan(setOf(context.packageName)))!!
                 assertTrue(entries.getValue("$prefix.png").readBytes().contentEquals(
                     rebuilt.getValue(context.packageName).getValue("$prefix.png").readBytes()))
             } finally {

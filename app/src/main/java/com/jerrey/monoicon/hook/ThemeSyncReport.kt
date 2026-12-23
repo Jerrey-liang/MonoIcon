@@ -43,3 +43,37 @@ internal data class ThemeSyncReport(
         }
     }
 }
+
+/** Only terminal results survive process death. Progress belongs to the current job. */
+internal data class ThemeSyncSnapshot(
+    val report: ThemeSyncReport = ThemeSyncReport("waiting"),
+    val recordedAt: Long = 0L,
+    val archiveOnly: Boolean = false,
+    val historical: Boolean = false,
+) {
+    // A rename seen by system_server is not proof that a failed render or large-icon sync recovered.
+    fun acceptsInspection(userRequested: Boolean, repairedMode: Boolean): Boolean =
+        userRequested || report.stage == ThemeSyncStage.CHECK_ARCHIVE ||
+            (repairedMode && report.stage == ThemeSyncStage.REFRESH_ICONS) ||
+            report.state !in setOf("error", "refresh", "interrupted")
+
+    companion object {
+        fun restore(
+            message: String, recordedAt: Long, savedInstall: Long, currentInstall: Long,
+            archiveOnly: Boolean, conflict: Boolean, paused: Boolean,
+        ): ThemeSyncSnapshot {
+            val report = ThemeSyncReport.parse(message)
+            val current = currentInstall > 0 && savedInstall == currentInstall && recordedAt > 0
+            // An update invalidates the old message, never the rollback/validation interlock.
+            val state = when {
+                paused -> "rejected"
+                conflict -> "conflict"
+                else -> "waiting"
+            }
+            if (!current || (state != "waiting" && report.state != state) ||
+                (report.state in setOf("error", "refresh") && report.stage == null)
+            ) return ThemeSyncSnapshot(ThemeSyncReport(state))
+            return ThemeSyncSnapshot(report, recordedAt, archiveOnly, historical = true)
+        }
+    }
+}

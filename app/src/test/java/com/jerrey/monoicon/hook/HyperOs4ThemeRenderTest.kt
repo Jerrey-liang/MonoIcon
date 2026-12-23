@@ -127,4 +127,35 @@ class HyperOs4ThemeRenderTest {
         val image = cache.png("com.example", "component", false) { it.writeBytes(white); true }
         assertArrayEquals(white, image!!.readBytes())
     }
+
+    @Test fun manualRefreshReplacesCachedFallbackButOrdinaryScanCanReuseIt() {
+        val root = temp.newFolder()
+        val pkg = "demo.app"
+        val key = "unchanged-input"
+        val staged = ThemePngCache(root, temp.newFolder()).png(pkg, key, false) { it.writeBytes(black); true }!!
+        val scan = ThemeRenderPlan(emptySet(), fullScan = true)
+        val manual = ThemeRenderPlan(emptySet(), forceRefresh = true)
+        assertTrue(scan.full && manual.full)
+        assertEquals(null, manual.selection)
+        fun render(plan: ThemeRenderPlan) = ThemePngCache(root, temp.newFolder()).png(pkg, key, plan.redraw(pkg)) {
+            it.writeBytes(white)
+            true
+        }!!.readBytes()
+        assertArrayEquals(black, render(scan))
+        assertArrayEquals(white, render(manual))
+        assertArrayEquals(white, render(scan))
+        assertArrayEquals(black, staged.readBytes())
+    }
+
+    @Test fun scanCoalescedWithAPackageEventForcesOnlyTheChangedPackage() {
+        val changed = setOf("demo.app")
+        val incremental = ThemeRenderPlan(changed)
+        assertEquals(changed, incremental.selection)
+        assertTrue(incremental.redraw("demo.app"))
+        val combined = ThemeRenderPlan(changed, fullScan = true)
+        assertEquals(null, combined.selection)
+        assertTrue(combined.redraw("demo.app"))
+        assertFalse(combined.redraw("demo.other"))
+        assertTrue(ThemeRenderPlan(changed, fullScan = true, forceRefresh = true).redraw("demo.other"))
+    }
 }

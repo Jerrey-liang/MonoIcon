@@ -35,6 +35,7 @@ fun ConfigurationScreen(
     var error by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     val themeStatus by HyperOs4ThemeSync.status.collectAsStateWithLifecycle()
+    val progress by HyperOs4ThemeSync.progress.collectAsStateWithLifecycle()
     val themeConflict by HyperOs4ThemeSync.conflict.collectAsStateWithLifecycle()
     val canRecoverOriginal by HyperOs4ThemeSync.canRecoverOriginal.collectAsStateWithLifecycle()
     LaunchedEffect(context, lifecycleOwner, isActive, revision) {
@@ -66,11 +67,13 @@ fun ConfigurationScreen(
             runtime, loading, error,
             onRefresh = {
                 if (runtime.environment.themeArchiveAvailable) {
-                    HyperOs4ThemeSync.enqueue(context, HyperOs4ThemeSync.CHECK)
+                    HyperOs4ThemeSync.enqueue(context, HyperOs4ThemeSync.USER_CHECK)
                 }
                 revision++
             },
-            themeStatus = themeStatus, themeConflict = themeConflict,
+            themeStatus = themeStatus.report.encode(), themeConflict = themeConflict,
+            themeUpdatedAt = themeStatus.recordedAt, themeHistorical = themeStatus.historical,
+            archiveOnly = themeStatus.archiveOnly, progress = progress,
             onAcceptTheme = { HyperOs4ThemeSync.acceptCurrentTheme(context) },
             canRecoverOriginal = canRecoverOriginal,
             onRecoverOriginal = { HyperOs4ThemeSync.recoverOriginal(context) },
