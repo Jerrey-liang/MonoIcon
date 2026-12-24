@@ -24,8 +24,10 @@ internal object GeneratedTonePalette {
     }
 
     /** Android ColorMatrix's 4x5 layout; grayscale red supplies tone, alpha is identity. */
-    fun colorMatrix(foreground: Int, background: Int): FloatArray {
-        val colors = endpoints(foreground, background)
+    fun colorMatrix(foreground: Int, background: Int): FloatArray =
+        colorMatrix(endpoints(foreground, background))
+
+    fun colorMatrix(colors: Endpoints): FloatArray {
         fun start(shift: Int) = (colors.dark ushr shift and 255).toFloat()
         fun slope(shift: Int) = ((colors.light ushr shift and 255) - start(shift)) / 255f
         return floatArrayOf(

@@ -23,16 +23,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.DeveloperBoard
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -376,13 +376,13 @@ private fun SystemInfoCards(systemInfo: HomeSystemInfo, lsposedVersion: String, 
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            InfoText(Icons.Filled.Tag, labels.lsposedVersion, lsposedVersion)
-            InfoText(Icons.Filled.Dashboard, labels.systemUiVersion, systemInfo.systemUiVersion)
-            InfoText(Icons.Filled.Home, labels.launcherVersion, systemInfo.launcherVersion)
-            InfoText(Icons.Filled.DeveloperBoard, labels.systemFrameworkVersion, systemInfo.systemFrameworkVersion)
-            InfoText(Icons.Filled.Smartphone, labels.deviceModel, systemInfo.deviceModel)
+            InfoText(Icons.Rounded.Tag, labels.lsposedVersion, lsposedVersion)
+            InfoText(Icons.Rounded.Dashboard, labels.systemUiVersion, systemInfo.systemUiVersion)
+            InfoText(Icons.Rounded.Home, labels.launcherVersion, systemInfo.launcherVersion)
+            InfoText(Icons.Rounded.DeveloperBoard, labels.systemFrameworkVersion, systemInfo.systemFrameworkVersion)
+            InfoText(Icons.Rounded.Smartphone, labels.deviceModel, systemInfo.deviceModel)
             InfoText(
-                icon = Icons.Filled.Palette,
+                icon = Icons.Rounded.Palette,
                 title = wallpaperColorStrings.title,
                 content = wallpaperColorStrings.modeName(wallpaperColorMode),
                 bottomPadding = 0.dp,

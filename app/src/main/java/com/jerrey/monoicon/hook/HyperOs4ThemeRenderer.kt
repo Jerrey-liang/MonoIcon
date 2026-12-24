@@ -144,7 +144,7 @@ internal object HyperOs4ThemeRenderer {
                 touchscreen, keyboard, keyboardHidden, hardKeyboardHidden, navigation, navigationHidden,
                 fontScale, fontWeightAdjustment, grammaticalGender).joinToString("/")
         }
-        return digest("monoicon-theme-192-v1", Build.FINGERPRINT, module.longVersionCode.toString(),
+        return digest("monoicon-theme-192-v2", Build.FINGERPRINT, module.longVersionCode.toString(),
             module.lastUpdateTime.toString(), qualifiers, settings.style.theme, settings.style.engine,
             settings.style.variant, settings.foreground.toString(), settings.background.toString())
     }

@@ -17,8 +17,10 @@ import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.hook.SystemUiIconHooks
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
+import com.jerrey.monoicon.theme.render.GeneratedTonePalette
 import com.jerrey.monoicon.theme.render.IconShape
 import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
@@ -92,8 +94,18 @@ class SystemUiIconInstrumentedTest {
         org.junit.Assume.assumeTrue("Lawnicons bundle not available", byPackage != null)
 
         assertNotNull(byPackage)
-        assertTrue(Color.alpha(byPackage!!.getPixel(96, 96)) > 0)
-        assertTrue(byPackage.width == 192 && byPackage.height == 192)
+        // The high-resolution bundle mask is shared with large launcher tiles.
+        // A notification only downsamples when rasterizing into its final slot.
+        assertEquals(640, byPackage!!.width)
+        assertEquals(640, byPackage.height)
+        assertTrue(AospMonochromeMaskStrategy.hasUsableGlyph(byPackage))
+        val glyph = ColoredMonochromeDrawable(byPackage, Color.WHITE)
+        val slot = SystemUiIconHooks.rasterize(glyph, 192, 192, 320)
+        try {
+            assertEquals(192, slot.width)
+            assertEquals(192, slot.height)
+            assertTrue(AospMonochromeMaskStrategy.hasUsableGlyph(slot))
+        } finally { slot.recycle() }
     }
 
     @Test
@@ -154,7 +166,7 @@ class SystemUiIconInstrumentedTest {
         val bitmapCache = runtimeField(SystemUiIconHooks::class.java, "bitmapCache").get(null)
             as MutableMap<String, java.lang.ref.WeakReference<Bitmap>>
         val savedBitmaps = bitmapCache.toMap()
-        val rawLock = runtimeField(IconDrawableCache::class.java, "lock").get(null)
+        val rawLock = checkNotNull(runtimeField(IconDrawableCache::class.java, "lock").get(null))
         val rawStore = runtimeField(IconDrawableCache::class.java, "store").get(null)
             as Map<String, Drawable>
         val savedRaw = synchronized(rawLock) { rawStore.toMap() }
@@ -232,7 +244,8 @@ class SystemUiIconInstrumentedTest {
         val withoutBorder = renderNotification()
         assertNotSame("border changes cannot return the warm old bitmap", withBorder, withoutBorder)
         assertFalse("border changes must alter the rendered pixels", withBorder.sameAs(withoutBorder))
-        assertEquals("white artwork keeps its foreground tint", colors.foreground, withoutBorder.getPixel(48, 48))
+        val whiteTone = GeneratedTonePalette.endpoints(colors.foreground, colors.background).light
+        assertEquals("white artwork keeps the launcher's light tone", whiteTone, withoutBorder.getPixel(48, 48))
         assertEquals("white artwork is independent of border width", withBorder.getPixel(48, 48), withoutBorder.getPixel(48, 48))
         assertEquals(original.width, withoutBorder.width)
         assertEquals(original.height, withoutBorder.height)

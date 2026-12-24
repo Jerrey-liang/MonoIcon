@@ -48,7 +48,10 @@ object ThemedIconBuilder {
         val source: Int,
         val tonal: Boolean = false,
         val identity: String? = null,
-    )
+    ) {
+        // The same mask can be rebound many times while scrolling the launcher.
+        internal val perfectIcon = PerfectIconStyle.fromMask(source, mask)
+    }
 
     /**
      * Generates the themed drawable for [source] ([identity] is the
@@ -67,8 +70,10 @@ object ThemedIconBuilder {
      *
      * @return the reusable recipe, or null when no mask could be generated.
      */
-    fun recipe(source: Drawable, identity: String?): Recipe? {
-        val iconResult = ThemeManager.currentTheme.generateIcon(source, identity, IconContext.DESKTOP)
+    fun recipe(source: Drawable, identity: String?): Recipe? =
+        recipe(ThemeManager.currentTheme.generateIcon(source, identity, IconContext.DESKTOP), identity)
+
+    internal fun recipe(iconResult: IconRenderResult, identity: String?): Recipe? {
         val mask = iconResult.mask ?: return null
         // Phase 3.18-D: hand the launcher a private copy (cache bitmap never shared)
         // High-resolution Lawnicons masks only contain alpha. Keep their one
@@ -100,6 +105,7 @@ object ThemedIconBuilder {
                 generatedBorderRatio = preferences.generatedBorderRatio,
                 generatedArtworkRadiusFraction = preferences.generatedArtworkRadiusFraction,
                 adjustGeneratedBorder = adjustsGeneratedBorder(recipe.source),
+                perfectIcon = recipe.perfectIcon,
                 tonal = recipe.tonal,
                 identity = recipe.identity,
             ),

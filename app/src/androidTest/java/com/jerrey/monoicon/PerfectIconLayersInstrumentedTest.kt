@@ -3,14 +3,22 @@ package com.jerrey.monoicon
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.Drawable
+import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.material2025.dynamiccolor.Variant
+import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.mask.PerfectIconStore
 import com.jerrey.monoicon.theme.mask.PerfectIcons
+import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
+import com.jerrey.monoicon.ui.screens.IconStyleExample
+import com.jerrey.monoicon.ui.screens.IconStylePreviewRepository
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -72,6 +80,96 @@ class PerfectIconLayersInstrumentedTest {
             result.recycle()
         }
     }
+
+    @Test fun dominantInkFollowsThePaletteAndDetailStaysVisibleAcrossVariants() {
+        for (body in listOf(Color.BLACK, Color.WHITE)) {
+            val mask = detailedMask(body)
+            try {
+                for (dark in listOf(false, true)) for (variant in Variant.entries) {
+                    val colors = MaterialIconColorEngine.iconColorsForSource(0xff6250aa.toInt(), dark, variant)
+                    val icon = render(themed(mask, colors.foreground, colors.background))
+                    try {
+                        val label = "body=$body dark=$dark variant=$variant"
+                        assertEquals(label, colors.foreground, icon.getPixel(70, 96))
+                        assertEquals("hole $label", colors.background, icon.getPixel(96, 96))
+                        assertEquals("margin $label", colors.background, icon.getPixel(30, 96))
+                        val detail = icon.getPixel(122, 96)
+                        assertTrue("detail against plate $label", ColorUtils.calculateContrast(detail, colors.background) >= 3.0)
+                        assertTrue("detail against ink $label", ColorUtils.calculateContrast(detail, colors.foreground) >= 2.0)
+                    } finally { icon.recycle() }
+                }
+            } finally { mask.recycle() }
+        }
+    }
+
+    @Test fun aBoundLauncherIconFollowsDayNightChangesWithoutReplacingItsMask() {
+        val mask = detailedMask(Color.BLACK)
+        val light = MaterialIconColorEngine.iconColorsForSource(0xff6250aa.toInt(), dark = false)
+        val dark = MaterialIconColorEngine.iconColorsForSource(0xff6250aa.toInt(), dark = true)
+        val recipe = ThemedIconBuilder.Recipe(
+            mask, light.foreground, light.background, MaskStrategy.SOURCE_PERFECT_ICONS, tonal = true,
+        )
+        val palette = LauncherPaletteSnapshot::class.java.getDeclaredField("palette").apply { isAccessible = true }
+        val original = palette.get(null)
+        try {
+            val drawable = ThemedIconBuilder.drawable(recipe).drawable
+            for (colors in listOf(light, dark, light)) {
+                palette.set(null, colors)
+                val frame = render(drawable)
+                try {
+                    assertEquals(colors.foreground, frame.getPixel(80, 96))
+                    assertEquals(colors.background, frame.getPixel(96, 96))
+                } finally { frame.recycle() }
+            }
+        } finally {
+            palette.set(null, original)
+            mask.recycle()
+        }
+    }
+
+    @Test fun previewAndClonedLargeTileUseTheSameForegroundAndFixedMargin() = runBlocking {
+        val mask = detailedMask(Color.BLACK)
+        val colors = MaterialIconColorEngine.iconColorsForSource(0xff4285f4.toInt(), dark = true)
+        val example = IconStyleExample("perfect", null, mask, MaskStrategy.SOURCE_PERFECT_ICONS, tonal = true)
+        val preview = IconStylePreviewRepository.renderExamples(
+            listOf(example), colors, 100, 100, generatedIconBorderRatio = 0f, generatedArtworkRadiusFraction = 0.5f,
+        ).single()
+        val drawable = themed(mask, colors.foreground, colors.background)
+        val launcher = render(drawable)
+        val tile = render(drawable.forLargeIcon(384, 192).constantState.newDrawable(), width = 384)
+        try {
+            assertTrue("generated-only controls must not change the preview", preview.sameAs(launcher))
+            for (x in listOf(30, 70, 96, 122, 162)) {
+                assertEquals("no stretching or re-tinting at $x", launcher.getPixel(x, 96), tile.getPixel(x + 96, 96))
+            }
+        } finally {
+            listOf(tile, launcher, preview, mask).forEach(Bitmap::recycle)
+        }
+    }
+
+    private fun detailedMask(body: Int): Bitmap {
+        val foreground = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        for (y in 16 until 48) for (x in 16 until 48) {
+            if (x in 30..33 && y in 30..33) continue
+            val detail = x in 37..42 && y in 28..35
+            foreground.setPixel(x, y, if (detail) body xor 0x00ffffff else body)
+        }
+        val bytes = png(foreground)
+        foreground.recycle()
+        return requireNotNull(PerfectIcons.decodeForeground(PerfectIconStore.Layers(bytes, bytes)).clippedMask(192))
+    }
+
+    private fun themed(mask: Bitmap, glyph: Int, plate: Int) = ThemedIconBuilder.drawable(
+        ThemedIconBuilder.Recipe(mask, glyph, plate, MaskStrategy.SOURCE_PERFECT_ICONS, tonal = true),
+        EffectiveIconStyle(IconSourceChain.DEFAULT, roundnessPercent = 100, sizePercent = 100, borderPercent = 100),
+        dynamicColors = false,
+    ).drawable
+
+    private fun render(drawable: Drawable, width: Int = 192) =
+        Bitmap.createBitmap(width, 192, Bitmap.Config.ARGB_8888).also {
+            drawable.setBounds(0, 0, width, 192)
+            drawable.draw(Canvas(it))
+        }
 
     @Test fun emptyAndFlatForegroundsLetTheNextSourceSupplyTheGlyph() {
         val background = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).apply {
