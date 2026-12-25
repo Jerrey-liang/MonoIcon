@@ -21,9 +21,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jerrey.monoicon.BuildConfig
@@ -35,11 +32,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.jerrey.monoicon.ui.liquid.LiquidDialog
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
 import java.io.File
 
 @Composable
@@ -66,27 +61,26 @@ fun SendLogDialog(show: Boolean, onDismissRequest: () -> Unit, onOpenLogs: () ->
             Toast.makeText(context, strings.logsExportDone, Toast.LENGTH_SHORT).show()
         }
     }
-    OverlayDialog(
+    LiquidDialog(
         show = show,
         onDismissRequest = onDismissRequest,
-        insideMargin = DpSize(0.dp, 0.dp),
+        title = sendLogText,
+        actions = {
+            LiquidTextButton(
+                text = settingsText("cancel"),
+                onClick = onDismissRequest,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
     ) {
-        Text(
-            text = sendLogText,
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp),
-            fontSize = MiuixTheme.textStyles.title4.fontSize,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            color = MiuixTheme.colorScheme.onSurface,
-        )
-        ArrowPreference(
+        LiquidArrowPreference(
             title = settingsText("save_log"),
             enabled = !busy,
             startAction = { Icon(Icons.Rounded.Save, null, Modifier.padding(end = 16.dp)) },
             onClick = { exporter.launch(LogStore.exportFileName()); onDismissRequest() },
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
         )
-        ArrowPreference(
+        LiquidArrowPreference(
             title = sendLogText,
             enabled = !busy,
             startAction = { Icon(Icons.Rounded.Share, null, Modifier.padding(end = 16.dp)) },
@@ -111,16 +105,11 @@ fun SendLogDialog(show: Boolean, onDismissRequest: () -> Unit, onOpenLogs: () ->
             },
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
         )
-        ArrowPreference(
+        LiquidArrowPreference(
             title = strings.logsTitle,
             startAction = { Icon(Icons.AutoMirrored.Rounded.Article, null, Modifier.padding(end = 16.dp)) },
             onClick = { onDismissRequest(); onOpenLogs() },
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-        )
-        TextButton(
-            text = settingsText("cancel"),
-            onClick = onDismissRequest,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp).padding(horizontal = 24.dp),
         )
     }
 }

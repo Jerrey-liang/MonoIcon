@@ -66,6 +66,11 @@ MonoIcon’s switches and sliders use the track sampling approach demonstrated i
 
 LoveIwara’s floating tabs and edge fade informed the navigation layout. MonoIcon implements these visual ideas in Compose without bundling LoveIwara’s code or assets.
 
+MonoIcon 的下拉框、单选、分段选择、按钮、输入框和对话框参考了 mochi-compose 的液态玻璃控件尺寸、弹簧、按压形变和菜单材质参数。 [mochi-compose](https://github.com/feice11/mochi-compose/tree/b3dd732df88efa3c50ee420a329669eb7a5c3c9f) [Apache-2.0 licence](licenses/Apache-2.0.txt)
+
+MonoIcon controls take sizing, spring, press deformation and menu material cues from mochi-compose.
+
 ## Miuix 与 Material 图标（Miuix and Material icons）
 
 Miuix libraries, adapted Miuix example liquid-glass helpers and Material icons are distributed under their upstream Apache-2.0 terms. The adapted source files retain their attributions. [Miuix](https://github.com/compose-miuix-ui/miuix) [Material icons](https://github.com/google/material-design-icons) [Apache-2.0 licence](licenses/Apache-2.0.txt)
+

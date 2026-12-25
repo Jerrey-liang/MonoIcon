@@ -24,9 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import com.jerrey.monoicon.ui.liquid.LiquidRadioPreference
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
@@ -36,7 +34,6 @@ import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import com.jerrey.monoicon.ui.LocalStrings
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -104,18 +101,17 @@ internal fun WallpaperColorSourceScreen(
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).selectableGroup()) {
                 WallpaperColorMode.entries.forEach { mode ->
                     val isSelected = mode == selectedMode
-                    BasicComponent(
+                    LiquidRadioPreference(
                         title = labels.modeName(mode),
                         summary = labels.modeSummary(mode),
-                        modifier = Modifier.testTag("wallpaper-color-mode-${mode.id}").semantics { selected = isSelected },
-                        role = Role.RadioButton,
+                        selected = isSelected,
                         onClick = {
                             if (!isSelected) {
                                 ConfigManager.setWallpaperColorMode(mode)
                                 restartHint = true
                             }
                         },
-                        endActions = { RadioButton(selected = isSelected, onClick = null) },
+                        modifier = Modifier.testTag("wallpaper-color-mode-${mode.id}"),
                     )
                 }
             }

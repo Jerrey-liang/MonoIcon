@@ -71,14 +71,14 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TabRow
+import com.jerrey.monoicon.ui.liquid.LiquidSegmentedPicker
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -114,12 +114,13 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
             settingsText("settings_theme_mode_light"),
             settingsText("settings_theme_mode_dark"),
         )
-        TabRow(
+        LiquidSegmentedPicker(
             tabs = themeItems,
             selectedTabIndex = (if (uiState.themeMode >= 3) uiState.themeMode - 3 else uiState.themeMode).coerceIn(0, 2),
             onTabSelected = { index ->
                 actions.onSetThemeMode(index)
             },
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
 
         Card(
@@ -146,7 +147,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                 settingsText("color_sakura"),
             )
             val colorValues = listOf(0) + keyColorOptions
-            OverlayDropdownPreference(
+            LiquidDropdownPreference(
                 title = settingsText("settings_key_color"),
                 items = colorItems,
                 startAction = {
@@ -168,7 +169,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
             ) {
                 Column {
                     val styles = ThemePaletteStyle.entries
-                    OverlayDropdownPreference(
+                    LiquidDropdownPreference(
                         title = settingsText("settings_color_style"),
                         startAction = {
                             Icon(
@@ -186,7 +187,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                     )
 
                     val specs = ThemeColorSpec.entries
-                    OverlayDropdownPreference(
+                    LiquidDropdownPreference(
                         title = settingsText("settings_color_spec"),
                         startAction = {
                             Icon(
@@ -266,7 +267,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                 checked = uiState.swipeDismiss,
                 onCheckedChange = actions::onSetEnableSwipeDismiss,
             )
-            OverlayDropdownPreference(
+            LiquidDropdownPreference(
                 title = settingsText("settings_pager_gesture_mode"),
                 items = listOf(
                     settingsText("settings_pager_gesture_native"),
@@ -286,7 +287,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
             )
 
             var sliderValue by remember(uiState.pageScale) { mutableFloatStateOf(uiState.pageScale) }
-            ArrowPreference(
+            LiquidArrowPreference(
                 title = settingsText("settings_page_scale"),
                 summary = settingsText("settings_page_scale_summary"),
                 startAction = {

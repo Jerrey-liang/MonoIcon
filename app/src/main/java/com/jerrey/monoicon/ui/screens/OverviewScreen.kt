@@ -70,6 +70,7 @@ import com.jerrey.monoicon.ui.XposedState
 import com.jerrey.monoicon.ui.formatVersion
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
 import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.liquid.LiquidDialog
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.uiLanguage
 import kotlinx.coroutines.CancellationException
@@ -79,18 +80,17 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.window.WindowDialog
+
 
 /** The navigation host owns the collapsing top bar and scrolling viewport. */
 @Composable
@@ -250,7 +250,7 @@ private fun LauncherIconRefreshPreference(moduleEnabled: Boolean, switching: Boo
     val service by ConfigManager.serviceState.collectAsStateWithLifecycle()
     val paused by HyperOs4ThemeSync.conflict.collectAsStateWithLifecycle()
     var requesting by remember { mutableStateOf(false) }
-    ArrowPreference(
+    LiquidArrowPreference(
         title = labels.refreshLauncherIcons,
         summary = when {
             service == null -> labels.refreshNeedsLsposed
@@ -416,20 +416,31 @@ private fun HomeUpdateCard(labels: HomeLabels) {
             }
         }
     }
-    WindowDialog(show = showDetails && release != null, title = release?.name, onDismissRequest = { showDetails = false }) {
-        Column {
-            Text(text = release?.notes.orEmpty(), modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
-            TextButton(
+    LiquidDialog(
+        show = showDetails && release != null,
+        title = release?.name.orEmpty(),
+        onDismissRequest = { showDetails = false },
+        actions = {
+            LiquidTextButton(
                 text = labels.update,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth(),
+                primary = true,
                 onClick = {
                     release?.url?.let { runCatching { uriHandler.openUri(it) } }
                     showDetails = false
                 },
             )
-            TextButton(text = labels.close, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { showDetails = false })
-        }
+            LiquidTextButton(
+                text = labels.close,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showDetails = false },
+            )
+        },
+    ) {
+        Text(
+            text = release?.notes.orEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

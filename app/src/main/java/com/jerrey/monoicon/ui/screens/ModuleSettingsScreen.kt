@@ -35,8 +35,8 @@ import com.jerrey.monoicon.ui.settings.settingsText
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -58,13 +58,13 @@ fun ModuleSettingsScreen(
 
     Column(modifier = modifier.padding(horizontal = 12.dp)) {
         Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
-            ArrowPreference(
+            LiquidArrowPreference(
                 title = settingsText("settings_theme"),
                 summary = settingsText("settings_theme_summary"),
                 startAction = { SettingsIcon(Icons.Rounded.Palette) },
                 onClick = onOpenTheme,
             )
-            OverlayDropdownPreference(
+            LiquidDropdownPreference(
                 title = strings.language,
                 summary = strings.languageSummary,
                 items = listOf(strings.languageSystem, strings.languageChinese, strings.languageEnglish, strings.languageJapanese),
@@ -102,12 +102,12 @@ fun ModuleSettingsScreen(
                 checked = verbose,
                 onCheckedChange = ConfigManager::setVerboseLogging,
             )
-            ArrowPreference(
+            LiquidArrowPreference(
                 title = settingsText("send_log"),
                 startAction = { SettingsIcon(Icons.Rounded.BugReport) },
                 onClick = { showSendLogDialog = true },
             )
-            ArrowPreference(
+            LiquidArrowPreference(
                 title = strings.about,
                 startAction = { SettingsIcon(Icons.Rounded.Info) },
                 onClick = onOpenAbout,

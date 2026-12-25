@@ -2,23 +2,34 @@
 package com.jerrey.monoicon.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.jerrey.monoicon.ui.liquid.LiquidDialog
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
+import com.jerrey.monoicon.ui.liquid.liquidGlass
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
@@ -28,56 +39,56 @@ fun ScaleDialog(
     volumeState: () -> Float,
     onVolumeChange: (Float) -> Unit,
 ) {
-    OverlayDialog(
+    val title = settingsText("settings_page_scale")
+    val keyboard = LocalSoftwareKeyboardController.current
+    var text by rememberSaveable { mutableStateOf((volumeState() * 100).roundToInt().toString()) }
+    var wasOpen by rememberSaveable { mutableStateOf(show) }
+    LaunchedEffect(show) {
+        if (show && !wasOpen) text = (volumeState() * 100).roundToInt().toString()
+        wasOpen = show
+    }
+    fun close() {
+        keyboard?.hide()
+        onDismissRequest()
+    }
+    fun applyScale() {
+        val clamped = text.toIntOrNull()?.coerceIn(80, 110) ?: (volumeState() * 100).roundToInt()
+        onVolumeChange(clamped / 100f)
+        close()
+    }
+    LiquidDialog(
         show = show,
-        title = settingsText("settings_page_scale"),
+        title = title,
         summary = "80% - 110%",
-        onDismissRequest = onDismissRequest,
-        content = {
-            var text by remember(show) {
-                mutableStateOf((volumeState() * 100).toInt().toString())
+        onDismissRequest = ::close,
+        actions = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidTextButton(settingsText("cancel"), onClick = ::close, modifier = Modifier.weight(1f))
+                LiquidTextButton(settingsText("ok"), onClick = ::applyScale, modifier = Modifier.weight(1f), primary = true)
             }
+        },
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier.matchParentSize().liquidGlass(
+                    RoundedCornerShape(24.dp),
+                    interactive = false,
+                    tint = colorScheme.primary.copy(alpha = 0.05f),
+                ),
+            )
             TextField(
-                modifier = Modifier.padding(bottom = 16.dp),
                 value = text,
-                maxLines = 1,
+                onValueChange = { value -> if (value.all { it.isDigit() }) text = value },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { applyScale() }),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+                colors = TextFieldDefaults.textFieldColors(backgroundColor = Color.Transparent),
+                cornerRadius = 24.dp,
                 trailingIcon = {
-                    Text(
-                        text = "%",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = colorScheme.onSurfaceVariantActions,
-                    )
-                },
-                onValueChange = { newValue ->
-                    if (newValue.isEmpty()) {
-                        text = ""
-                    } else {
-                        val valid = newValue.all { it.isDigit() }
-                        if (valid) {
-                            text = newValue
-                        }
-                    }
+                    Text("%", modifier = Modifier.padding(horizontal = 16.dp), color = colorScheme.onSurfaceVariantActions)
                 },
             )
-            Row(horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(
-                    text = settingsText("cancel"),
-                    onClick = onDismissRequest,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(20.dp))
-                TextButton(
-                    text = settingsText("ok"),
-                    onClick = {
-                        val parsed = text.toIntOrNull()
-                        val clamped = parsed?.coerceIn(80, 110) ?: (volumeState() * 100).toInt()
-                        onVolumeChange(clamped / 100f)
-                        onDismissRequest()
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
         }
-    )
+    }
 }

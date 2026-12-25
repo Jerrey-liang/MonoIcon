@@ -44,8 +44,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
+import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** An app's draft uses the same wallpaper, mask renderer and pinned host as global controls. */
@@ -250,7 +250,7 @@ fun AppIconSettingsScreen(
                     IconStyleParameter.ARTWORK_ROUNDNESS -> overrides.copy(generatedArtworkRoundnessPercent = percent)
                 }
                 Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)) {
-                    OverlayDropdownPreference(
+                    LiquidDropdownPreference(
                         title = parameter.title(strings),
                         summary = if (parameter == IconStyleParameter.ARTWORK_ROUNDNESS && effective.generatedArtworkFollowIconRoundness)
                             words.artworkFollowingIcon else if (custom) words.customValue(value) else words.defaultValue(value),
@@ -296,7 +296,7 @@ fun AppIconSettingsScreen(
                     }
                     if (parameter == IconStyleParameter.ROUNDNESS && borderSupported) {
                         val followCustom = overrides.generatedArtworkFollowIconRoundness != null
-                        OverlayDropdownPreference(
+                        LiquidDropdownPreference(
                             title = words.artworkFollowIconRoundness,
                             summary = "${if (followCustom) words.custom else words.followDefault} (${if (effective.generatedArtworkFollowIconRoundness) words.on else words.off})",
                             items = listOf(words.followDefault, words.custom),
@@ -324,7 +324,7 @@ fun AppIconSettingsScreen(
         item(key = "app-reset") {
             AnimatedIconSettingsContent(visible = overrides.hasOverrides) {
                 Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)) {
-                    TextButton(
+                    LiquidTextButton(
                         text = words.resetApp,
                         onClick = { dragging = null; save(AppIconOverrides()) },
                         modifier = Modifier.fillMaxWidth().padding(12.dp).testTag("app-icon-reset-${app.packageName}"),

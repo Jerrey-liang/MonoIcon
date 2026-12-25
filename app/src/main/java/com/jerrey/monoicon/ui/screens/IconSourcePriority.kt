@@ -38,12 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.ui.liquid.LiquidIconButton
+import com.jerrey.monoicon.ui.liquid.LiquidOptionsPopup
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
@@ -134,7 +132,7 @@ private fun SourcePositionHandle(
 ) {
     var showPositions by remember { mutableStateOf(false) }
     Box(Modifier.padding(start = 4.dp)) {
-        IconButton(
+        LiquidIconButton(
             onClick = { showPositions = true },
             holdDownState = showPositions,
             modifier = modifier.size(48.dp).testTag(tag).semantics {
@@ -154,22 +152,15 @@ private fun SourcePositionHandle(
         ) {
             Icon(Icons.Rounded.Menu, contentDescription = null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
         }
-        OverlayListPopup(show = showPositions, onDismissRequest = { showPositions = false }) {
-            ListPopupColumn {
-                repeat(count) { position ->
-                    DropdownImpl(
-                        text = words.positionOption(position + 1),
-                        optionSize = count,
-                        isSelected = index == position,
-                        index = position,
-                        onSelectedIndexChange = {
-                            showPositions = false
-                            onMoveTo(it)
-                        },
-                    )
-                }
-            }
-        }
+        LiquidOptionsPopup(
+            show = showPositions,
+            items = List(count) { words.positionOption(it + 1) },
+            selectedIndex = index,
+            onSelectedIndexChange = { position ->
+                onMoveTo(position)
+            },
+            onDismissRequest = { showPositions = false },
+        )
     }
 }
 

@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.ui.liquid.LiquidOverlayHost
+import com.jerrey.monoicon.ui.liquid.ProvideLiquidEnvironment
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.ui.screens.SettingsScreen
 import com.jerrey.monoicon.ui.theme.MonoIconTheme
@@ -48,13 +50,22 @@ fun MonoIconApp(
         paletteStyle = paletteStyleForVariant(variant),
         darkTheme = isSystemInDarkTheme(),
     ) {
-        CompositionLocalProvider(LocalDensity provides Density(systemDensity.density * settings.pageScale, systemDensity.fontScale)) {
-            SettingsScreen(
-                variant = variant,
-                onVariantChange = { variant = it },
-                canCustomizeAppIcons = canCustomizeAppIcons,
-                onRequestInstalledAppsPermission = onRequestInstalledAppsPermission,
-            )
+        ProvideLiquidEnvironment {
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    systemDensity.density * settings.pageScale,
+                    systemDensity.fontScale,
+                ),
+            ) {
+                LiquidOverlayHost {
+                    SettingsScreen(
+                        variant = variant,
+                        onVariantChange = { variant = it },
+                        canCustomizeAppIcons = canCustomizeAppIcons,
+                        onRequestInstalledAppsPermission = onRequestInstalledAppsPermission,
+                    )
+                }
+            }
         }
     }
 }
