@@ -5,7 +5,6 @@ import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.cache.BoundedSingleFlightCache
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.theme.mask.PerfectIcons
 
 /**
  * Draw-time cache for launcher icon generation.
@@ -51,7 +50,6 @@ object LauncherIconRenderer {
         val boundsHeight: Int,
         val sourceSize: Int,
         /** Lets a later bind use Perfect Icons after a background load completes. */
-        val perfectIconsRevision: Long,
     )
 
     /**
@@ -142,7 +140,6 @@ object LauncherIconRenderer {
         boundsWidth = source.bounds.width(),
         boundsHeight = source.bounds.height(),
         sourceSize = maxOf(source.intrinsicWidth, source.intrinsicHeight),
-        perfectIconsRevision = PerfectIcons.revision(request.identity.substringBefore('/')),
     )
 
     private fun maskBytes(mask: Bitmap): Long =

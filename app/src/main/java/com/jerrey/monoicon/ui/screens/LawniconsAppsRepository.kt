@@ -14,7 +14,6 @@ import android.util.LruCache
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.EffectiveIconStyle
-import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
@@ -58,7 +57,6 @@ object LawniconsAppsRepository {
         val generation: Long,
         val identity: String,
         val settings: EffectiveIconStyle,
-        val perfectRevision: Long,
         val foreground: Int,
         val background: Int,
     )
@@ -204,9 +202,7 @@ object LawniconsAppsRepository {
                 val colors = PixelMonetColorEngine.getIconColors()
                 // Resolve drafts against global defaults, including individual resets.
                 val settings = overrides.resolve(ConfigManager.getEffectiveIconStyleFromUi(null))
-                val perfectRevision = if (IconSource.PERFECT_ICONS in settings.sourceChain.enabled)
-                    PerfectIcons.revision(app.packageName) else 0L
-                val key = PreviewKey(previewGeneration.get(), app.identity, settings, perfectRevision,
+                val key = PreviewKey(previewGeneration.get(), app.identity, settings,
                     colors.foreground, colors.background)
                 previews.get(key)?.let { return@withPermit it }
                 val examples = IconStylePreviewRepository.loadAppExample(context, app, settings.sourceChain)

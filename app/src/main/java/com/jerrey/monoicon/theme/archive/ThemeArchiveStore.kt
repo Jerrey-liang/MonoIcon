@@ -28,7 +28,13 @@ internal class ThemeArchiveStore(
     private val refresh: () -> String?,
     private val readDefaultIcon: () -> String?,
     private val writeDefaultIcon: (String?) -> Unit,
+    private val onTrace: (String) -> Unit = {},
 ) {
+    private fun trace(message: String) {
+        // Diagnostics must never affect the transaction or its recovery.
+        runCatching { onTrace(message) }
+    }
+
     private val journal = File(stateDir, "state-v1")
     private val original = File(stateDir, "original.icons")
 
@@ -114,7 +120,10 @@ internal class ThemeArchiveStore(
         val baseline = if (active != null) verifyOriginal(active) else target.takeIf(File::exists)
         val candidate = File.createTempFile("merge-", ".zip", stateDir)
         try {
-            return when (ThemeIconZip.merge(baseline, target.takeIf { active != null }, patch, full, candidate)) {
+            trace("Merging status=${current.status} full=$full baseline=${baseline != null}")
+            val change = ThemeIconZip.merge(baseline, target.takeIf { active != null }, patch, full, candidate)
+            trace("Merge change=$change bytes=${candidate.length()}")
+            return when (change) {
                 ThemeIconZip.Change.NONE -> finish(current.record, false)
                 ThemeIconZip.Change.RESTORE -> restore(current)
                 ThemeIconZip.Change.INSTALL -> {
@@ -127,6 +136,7 @@ internal class ThemeArchiveStore(
                             FileOutputStream(backup, true).use { it.fd.sync() }
                             atomicReplace(backup, original)
                             syncDirectory(stateDir)
+                            trace("Verified and saved original archive")
                         } finally {
                             backup.delete()
                         }
@@ -199,6 +209,7 @@ internal class ThemeArchiveStore(
             }
             if (fingerprint(target) != current.live) throw ThemeArchiveConflictException()
             writeRecord(record)
+            trace("Journal saved installing=$installing delete=${stage == null} settingPending=$settingPending")
             // Theme Manager doesn't use our lock. Check again immediately before publication.
             if (fingerprint(target) != current.live) throw ThemeArchiveConflictException()
             try {
@@ -227,6 +238,7 @@ internal class ThemeArchiveStore(
             }
             val committed = record.copy(before = desired, refresh = true)
             writeRecord(committed)
+            trace("Published archive and committed journal")
             return finish(committed, true)
         } finally {
             stage?.delete()
@@ -236,9 +248,11 @@ internal class ThemeArchiveStore(
     private fun finish(pending: Record?, changed: Boolean, forceRefresh: Boolean = false): ThemeArchiveResult {
         var record = pending ?: return ThemeArchiveResult(changed, true)
         val managed = record.after != record.original
+        trace("Finalize managed=$managed changed=$changed pendingRefresh=${record.refresh} force=$forceRefresh")
         if (managed) {
             val observed = captureSetting()
             val needsIconMode = observed != THIRD_PARTY
+            trace("is_default_icon=$observed needsRepair=$needsIconMode")
             val next = record.copy(
                 originalSetting = record.originalSetting ?: observed,
                 settingPending = record.settingPending || needsIconMode,
@@ -254,15 +268,18 @@ internal class ThemeArchiveStore(
         var settingChanged = false
         if (record.settingPending) {
             settingChanged = reconcileSetting(record)
+            trace("Reconciled icon mode changed=$settingChanged")
             record = record.copy(settingPending = false, refresh = record.refresh || settingChanged)
             verifyLive(record.after)
             writeRecord(record)
         }
         if (record.refresh) {
             verifyLive(record.after)
+            trace("Live archive verified, requesting system refresh")
             val failure = refresh()
             // Theme services may reject or replace a module while handling its notification.
             verifyLive(record.after)
+            trace("Verified live archive after refresh delivered=${failure == null}")
             if (failure != null) return ThemeArchiveResult(changed || settingChanged, false, failure)
             if (managed && readDefaultIcon() != THIRD_PARTY) {
                 return ThemeArchiveResult(changed || settingChanged, false, "Third-party icon mode changed during the theme refresh")
@@ -273,6 +290,7 @@ internal class ThemeArchiveStore(
         } else if (record.refresh) {
             writeRecord(record.copy(refresh = false))
         }
+        trace("Finalized settingChanged=$settingChanged refreshSent=${record.refresh}")
         return ThemeArchiveResult(changed || settingChanged, true, refreshSent = record.refresh)
     }
 

@@ -16,6 +16,7 @@ internal class ThemeArchiveOperationException(
 internal object ThemeArchiveProtocol {
     const val ENTERED = "MONOICON_THEME_ROOT_ENTERED"
     const val MARKER = "MONOICON_THEME_V1 "
+    const val TRACE = "MONOICON_THEME_TRACE "
     const val WARNING = "MONOICON_THEME_WARNING "
     const val ASSET = "MONOICON_LARGE_ASSET "
     const val ROOT_DENIED = "ROOT_DENIED "
@@ -61,7 +62,7 @@ internal object ThemeArchiveProtocol {
         .map(String::trim)
         .filterNot {
             it == ENTERED || it.startsWith(MARKER) || it.startsWith(ASSET) || it.startsWith(WARNING) ||
-                it.startsWith("at ") || (it.startsWith("... ") && it.endsWith(" more"))
+                it.startsWith(TRACE) || it.startsWith("at ") || (it.startsWith("... ") && it.endsWith(" more"))
         }
         .filter(String::isNotEmpty)
         .joinToString(" ") { line -> line.filterNot(Char::isISOControl) }

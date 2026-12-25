@@ -9,11 +9,14 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import androidx.annotation.Keep
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 internal object RootWallpaperPreview {
+    private const val TAG = "MonoIcon.Wallpaper"
     private const val PER_USER_RANGE = 100_000
     private const val TIMEOUT_SECONDS = 6L
     private const val RETRY_DELAY_MS = 5_000L
@@ -21,13 +24,16 @@ internal object RootWallpaperPreview {
     private var retryAfter = 0L // The repository serializes Root reads.
 
     fun read(context: Context, liveWallpaper: Boolean): Bitmap? {
-        if (SystemClock.elapsedRealtime() < retryAfter) return null
+        if (SystemClock.elapsedRealtime() < retryAfter) {
+            logd(TAG) { "Root wallpaper skipped during retry delay" }
+            return null
+        }
         val apk = context.applicationInfo.sourceDir
         val output = runCatching {
             // Only pass PackageManager's installed base APK to a root process.
             require(installedApk.matches(apk) && File(apk).canonicalPath == apk)
             File.createTempFile("wallpaper-preview-", ".png", context.cacheDir)
-        }.getOrNull() ?: return null
+        }.onFailure { logw(TAG, "Cannot prepare Root wallpaper reader", it) }.getOrNull() ?: return null
         val quotedApk = "'" + apk.replace("'", "'\\''") + "'"
         val user = Process.myUid() / PER_USER_RANGE
         val mode = if (liveWallpaper) "live" else "auto"
@@ -36,20 +42,28 @@ internal object RootWallpaperPreview {
 
         var child: java.lang.Process? = null
         return try {
+            logd(TAG) { "Requesting Root wallpaper mode=$mode" }
             val devNull = File("/dev/null")
             val process = ProcessBuilder("su", "-c", command)
                 .redirectInput(devNull).redirectError(devNull).redirectOutput(output).start()
             child = process
-            if (process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS) && process.exitValue() == 0) {
-                WallpaperPreviewImages.decode(output)
+            val completed = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            val exitCode = if (completed) process.exitValue() else null
+            if (exitCode == 0) {
+                WallpaperPreviewImages.decode(output).also {
+                    logd(TAG) { "Root wallpaper bytes=${output.length()} decoded=${it != null}" }
+                }
             } else {
+                logw(TAG, "Root wallpaper failed timeout=${!completed} exit=$exitCode")
                 retryAfter = SystemClock.elapsedRealtime() + RETRY_DELAY_MS
                 null
             }
-        } catch (_: InterruptedException) {
+        } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
+            logw(TAG, "Root wallpaper interrupted", error)
             null
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            logw(TAG, "Root wallpaper read failed", error)
             retryAfter = SystemClock.elapsedRealtime() + RETRY_DELAY_MS
             null
         } finally {

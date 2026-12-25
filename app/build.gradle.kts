@@ -68,6 +68,10 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            // Preserve IDE signing by default. CI can produce a debug APK for a separate signer.
+            if (providers.gradleProperty("monoicon.unsignedDebug").orNull == "true") {
+                signingConfig = null
+            }
         }
     }
 
@@ -79,8 +83,6 @@ android {
 
     buildFeatures {
         compose = true
-        // Phase 3.18-A: BuildConfig.DEBUG gates verbose hook logging
-        // (debug builds → logd enabled for verification; release → off)
         buildConfig = true
     }
 

@@ -14,6 +14,7 @@ import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.config.legacyIconSourceChain
+import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.theme.render.IconShape
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import com.jerrey.monoicon.theme.mask.MaskStrategy
@@ -66,6 +67,27 @@ class ConfigManagerUiBridgeInstrumentedTest {
         configListeners().addAll(savedListeners)
         local.edit().clear().commit()
         remote.edit().clear().commit()
+    }
+
+    @Test
+    fun verboseSwitchSurvivesBindingWithoutNotifyingIconConsumers() {
+        val previous = LogcatLogger.isDebugEnabled
+        val changes = mutableListOf<String?>()
+        listen { changes += it }
+        try {
+            ConfigManager.setVerboseLogging(false)
+            assertFalse(LogcatLogger.isDebugEnabled)
+            assertFalse(local.getBoolean("verbose_logging", true))
+            bindRemote()
+            assertFalse(remote.getBoolean("verbose_logging", true))
+            ConfigManager.setVerboseLogging(true)
+            assertTrue(LogcatLogger.isDebugEnabled)
+            assertTrue(remote.getBoolean("verbose_logging", false))
+            assertTrue(local.getBoolean("verbose_logging", false))
+            assertTrue(changes.isEmpty())
+        } finally {
+            LogcatLogger.setDebugEnabled(previous)
+        }
     }
 
     @Test

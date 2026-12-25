@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,22 +30,20 @@ import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.liquid.LiquidBarButton
 import com.jerrey.monoicon.ui.restartScopedApps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close2
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** KernelSU's power menu for restarting the launcher and SystemUI. */
+/** Restart menu for the launcher and System UI. */
 @Composable
 internal fun HomeTopBarActions(modifier: Modifier = Modifier) {
     val service by ConfigManager.serviceState.collectAsState()
@@ -62,14 +62,14 @@ internal fun HomeTopBarActions(modifier: Modifier = Modifier) {
         "${strings.restart} ${strings.scopeAppLauncher}" to listOf("com.miui.home"),
         "${strings.restart} ${strings.scopeAppSystemUi}" to listOf("com.android.systemui"),
     )
-    IconButton(
+    LiquidBarButton(
         modifier = modifier,
         enabled = enabled,
         onClick = { showMenu = true },
         holdDownState = showMenu,
     ) {
         Icon(
-            imageVector = MiuixIcons.Regular.Close2,
+            imageVector = Icons.Rounded.RestartAlt,
             contentDescription = if (busy) strings.restarting else restartBoth,
             tint = MiuixTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.5f),
         )

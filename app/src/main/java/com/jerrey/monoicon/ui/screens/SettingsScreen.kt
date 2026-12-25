@@ -33,9 +33,12 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.UiLanguage
 import com.jerrey.monoicon.ui.icons.MonoIcons
 import com.jerrey.monoicon.ui.liquid.BlurredBar
+import com.jerrey.monoicon.ui.liquid.LiquidBarButton
 import com.jerrey.monoicon.ui.liquid.LiquidGlassNavigationBar
+import com.jerrey.monoicon.ui.liquid.navigationEdgeFade
 import com.jerrey.monoicon.ui.liquid.rememberBlurBackdrop
 import com.jerrey.monoicon.ui.settings.UiPreferences
 import com.jerrey.monoicon.ui.settings.rememberNavigationBadges
@@ -43,6 +46,7 @@ import com.jerrey.monoicon.ui.settings.settingsText
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
 import com.jerrey.monoicon.ui.systemPrefersJapanese
+import com.jerrey.monoicon.ui.uiLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -76,6 +80,25 @@ private enum class MainTab(val icon: ImageVector) {
         ICON_STYLE -> strings.iconStyle
         CONFIGURATION -> strings.runtimeDiagnostics
         MODULE -> strings.moduleSettings
+    }
+
+    fun compactLabel(strings: AppStrings): String = when (this) {
+        HOME -> strings.overview
+        ICON_STYLE -> when (strings.uiLanguage) {
+            UiLanguage.CHINESE -> "样式"
+            UiLanguage.JAPANESE -> "スタイル"
+            UiLanguage.ENGLISH -> "Style"
+        }
+        CONFIGURATION -> when (strings.uiLanguage) {
+            UiLanguage.CHINESE -> "诊断"
+            UiLanguage.JAPANESE -> "診断"
+            UiLanguage.ENGLISH -> "Checks"
+        }
+        MODULE -> when (strings.uiLanguage) {
+            UiLanguage.CHINESE -> "设置"
+            UiLanguage.JAPANESE -> "設定"
+            UiLanguage.ENGLISH -> "Settings"
+        }
     }
 }
 
@@ -257,17 +280,22 @@ private fun MainPages(
     Scaffold(
         modifier = if (isActive) Modifier else Modifier.semantics { hideFromAccessibility() },
         bottomBar = {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val edge = if (settings.floatingBottomBar) Modifier.navigationEdgeFade(surface, inset) else Modifier
+            Box(Modifier.fillMaxWidth().testTag("main-navigation").then(edge), contentAlignment = Alignment.BottomCenter) {
                 if (settings.floatingBottomBar) {
-                    val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LiquidGlassNavigationBar(
                         items = items,
+                        compactLabel = { MainTab.entries[it].compactLabel(strings) },
                         selectedIndex = mainState.selectedPage,
                         onItemClick = mainState::select,
                         backdrop = backdrop,
                         isBlurEnabled = settings.glassBottomBar,
                         badges = badges,
-                        modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = if (inset != 0.dp) 8.dp + inset else 28.dp),
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = maxOf(32.dp, 8.dp + inset)),
                     )
                 } else {
                     BlurredBar(barBackdrop) {
@@ -385,7 +413,7 @@ internal fun KernelLazyPage(
                     scrollBehavior = scrollBehavior,
                     actions = { actions() },
                     navigationIcon = {
-                        if (onBack != null) IconButton(onClick = onBack) {
+                        if (onBack != null) LiquidBarButton(onClick = onBack) {
                             Icon(MiuixIcons.Regular.Back, strings.back)
                         }
                     },

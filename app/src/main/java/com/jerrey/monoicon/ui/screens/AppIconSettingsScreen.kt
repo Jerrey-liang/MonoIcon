@@ -28,9 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -40,6 +37,7 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -48,7 +46,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** An app's draft uses the same wallpaper, mask renderer and pinned host as global controls. */
@@ -76,10 +73,9 @@ fun AppIconSettingsScreen(
     var revision by remember(app.packageName) { mutableIntStateOf(0) }
     var restartHint by rememberSaveable(app.packageName) { mutableStateOf(false) }
     val effective = overrides.resolve(defaults)
-    val perfectRevision = rememberPerfectIconsRevision(effective.sourceChain, app.packageName)
     // A -> B -> A is a new load, even if A had previously supported a border.
     // Geometry changes retain the capability already confirmed by the real mask.
-    var sourceResult by remember(app.identity, effective.sourceChain, revision, perfectRevision) {
+    var sourceResult by remember(app.identity, effective.sourceChain, revision) {
         mutableStateOf<List<IconStyleExample>?>(null)
     }
     val currentSource = sourceResult?.firstOrNull()
@@ -154,7 +150,6 @@ fun AppIconSettingsScreen(
                 variantId = variant,
                 sourceChain = effective.sourceChain,
                 configRevision = revision,
-                sourceAssetRevision = perfectRevision,
                 generatedIconBorderRatio = effective.generatedBorderRatio,
                 generatedArtworkRadiusFraction = effective.generatedArtworkRadiusFraction,
                 loadExamples = { context, chain ->
@@ -206,15 +201,13 @@ fun AppIconSettingsScreen(
         }
         item(key = "app-source-priority") {
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)) {
-                SwitchPreference(
+                LiquidSwitchPreference(
                     title = words.inheritSourcePriority,
                     summary = if (inheritedPriority) words.inheritSourcePriorityHint
                         else words.sourcePrioritySummary(effective.sourceChain.enabled.isNotEmpty()),
                     checked = inheritedPriority,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Style) },
-                    modifier = Modifier.testTag("app-icon-follow-global-${app.packageName}").semantics {
-                        toggleableState = ToggleableState(inheritedPriority)
-                    },
+                    modifier = Modifier.testTag("app-icon-follow-global-${app.packageName}"),
                     onCheckedChange = { inherit ->
                         save(overrides.copy(sourceChain = if (inherit) null else defaults.sourceChain))
                     },
@@ -315,7 +308,7 @@ fun AppIconSettingsScreen(
                             },
                         )
                         AnimatedIconSettingsContent(visible = followCustom) {
-                            SwitchPreference(
+                            LiquidSwitchPreference(
                                 title = words.artworkFollowIconRoundness,
                                 summary = if (effective.generatedArtworkFollowIconRoundness) words.artworkFollowIconSummary else words.artworkIndependentSummary,
                                 checked = effective.generatedArtworkFollowIconRoundness,

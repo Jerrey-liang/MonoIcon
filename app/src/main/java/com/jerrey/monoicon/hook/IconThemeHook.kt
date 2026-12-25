@@ -21,6 +21,7 @@ import com.jerrey.monoicon.identity.IdentityResolver
 import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.loge
+import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
@@ -107,10 +108,8 @@ class IconThemeHook : XposedModule() {
 
     init {
         try {
-            // Phase 3.18-A: 热路径日志默认关闭；debug 构建自动开启便于验证
-            LogcatLogger.setDebugEnabled(BuildConfig.DEBUG)
             val pid = Process.myPid()
-            android.util.Log.i(TAG, "═══ MonoIcon v${BuildConfig.VERSION_NAME} loaded — PID=$pid SDK=${Build.VERSION.SDK_INT} debugLog=${BuildConfig.DEBUG} ═══")
+            logi(TAG, "═══ MonoIcon v${BuildConfig.VERSION_NAME} loaded — PID=$pid SDK=${Build.VERSION.SDK_INT} ═══")
         } catch (_: Throwable) { /* never crash */ }
     }
 
@@ -121,12 +120,12 @@ class IconThemeHook : XposedModule() {
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
         runtimeProcessName = param.processName
         isLauncherMainProcess = !param.isSystemServer && param.processName == "com.miui.home"
-        android.util.Log.i(TAG, "onModuleLoaded: process=${param.processName} systemServer=${param.isSystemServer}")
+        logi(TAG, "onModuleLoaded: process=${param.processName} systemServer=${param.isSystemServer}")
     }
 
     override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
         runCatching { ThemeArchiveObserver.start(this, param.classLoader) }.onFailure {
-            logw(TAG, "Theme archive monitoring unavailable: ${it.message}")
+            logw(TAG, "Theme archive monitoring unavailable", it)
         }
     }
 
@@ -151,14 +150,14 @@ class IconThemeHook : XposedModule() {
             !com.jerrey.monoicon.safety.LauncherSafetyNative.begin()) {
             ConfigManager.disableForHooks()
             HookRegistry.skipPending("Launcher startup safety blocked installation")
-            android.util.Log.w(TAG, "Startup safety blocked MonoIcon; launcher hooks will not be installed")
+            logw(TAG, "Startup safety blocked MonoIcon; launcher hooks will not be installed")
             return
         }
         // Phase 5: initialize ThemeManager (reads theme_id from remote prefs)
         ThemeManager.initForHooks(this)
         val enabled = ConfigManager.isEnabled()
         val cl = param.getDefaultClassLoader()
-        android.util.Log.i(
+        logi(
             TAG,
             "onPackageLoaded: package=$pkg firstPackage=${param.isFirstPackage} enabled=$enabled",
         )
@@ -175,8 +174,8 @@ class IconThemeHook : XposedModule() {
             return
         }
 
-        android.util.Log.i(TAG, "MonoIcon enabled=$enabled — ${if (enabled) "installing hooks" else "skip hooks"}")
-        android.util.Log.i(TAG, "ClassLoader: $cl")
+        logi(TAG, "MonoIcon enabled=$enabled — ${if (enabled) "installing hooks" else "skip hooks"}")
+        logd(TAG) { "ClassLoader=${cl.javaClass.name}" }
 
         if (!enabled) {
             HookRegistry.skipPending("Module disabled")
@@ -198,8 +197,8 @@ class IconThemeHook : XposedModule() {
             SystemUiIconHooks.installStyledIconGuard(this, cl)
         }
 
-        android.util.Log.i(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
-        android.util.Log.i(TAG, HookRegistry.statusReport())
+        logi(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
+        logd(TAG) { HookRegistry.statusReport() }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -247,8 +246,8 @@ class IconThemeHook : XposedModule() {
         // Phase 10: recents task icons — same themed drawable as the desktop.
         HookRegistry.install("RecentsIcon", required = false) { installRecentsIcon(cl) }
 
-        android.util.Log.i(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
-        android.util.Log.i(TAG, HookRegistry.statusReport())
+        logi(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
+        logd(TAG) { HookRegistry.statusReport() }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -283,7 +282,7 @@ class IconThemeHook : XposedModule() {
                     processIconReplacement(chain)
                 } catch (t: Throwable) {
                     // 绝不 crash launcher：记录后回落原始行为
-                    android.util.Log.e(TAG, "[setIconDrawable] process failed, falling back: ${t.message}")
+                    loge(TAG, "[setIconDrawable] process failed, falling back", t)
                     null
                 }
 
@@ -1225,7 +1224,7 @@ class IconThemeHook : XposedModule() {
         if (installed == 0) {
             throw NoSuchMethodException("IconLoader exposes no icon entry point")
         }
-        android.util.Log.i(TAG, "  ✓ RecentsIcon methods=$installed")
+        logi(TAG, "  ✓ RecentsIcon methods=$installed")
     }
 
     /**

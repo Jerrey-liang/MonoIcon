@@ -1,10 +1,7 @@
 package com.jerrey.monoicon.logging
 
 import android.content.Context
-import java.io.BufferedWriter
 import java.io.File
-import java.io.FileOutputStream
-import java.io.OutputStreamWriter
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -27,10 +24,8 @@ import java.util.concurrent.atomic.AtomicLong
  * - **File**: `filesDir/monoicon.log`, appended to as entries arrive and
  *   flushed on a short interval, so history survives process death.
  *
- * The launcher/SystemUI hook processes never call [install] — they get the
- * memory layer only, which is all that is useful to them: their entries could
- * not be surfaced in this process's UI anyway, and writing to another app's
- * private directory is not possible.
+ * Hook hosts send recent entries alongside their authenticated diagnostic reports.
+ * Only this app opens private log files.
  *
  * Nothing here ever throws. Logging is a side channel; a failure to log must
  * never become a failure of the caller.
@@ -47,10 +42,9 @@ object LogStore {
 
     /** Entries rendered by the page; the full history is still exported. */
     const val MAX_VISIBLE_ENTRIES = 400
+    internal const val MAX_VISIBLE_CHARS = 24 * 1024
 
     private const val FILE_NAME = "monoicon.log"
-    private const val MAX_FILE_BYTES = 1L * 1024 * 1024
-    private const val KEEP_BYTES = 512L * 1024
 
     /** Entries are buffered until this much time passes, or a warning lands. */
     private const val FLUSH_INTERVAL_MS = 1500L
@@ -74,8 +68,7 @@ object LogStore {
      */
     private val revisions = AtomicLong(0)
 
-    private var logFile: File? = null
-    private var writer: BufferedWriter? = null
+    private var writer: RotatingLog? = null
     private var lastFlushAt = 0L
 
     @Volatile
@@ -85,9 +78,8 @@ object LogStore {
      * Whether this process opened the store.
      *
      * Only the settings UI does, through [MonoIconApplication]. The launcher and
-     * SystemUI hook processes never call [install], because their entries could
-     * not be shown here anyway — which also means they can skip the lock on the
-     * per-icon hot path entirely.
+     * SystemUI hook processes keep their own short, in-memory tails and let the
+     * authenticated diagnostic provider forward those lines to this store.
      */
     val isInstalled: Boolean get() = installed
 
@@ -115,12 +107,7 @@ object LogStore {
             val target = File(context.applicationContext.filesDir, FILE_NAME)
             synchronized(lock) {
                 if (writer != null) return true
-                trimIfOversized(target)
-                val out = BufferedWriter(
-                    OutputStreamWriter(FileOutputStream(target, true), Charsets.UTF_8)
-                )
-                logFile = target
-                writer = out
+                writer = RotatingLog(target)
                 appendLocked(
                     Entry(
                         System.currentTimeMillis(),
@@ -164,19 +151,33 @@ object LogStore {
     /** In-memory entries, oldest first. */
     fun snapshot(): List<Entry> = synchronized(lock) { entries.toList() }
 
+    /** Keep the single scrollable Compose text block bounded even with long component names. */
+    internal fun visibleLines(): List<String> {
+        val tail = ArrayList<String>()
+        var remaining = MAX_VISIBLE_CHARS
+        for (entry in snapshot().asReversed().take(MAX_VISIBLE_ENTRIES)) {
+            val line = format(entry).replace('\n', ' ').replace('\r', ' ')
+            val rendered = if (line.length <= 1024) line else line.take(1023) + "…"
+            if (rendered.length + 1 > remaining) break
+            tail.add(rendered)
+            remaining -= rendered.length + 1
+        }
+        tail.reverse()
+        return tail
+    }
+
     /**
      * Everything currently available: the persistent file when it exists, and
      * otherwise the in-memory ring. The file is the fuller record — it also
      * holds earlier sessions — so it wins when present.
      */
     fun exportText(): String {
-        val (file, memory) = synchronized(lock) { logFile to entries.toList() }
-        val body = file?.takeIf { it.isFile && it.length() > 0 }?.let { stored ->
-            runCatching { stored.readText() }.getOrNull()
+        val (body, memory, timestamp) = synchronized(lock) {
+            Triple(runCatching { writer?.text() }.getOrNull(), entries.toList(), fileTimeFormat.format(Date()))
         }
         return buildString {
             appendLine(HEADER)
-            appendLine("exported  : ${fileTimeFormat.format(Date())}")
+            appendLine("exported  : $timestamp")
             appendLine("entries   : ${memory.size} in memory")
             appendLine("source    : ${if (body != null) FILE_NAME else "memory buffer"}")
             appendLine(SEPARATOR)
@@ -221,18 +222,13 @@ object LogStore {
 
         val out = writer ?: return
         try {
-            out.write(fileTimeFormat.format(Date(entry.timestamp)))
-            out.write(" ")
-            out.write(entry.level)
-            out.write(" ")
-            out.write(entry.tag)
-            out.write(": ")
-            out.write(entry.message)
-            entry.throwable?.let {
-                out.write("\n")
-                out.write(stackTraceOf(it))
+            val line = buildString {
+                append(fileTimeFormat.format(Date(entry.timestamp)))
+                append(' ').append(entry.level).append(' ').append(entry.tag)
+                append(": ").append(entry.message)
+                entry.throwable?.let { append('\n').append(stackTraceOf(it)) }
             }
-            out.newLine()
+            out.append(line.take(32_768))
             // Warnings and errors are the lines that matter most after a
             // crash, so they are not left sitting in the buffer.
             val urgent = entry.level == LEVEL_WARN || entry.level == LEVEL_ERROR
@@ -250,20 +246,6 @@ object LogStore {
         val out = writer ?: return
         runCatching { out.flush() }
         lastFlushAt = System.currentTimeMillis()
-    }
-
-    /**
-     * Keeps the file bounded. Runs once, at [install] time, rather than from
-     * the append path: trimming means read-then-rewrite, which is not something
-     * to do on whichever thread happened to log.
-     */
-    private fun trimIfOversized(target: File) {
-        if (!target.isFile || target.length() <= MAX_FILE_BYTES) return
-        runCatching {
-            val tail = target.readBytes()
-                .let { it.copyOfRange(maxOf(0, it.size - KEEP_BYTES.toInt()), it.size) }
-            target.writeBytes(tail)
-        }
     }
 
     /** Pure-JVM stack rendering, so this class stays unit-testable. */

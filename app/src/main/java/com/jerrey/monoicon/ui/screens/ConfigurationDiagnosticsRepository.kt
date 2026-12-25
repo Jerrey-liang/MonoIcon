@@ -7,6 +7,8 @@ import android.os.Build
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.hook.HookDiagnostics
 import com.jerrey.monoicon.hook.HyperOs4Environment
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import kotlinx.coroutines.delay
 
 internal enum class LauncherEngine { JAVA, NATIVE, UNKNOWN }
@@ -45,10 +47,12 @@ internal data class ConfigurationRuntime(
 
 /** Worker-only observation; neither querying nor refreshing changes icon configuration. */
 internal object ConfigurationDiagnosticsRepository {
+    private const val TAG = "MonoIcon.Diagnostics"
+
     fun environment(context: Context): LauncherEnvironment {
         val info = runCatching {
             context.packageManager.getPackageInfo("com.miui.home", PackageManager.PackageInfoFlags.of(0))
-        }.getOrNull()
+        }.onFailure { logw(TAG, "Launcher metadata unavailable", it) }.getOrNull()
         val app = info?.applicationInfo
         return LauncherEnvironment(
             engine = when {
@@ -60,7 +64,7 @@ internal object ConfigurationDiagnosticsRepository {
             launcher = info?.let { "${it.versionName.orEmpty()} (${it.longVersionCode})" }.orEmpty(),
             isHyperOs4 = HyperOs4Environment.isVersion4(),
             themeArchiveAvailable = HyperOs4Environment.isSupported(context),
-        )
+        ).also { logd(TAG) { "Environment $it" } }
     }
 
     suspend fun load(context: Context, environment: LauncherEnvironment): ConfigurationRuntime {
@@ -86,6 +90,10 @@ internal object ConfigurationDiagnosticsRepository {
                         "required" to point.required.toString(),
                         point.firstHitElapsedMs.takeIf { it > 0 }?.let { "firstHitElapsedMs" to it.toString() },
                     ))
+            }
+            logd(TAG) {
+                "Runtime host=$pkg current=$current pid=${report?.pid} version=${report?.moduleVersion} " +
+                    "reported=${reported.size} missing=${complete.size - reported.size} hits=${reported.count { it.hitObserved }}"
             }
             RuntimeHookProcess("$pkg (Java)", report?.pid, current, report?.capturedAtMillis ?: 0,
                 report?.moduleVersion.orEmpty(), points)

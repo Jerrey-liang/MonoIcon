@@ -39,6 +39,10 @@ internal fun ConfigurationRuntimeContent(
     onAcceptTheme: () -> Unit,
     canRecoverOriginal: Boolean,
     onRecoverOriginal: () -> Unit,
+    themeUpdatedAt: Long = 0,
+    themeHistorical: Boolean = false,
+    archiveOnly: Boolean = false,
+    progress: ThemeSyncStage? = null,
 ) {
     val language = LocalStrings.current.uiLanguage
     fun word(zh: String, ja: String, en: String) = language.pick(zh, ja, en)
@@ -79,16 +83,25 @@ internal fun ConfigurationRuntimeContent(
         Card(Modifier.padding(top = 12.dp).fillMaxWidth().testTag("hyperos4-icon-compatibility")) {
             BasicComponent(
                 title = word("系统主题图标", "システムテーマのアイコン", "System theme icons"),
-                summary = if (report != null) themeStatusText(report.state, language)
-                    else word("当前 Android 用户或运行环境不支持主题归档", "現在の Android ユーザーまたは実行環境ではテーマアーカイブを利用できません", "Theme archive unavailable in this Android user or environment"),
+                summary = when {
+                    report == null -> word("当前 Android 用户或运行环境不支持主题归档", "現在の Android ユーザーまたは実行環境ではテーマアーカイブを利用できません", "Theme archive unavailable in this Android user or environment")
+                    progress != null -> word("正在同步主题图标", "テーマアイコンを同期中", "Syncing theme icons")
+                    else -> buildString {
+                        if (themeHistorical) append(word("上次运行 · ", "前回の実行 · ", "Previous session · "))
+                        append(if (archiveOnly && report.state == "active")
+                            word("已检查归档，当前已应用。此次未重新生成图标。", "適用中のアーカイブを確認しました。アイコンの再生成は行っていません。", "Active archive verified. No icons were regenerated.")
+                        else themeStatusText(report.state, language))
+                        if (themeUpdatedAt > 0) append("\n" + DateFormat.getDateTimeInstance().format(Date(themeUpdatedAt)))
+                    }
+                },
             )
-            report?.stage?.let { stage ->
+            (if (report != null) progress ?: report.stage else null)?.let { stage ->
                 BasicComponent(
                     title = word("同步阶段", "同期の段階", "Sync stage"),
                     summary = themeSyncStageText(stage, language),
                 )
             }
-            report?.cause?.takeIf(String::isNotBlank)?.let { cause ->
+            report?.cause?.takeIf { progress == null && it.isNotBlank() }?.let { cause ->
                 SelectionContainer {
                     BasicComponent(title = word("原因", "原因", "Cause"), summary = cause)
                 }
@@ -161,6 +174,7 @@ private fun themeStatusText(state: String, language: UiLanguage): String {
             "HyperOS がテーマアーカイブを拒否したため、アイコンの同期を一時停止しました。",
             "HyperOS rejected the theme archive. Icon syncing is paused.")
         "refresh" -> word("未确认系统已刷新主题图标", "HyperOS によるテーマアイコンの更新を確認できませんでした", "HyperOS did not confirm the theme icon refresh")
+        "interrupted" -> word("本次同步已中断，等待重试", "同期が中断され、再試行を待っています", "Sync interrupted, waiting for retry")
         "error" -> word("主题图标同步失败", "テーマアイコンの同期に失敗しました", "Theme icon sync failed")
         else -> word("正在等待主题图标同步", "テーマアイコンの同期を待機しています", "Waiting to sync theme icons")
     }

@@ -70,6 +70,7 @@ import com.jerrey.monoicon.ui.XposedState
 import com.jerrey.monoicon.ui.formatVersion
 import com.jerrey.monoicon.ui.settings.AppUpdateChecker
 import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.uiLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +86,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
@@ -157,7 +157,7 @@ fun OverviewScreen(
         HomeUpdateCard(labels)
         StatusHeroCard(status.active, enabled, labels)
         Card(modifier = Modifier.fillMaxWidth()) {
-            SwitchPreference(
+            LiquidSwitchPreference(
                 title = strings.masterSwitch,
                 summary = if (safetyBlocked && systemTheme) {
                     language.pick(

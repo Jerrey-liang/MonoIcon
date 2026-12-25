@@ -24,10 +24,10 @@ HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下
 
 1. 从发布页下载并安装 APK。
 2. 在 LSPosed 中启用 MonoIcon。HyperOS 4 勾选「系统界面」和「系统框架」，首次启用「系统框架」后重启手机。HyperOS 3 勾选「系统桌面」和「系统界面」。
-3. 打开 MonoIcon，按 Root 管理器提示授权。「启用模块」默认开启。需要重新加载桌面和系统界面时，可使用右上角电源菜单。HyperOS 4 选择「重启桌面和系统界面」，HyperOS 3 选择「重启作用域」。
+3. 打开 MonoIcon，按 Root 管理器提示授权。「启用模块」默认开启。需要重新加载桌面和系统界面时，可使用右上角的重启菜单。HyperOS 4 选择「重启桌面和系统界面」，HyperOS 3 选择「重启作用域」。
 4. 在「图标样式」选择配色和形状。HyperOS 4 会在图标样式变更或系统切换深浅色模式时刷新桌面图标。也可在主页点「刷新桌面图标」，在「运行诊断」查看同步状态。
 
-需要使用 Perfect Icons 时，MonoIcon 会按包名在后台下载并缓存图标。图案取自 Perfect Icons 的前景，背景色始终由 MonoIcon 根据当前配色生成。下载期间或前景不可用时会继续尝试下一来源。所有来源都不可用时保留应用图标。[Perfect Icons 项目](https://github.com/pzcn/Perfect-Icons-Completion-Project)
+Perfect Icons 已内置在 APK 中，首次使用也能离线加载。各应用的包名不会用于联网获取图标。MonoIcon 使用 Perfect Icons 的前景图案，并按当前配色绘制背景。缺少图案或前景不可用时继续尝试下一来源。所有来源都不可用时保留应用原图。[Perfect Icons 项目](https://github.com/pzcn/Perfect-Icons-Completion-Project)
 
 在「图标样式」打开「取色来源」，可选择「仅系统取色」（默认）、「系统优先」或「仅 Root 计算」。「系统优先」在系统未提供颜色时会使用 Root 读取壁纸并计算颜色。可在「主页」查看当前模式。
 
@@ -39,6 +39,12 @@ HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下
 
 如果 HyperOS 要求授权读取已安装应用列表，请在「图标样式」中授权后使用「应用图标定制」。
 
+## 刷新和日志
+
+HyperOS 4 的「刷新桌面图标」会重新生成所有可见桌面应用的 PNG。日常扫描仍会复用未变更的图标。在「运行诊断」中刷新可核对归档和图标模式。若有未完成的手动请求，系统会重试。诊断区分上次运行、本次同步和仅检查归档的结果。归档已应用并不能证明桌面已经重新加载。
+
+「模块设置 → 详细运行日志」默认开启。复现一次问题后，选择「发送日志 → 保存日志」，按同一批次的 `sync=` 查找渲染来源、缓存、Root 归档、系统刷新和失败阶段。日志保留在应用私有目录，最多两份，每份约 4 MiB。导出也会尝试收集正在运行的 Hook 进程的近期日志。文件可能包含包名、组件名和异常堆栈，分享前请检查。关闭详细日志后仍会记录基本状态和错误。应用启动时的 GitHub 版本检查独立于离线图标。
+
 ## 已知限制与排查
 
 - 日历和时钟的普通图标使用静态图案。更换大图标形状后，若仍显示旧样式，可重启桌面。
@@ -49,6 +55,10 @@ HyperOS 3 使用 Java 桌面的图标处理。HyperOS 4 在 Android 主用户下
 - HyperOS 3 桌面启动失败时，启动保护可能自动停用模块。要重试，在主页重新开启「启用模块」，再点「重启作用域」。
 
 反馈时请附上机型、系统版本、桌面版本、MonoIcon 和 LSPosed 版本、复现步骤及实际表现。若涉及 HyperOS 4 同步，请附上诊断中的同步阶段和原因。若涉及大图标，也请注明图标尺寸和系统主题。 [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
+
+## 构建未签名的 Debug APK
+
+使用 JDK 21 和项目指定的 Android SDK、NDK 与 CMake，运行 `bash gradlew -Pmonoicon.unsignedDebug=true :app:assembleDebug`。输出文件为 `app/build/outputs/apk/debug/app-debug-unsigned.apk`。安装前需自行签名，覆盖已有安装时需使用相同的签名证书。省略该参数时保留默认的 Debug 签名。
 
 ## 许可
 
@@ -81,10 +91,10 @@ HyperOS 3 uses Java launcher icon processing. On HyperOS 4, MonoIcon syncs syste
 
 1. Download and install the APK from the release page.
 2. Enable MonoIcon in LSPosed. On HyperOS 4, select **System UI** and **System Framework**, then reboot if you enabled **System Framework** for the first time. On HyperOS 3, select **System launcher** and **System UI**.
-3. Open MonoIcon and grant root access when prompted. **Enable module** is on by default. To reload the launcher and System UI, open the top-right power menu. Select **Restart launcher and System UI** on HyperOS 4 or **Restart scope** on HyperOS 3.
+3. Open MonoIcon and grant root access when prompted. **Enable module** is on by default. To reload the launcher and System UI, open the top-right restart menu. Select **Restart launcher and System UI** on HyperOS 4 or **Restart scope** on HyperOS 3.
 4. Choose your colours and shape under **Icon style**. On HyperOS 4, launcher icons refresh when you change their style or switch between light and dark modes. To refresh them manually, select **Refresh launcher icons** on **Home**. Open **Diagnostics** to check sync status.
 
-MonoIcon downloads and caches Perfect Icons artwork by package name when needed. It uses the foreground artwork and draws the background with the current MonoIcon palette. If the download is pending or the foreground is unusable, MonoIcon tries the next source. If no source works, the app keeps its original icon. [Perfect Icons project](https://github.com/pzcn/Perfect-Icons-Completion-Project)
+Perfect Icons ships in the APK and works offline from first use. Icon lookup never sends app package names to a server. MonoIcon uses the foreground artwork and draws the background with the current palette. If the artwork is missing or unusable, it tries the next source. If no source works, it keeps the original icon. [Perfect Icons project](https://github.com/pzcn/Perfect-Icons-Completion-Project)
 
 Under **Icon style**, open **Wallpaper color source** to choose **System only** (default), **System first** or **Root calculation only**. With **System first**, MonoIcon uses root access to read the wallpaper and calculate its colours when Android supplies none. The selected mode appears on **Home**.
 
@@ -96,6 +106,12 @@ To switch to Japanese, choose **日本語** in the **Language** section of **Mod
 
 If HyperOS requires permission to read installed apps, grant it from **Icon style** to use **App icon customization**.
 
+### Refresh and logs
+
+On HyperOS 4, **Refresh launcher icons** rebuilds the PNGs for every visible launcher app. Routine scans reuse unchanged icons. Refreshing **Diagnostics** checks the archive and icon mode and retries any pending manual request. The status distinguishes previous sessions, current syncs and archive checks. An active archive alone cannot confirm that the launcher has reloaded it.
+
+**Module settings → Detailed logging** is on by default. After reproducing an issue, choose **Send logs → Save logs**. Follow the same `sync=` identifier across rendering, cache decisions, root operations, system refresh and failures. The app keeps two private log files of up to 4 MiB each. Export also requests recent logs from running hook hosts. Review package names, components and stack traces before sharing. Turning off detailed logging retains basic status and errors. The GitHub release check at startup runs independently of offline icon rendering.
+
 ### Known limits and troubleshooting
 
 - Regular Calendar and Clock icons use static artwork. If large icons keep their old shape after you change it, restart the launcher.
@@ -106,6 +122,10 @@ If HyperOS requires permission to read installed apps, grant it from **Icon styl
 - On HyperOS 3, startup protection may disable the module if the launcher fails to start. To retry, turn **Enable module** back on and select **Restart scope**.
 
 When reporting an issue, include your device model, OS and launcher versions, MonoIcon and LSPosed versions, steps to reproduce and what happened. For HyperOS 4 sync issues, include the stage and cause from Diagnostics. For large icon issues, include the icon size and system theme. [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
+
+### Build an unsigned debug APK
+
+With JDK 21 and the configured Android SDK, NDK and CMake, run `bash gradlew -Pmonoicon.unsignedDebug=true :app:assembleDebug`. Sign `app/build/outputs/apk/debug/app-debug-unsigned.apk` before installing it. Updating an existing installation requires the same signing certificate. Omitting the property keeps normal debug signing.
 
 ### Licence
 

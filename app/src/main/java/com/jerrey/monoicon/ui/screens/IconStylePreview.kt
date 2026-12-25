@@ -53,13 +53,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
-import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -89,13 +87,6 @@ private data class RenderedStylePreview(
 )
 private data class PreviewRegion(val left: Float, val top: Float, val displayWidth: Int, val displayHeight: Int)
 
-@Composable
-internal fun rememberPerfectIconsRevision(chain: IconSourceChain, packageName: String? = null): Long {
-    if (IconSource.PERFECT_ICONS !in chain.enabled) return 0
-    val revision by PerfectIcons.availability.collectAsState()
-    return remember(revision, packageName) { packageName?.let(PerfectIcons::revision) ?: revision }
-}
-
 /** The live settings values are passed explicitly; rendering never writes preferences. */
 @Composable
 fun IconStylePreview(
@@ -110,7 +101,7 @@ fun IconStylePreview(
     wallpaperSnapshot: WallpaperSnapshot? = null,
     loadExamples: (suspend (Context, IconSourceChain) -> List<IconStyleExample>)? = null,
     renderExamples: (suspend (List<IconStyleExample>, IconThemeColors, Int, Int, Float) -> List<Bitmap>)? = null,
-    sourceAssetRevision: Long = rememberPerfectIconsRevision(sourceChain),
+    sourceAssetRevision: Long = 0L,
     previewKey: String? = null,
     singleIcon: Boolean = false,
     generatedBorderOnly: Boolean = false,

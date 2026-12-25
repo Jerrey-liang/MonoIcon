@@ -3,6 +3,7 @@ package com.jerrey.monoicon.ui.settings
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import com.jerrey.monoicon.logging.logw
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /** Android reads this application flag when it creates the Activity's back dispatcher. */
@@ -15,6 +16,6 @@ object PredictiveBackPreference {
         method.isAccessible = true
         method.invoke(context.applicationContext.applicationInfo, enabled)
     }.onFailure {
-        android.util.Log.w("MonoIcon.Settings", "Cannot set predictive back flag", it)
+        logw("MonoIcon.Settings", "Cannot set predictive back flag", it)
     }.isSuccess
 }

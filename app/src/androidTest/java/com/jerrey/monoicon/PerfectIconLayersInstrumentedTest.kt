@@ -24,11 +24,19 @@ import java.io.ByteArrayOutputStream
 class PerfectIconLayersInstrumentedTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test fun catalogMatchesExactPackageWithoutStartingADownload() {
+    @Test fun bundledCatalogMatchesExactPackage() {
         assertTrue(PerfectIcons.isSupported(context, "com.eg.android.AlipayGphone"))
         assertTrue(PerfectIcons.isSupported(context, "ru.aaaaaacj.installer"))
         assertFalse(PerfectIcons.isSupported(context, "com.eg.android.alipaygphone"))
         assertFalse(PerfectIcons.isSupported(context, "com.eg.android.AlipayGphone/.OtherActivity"))
+    }
+
+    @Test fun foregroundIsAvailableOnTheFirstLookupWithoutNetworkOrAProvider() {
+        val name = "com.eg.android.AlipayGphone"
+        val first = requireNotNull(PerfectIcons.mask(context, name, 192))
+        assertEquals(192, first.width)
+        assertTrue(first.sameAs(requireNotNull(PerfectIcons.mask(context, name, 192))))
+        assertNull(PerfectIcons.mask(context, "missing.fixture.package", 192))
     }
 
     @Test fun themedPlateShowsThroughTheForegroundRegardlessOfUpstreamBackground() {

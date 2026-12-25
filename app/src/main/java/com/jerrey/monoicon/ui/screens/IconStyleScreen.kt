@@ -30,9 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
@@ -41,10 +40,10 @@ import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.logging.logi
+import com.jerrey.monoicon.ui.liquid.LiquidSlider
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -155,7 +154,9 @@ fun IconStyleScreen(
                     title = labels.perAppTitle,
                     summary = if (canCustomizeAppIcons) labels.perAppSummary else labels.perAppPermissionRequired,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Apps) },
-                    modifier = Modifier.testTag("open-app-icon-settings"),
+                    modifier = Modifier.testTag("open-app-icon-settings").semantics(mergeDescendants = true) {
+                        if (!canCustomizeAppIcons) disabled()
+                    },
                     enabled = canCustomizeAppIcons,
                     onClick = onOpenLawniconsApps,
                 )
@@ -292,25 +293,13 @@ internal fun IconStyleSlider(
         },
         bottomAction = {
             Column {
-                Slider(
+                LiquidSlider(
                     value = value.toFloat(),
                     onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 100)) },
                     onValueChangeFinished = onValueChangeFinished,
                     valueRange = 0f..100f,
-                    steps = 0,
                     enabled = enabled,
-                    modifier = Modifier.testTag(tag).semantics {
-                        contentDescription = title
-                        if (!enabled) disabled()
-                        // Miuix's accessibility action only calls onValueChange.
-                        // An accessibility adjustment is a complete edit, not a drag.
-                        setProgress { target ->
-                            if (!enabled) return@setProgress false
-                            onValueChange(target.roundToInt().coerceIn(0, 100))
-                            onValueChangeFinished()
-                            true
-                        }
-                    },
+                    modifier = Modifier.testTag(tag).semantics { contentDescription = title },
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(startLabel, style = MiuixTheme.textStyles.footnote1,

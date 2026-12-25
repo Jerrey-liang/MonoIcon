@@ -263,6 +263,24 @@ class ThemeArchiveStoreTest {
         assertFalse(File(state, "state-v1").exists())
     }
 
+    @Test fun traceFailuresCannotInterruptArchivePublicationOrRefresh() {
+        val messages = mutableListOf<String>()
+        val store = ThemeArchiveStore(live, state, { _, _ -> }, {}, defaultIcon::refresh,
+            { defaultIcon.value }, defaultIcon::write, onTrace = {
+                messages += it
+                throw IOException("Diagnostic sink unavailable")
+            })
+        val patch = one(parent, png(1))
+        assertTrue(store.apply(patch, true).refreshSent)
+        assertEquals(ThemeArchiveStatus.ACTIVE, store.status())
+        assertFalse(store.apply(patch, true).refreshSent)
+        assertTrue(store.reconcileIconMode(forceRefresh = true).refreshSent)
+        assertTrue(messages.any { "change=INSTALL" in it })
+        assertTrue(messages.any { "change=NONE" in it })
+        assertTrue(messages.any { "force=true" in it })
+        assertEquals(2, messages.count { "delivered=true" in it })
+    }
+
     @Test fun unconfirmedSettingWriteKeepsThemeRefreshPending() {
         val update = one(parent, png(1))
         val setting = DefaultIconSetting(null)

@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
@@ -125,7 +126,7 @@ object LauncherPaletteSnapshot {
             } catch (failure: Throwable) {
                 // A transient read failure keeps the previous result, or the original
                 // drawable fallback if no read has succeeded yet.
-                android.util.Log.w(TAG, "palette refresh failed: ${failure.message}")
+                logw(TAG, "palette refresh failed", failure)
             } finally {
                 firstRead.countDown()
             }
@@ -199,7 +200,7 @@ object LauncherPaletteSnapshot {
         try {
             register()
         } catch (failure: Throwable) {
-            android.util.Log.w(TAG, "$source listener unavailable: ${failure.message}")
+            logw(TAG, "$source listener unavailable", failure)
         }
     }
 

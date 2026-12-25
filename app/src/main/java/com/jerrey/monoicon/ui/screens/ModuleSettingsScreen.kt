@@ -23,18 +23,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.settings.LauncherIconPreference
 import com.jerrey.monoicon.ui.settings.SendLogDialog
 import com.jerrey.monoicon.ui.settings.settingsText
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -51,6 +53,7 @@ fun ModuleSettingsScreen(
     val context = LocalContext.current
     var hideLauncherIcon by remember(context) { mutableStateOf(LauncherIconPreference.isHidden(context)) }
     val launcherIconError = settingsText("settings_hide_launcher_icon_error")
+    val verbose by LogcatLogger.verbose.collectAsStateWithLifecycle()
     var showSendLogDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.padding(horizontal = 12.dp)) {
@@ -74,7 +77,7 @@ fun ModuleSettingsScreen(
                     logi("MonoIcon.Settings", "language=${option.id}")
                 },
             )
-            SwitchPreference(
+            LiquidSwitchPreference(
                 title = settingsText("settings_hide_launcher_icon"),
                 summary = settingsText("settings_hide_launcher_icon_summary"),
                 startAction = { SettingsIcon(Icons.Rounded.VisibilityOff) },
@@ -91,6 +94,14 @@ fun ModuleSettingsScreen(
             )
         }
         Card(modifier = Modifier.padding(vertical = 12.dp).fillMaxWidth()) {
+            LiquidSwitchPreference(
+                title = settingsText("verbose_logging"),
+                summary = settingsText("verbose_logging_summary"),
+                startAction = { SettingsIcon(Icons.Rounded.BugReport) },
+                modifier = Modifier.testTag("verbose-logging"),
+                checked = verbose,
+                onCheckedChange = ConfigManager::setVerboseLogging,
+            )
             ArrowPreference(
                 title = settingsText("send_log"),
                 startAction = { SettingsIcon(Icons.Rounded.BugReport) },

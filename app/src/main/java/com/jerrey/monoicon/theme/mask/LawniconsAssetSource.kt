@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.BuildConfig
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import java.io.InputStream
 import java.util.zip.ZipFile
 
@@ -227,17 +228,17 @@ object LawniconsAssetSource {
                 val entries = loaded.index().size
                 if (entries == 0 && loaded.aliases().isEmpty()) {
                     unavailable = true
-                    logd(TAG, "empty index → tier disabled (apk=$apkPath)")
+                    logw(TAG, "Empty Lawnicons index, source disabled")
                     return
                 }
                 bundle = loaded
                 logd(
                     TAG,
-                    "bundle=${loaded.version()} index=$entries aliases=${loaded.aliases().size} apk=$apkPath",
+                    "bundle=${loaded.version()} index=$entries aliases=${loaded.aliases().size}",
                 )
             } catch (t: Throwable) {
                 unavailable = true
-                logd(TAG, "init failed → tier disabled: ${t.javaClass.simpleName} ${t.message}")
+                logw(TAG, "Cannot initialize Lawnicons, source disabled", t)
             }
         }
     }
@@ -282,7 +283,11 @@ object LawniconsAssetSource {
         if (size <= 0) return null
         val asset = resolveAsset(identity, loaded.index(), loaded.aliases()) ?: return null
         val cacheKey = "lawnicons|${loaded.version()}|$asset|$size"
-        cache.get(cacheKey)?.takeUnless { it.isRecycled }?.let { return it }
+        cache.get(cacheKey)?.takeUnless { it.isRecycled }?.let {
+            logd(TAG) { "icon=$identity cache=hit asset=$asset size=$size" }
+            return it
+        }
+        logd(TAG) { "icon=$identity cache=miss asset=$asset size=$size" }
         val mask = decodeMask(asset, size) { loaded.open(it) } ?: return null
         if (!AospMonochromeMaskStrategy.hasUsableGlyph(mask)) {
             mask.recycle()
@@ -320,7 +325,8 @@ object LawniconsAssetSource {
                 isFilterBitmap = true
                 setAntiAlias(true)
             }, size)
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            logw(TAG, "Cannot decode Lawnicons asset=$asset size=$size", error)
             null
         } finally {
             source?.takeUnless { it.isRecycled }?.recycle()
@@ -340,7 +346,8 @@ object LawniconsAssetSource {
         drawable.setBounds(offset, offset, offset + drawSize, offset + drawSize)
         drawable.draw(canvas)
         mask
-    } catch (_: Throwable) {
+    } catch (error: Throwable) {
+        logw(TAG, "Cannot rasterize Lawnicons at size=$size", error)
         null
     }
 

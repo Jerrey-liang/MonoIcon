@@ -6,6 +6,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Region
+import com.jerrey.monoicon.logging.loge
+import com.jerrey.monoicon.logging.logi
+import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.render.CircleIconShape
 import com.jerrey.monoicon.theme.render.IconAppearance
 import androidx.core.graphics.PathParser
@@ -87,9 +90,9 @@ object MiuiIconShapeCompat {
             bypassed = !ok
             selfChecked = true
             if (ok) {
-                android.util.Log.i(TAG, "circle shape self-check OK")
+                logi(TAG, "circle shape self-check OK")
             } else {
-                android.util.Log.e(TAG, "circle shape self-check FAILED — feature bypassed")
+                loge(TAG, "circle shape self-check FAILED — feature bypassed")
             }
             return ok
         }
@@ -120,7 +123,7 @@ object MiuiIconShapeCompat {
         } catch (t: NoSuchFieldException) {
             if (!fieldMissingLogged) {
                 fieldMissingLogged = true
-                android.util.Log.w(
+                logw(
                     TAG,
                     "IconConfig.$FIELD_CONFIG_ICON_MASK missing — circle shape disabled",
                 )
@@ -129,7 +132,7 @@ object MiuiIconShapeCompat {
         } catch (t: Throwable) {
             if (!fieldMissingLogged) {
                 fieldMissingLogged = true
-                android.util.Log.w(TAG, "mask injection failed: ${t.message}")
+                logw(TAG, "mask injection failed", t)
             }
             false
         }
@@ -200,10 +203,10 @@ object MiuiIconShapeCompat {
             .getDeclaredMethod(METHOD_CLEAR_CACHE)
         method.isAccessible = true
         method.invoke(null)
-        android.util.Log.i(TAG, "MIUI icon caches cleared")
+        logi(TAG, "MIUI icon caches cleared")
         true
     } catch (t: Throwable) {
-        android.util.Log.w(TAG, "MIUI icon cache clear failed: ${t.message}")
+        logw(TAG, "MIUI icon cache clear failed", t)
         false
     }
 }

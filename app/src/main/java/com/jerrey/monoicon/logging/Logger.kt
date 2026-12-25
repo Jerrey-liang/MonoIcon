@@ -1,6 +1,8 @@
 package com.jerrey.monoicon.logging
 
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Unified logging interface used by all MonoIcon components.
@@ -13,7 +15,7 @@ interface Logger {
     /** Whether debug-level logging is currently active. */
     val isDebugEnabled: Boolean
 
-    /** Log a debug message. Not printed in release builds. */
+    /** Log a debug message when the detailed logging preference is enabled. */
     fun d(tag: String, message: String)
 
     /** Log an informational message. */
@@ -26,69 +28,63 @@ interface Logger {
     fun e(tag: String, message: String, throwable: Throwable? = null)
 }
 
-/**
- * Default [Logger] implementation.
- *
- * Every record is forwarded to [LogStore] so it reaches the in-app log page,
- * and also written to logcat, which stays useful while debugging through adb.
- * Logcat is a debugging convenience here, not the storage: the in-app page
- * reads [LogStore] and never logcat, so it needs no permission.
- *
- * Debug logging is controlled by the [isDebugEnabled] flag rather than
- * BuildConfig, because the logging package must not depend on the
- * application module's generated BuildConfig class.
- *
- * Call [LogcatLogger.setDebugEnabled] from the application entry point
- * (e.g., MainActivity or hook initialization) to configure this at startup.
- */
+/** The app persists its own entries. Hooks only append to a bounded in-memory buffer. */
 object LogcatLogger : Logger {
+    private val enabled = MutableStateFlow(false)
+    val verbose = enabled.asStateFlow()
 
-    @Volatile
-    private var debugEnabled: Boolean = false
+    @Volatile internal var hookBuffer: HookLogBuffer? = null
+    private val scope = ThreadLocal<String>()
 
-    /** Configure whether debug-level messages are printed. */
-    fun setDebugEnabled(enabled: Boolean) {
-        debugEnabled = enabled
+    /** Scope synchronous work only, never across a coroutine suspension. */
+    internal fun <T> scoped(label: String, block: () -> T): T {
+        val previous = scope.get()
+        scope.set(label)
+        return try {
+            block()
+        } finally {
+            if (previous == null) scope.remove() else scope.set(previous)
+        }
     }
 
-    override val isDebugEnabled: Boolean
-        get() = debugEnabled
+    private fun scopedMessage(message: String): String = scope.get()?.let { "[$it] $message" } ?: message
+
+    fun setDebugEnabled(value: Boolean) {
+        enabled.value = value
+    }
+
+    override val isDebugEnabled: Boolean get() = enabled.value
+
+    private fun record(level: String, tag: String, message: String, error: Throwable? = null) {
+        runCatching {
+            if (LogStore.isInstalled) LogStore.record(level, tag, message, error)
+            else hookBuffer?.add(level, tag, message, error)
+        }
+    }
 
     override fun d(tag: String, message: String) {
-        // Two separate conditions, deliberately:
-        //  - Logcat output follows the debug switch, exactly as before.
-        //  - Storing the entry additionally requires a process that opened the
-        //    store. In the launcher these are the per-icon diagnostics (cache
-        //    hits, mask tiers) emitted thousands of times per scroll; routing
-        //    them through the store's lock would tax the very path they exist
-        //    to measure, and they could never be shown in the settings UI
-        //    anyway.
         if (!isDebugEnabled) return
-        Log.d(tag, message)
-        if (LogStore.isInstalled) LogStore.record(LogStore.LEVEL_DEBUG, tag, message)
+        val text = scopedMessage(message)
+        runCatching { Log.d(tag, text) }
+        record(LogStore.LEVEL_DEBUG, tag, text)
     }
 
     override fun i(tag: String, message: String) {
-        Log.i(tag, message)
-        if (LogStore.isInstalled) LogStore.record(LogStore.LEVEL_INFO, tag, message)
+        val text = scopedMessage(message)
+        runCatching { Log.i(tag, text) }
+        record(LogStore.LEVEL_INFO, tag, text)
     }
 
     override fun w(tag: String, message: String, throwable: Throwable?) {
-        if (throwable != null) {
-            Log.w(tag, message, throwable)
-        } else {
-            Log.w(tag, message)
-        }
-        if (LogStore.isInstalled) LogStore.record(LogStore.LEVEL_WARN, tag, message, throwable)
+        val text = scopedMessage(message)
+        runCatching { if (throwable != null) Log.w(tag, text, throwable) else Log.w(tag, text) }
+        record(LogStore.LEVEL_WARN, tag, text, throwable)
     }
 
     override fun e(tag: String, message: String, throwable: Throwable?) {
-        if (throwable != null) {
-            Log.e(tag, message, throwable)
-        } else {
-            Log.e(tag, message)
-        }
-        if (LogStore.isInstalled) LogStore.record(LogStore.LEVEL_ERROR, tag, message, throwable)
+        val text = scopedMessage(message)
+        runCatching { if (throwable != null) Log.e(tag, text, throwable) else Log.e(tag, text) }
+        record(LogStore.LEVEL_ERROR, tag, text, throwable)
     }
 }
 
@@ -99,7 +95,7 @@ fun logd(tag: String, message: String) = LogcatLogger.d(tag, message)
 
 /** Build hot-path debug messages only when logging is enabled. */
 inline fun logd(tag: String, message: () -> String) {
-    if (LogcatLogger.isDebugEnabled) LogcatLogger.d(tag, message())
+    if (LogcatLogger.isDebugEnabled) runCatching { LogcatLogger.d(tag, message()) }
 }
 
 /** Log an informational message using the default [LogcatLogger]. */

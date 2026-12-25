@@ -3,6 +3,7 @@ package com.jerrey.monoicon.theme
 import android.content.Context
 import android.os.SystemClock
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.logging.logi
 import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.atomic.AtomicReference
 
@@ -51,7 +52,7 @@ object ThemeManager {
         }
         val definition = BuiltinThemes.byId(themeId)
         applyTheme(definition)
-        android.util.Log.i(TAG, "initForHooks: theme=${definition.id}")
+        logi(TAG, "initForHooks: theme=${definition.id}")
     }
 
     /**
@@ -61,7 +62,7 @@ object ThemeManager {
      */
     fun setTheme(themeId: String) {
         ConfigManager.setThemeId(themeId)
-        android.util.Log.i(TAG, "setTheme: $themeId (persisted)")
+        logi(TAG, "setTheme: $themeId (persisted)")
     }
 
     /** UI-side: reads the current theme ID from remote preferences. */

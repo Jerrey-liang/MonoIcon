@@ -9,14 +9,13 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.BitmapDrawable
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.loge
+import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
-import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import io.github.libxposed.api.XposedInterface
@@ -104,7 +103,7 @@ internal object SystemUiIconHooks {
         if (installed == 0) {
             throw NoSuchMethodException("AppIconsManager exposes no app-icon entry point")
         }
-        android.util.Log.i(TAG, "  ✓ SystemUiNotificationIcons methods=$installed")
+        logi(TAG, "  ✓ SystemUiNotificationIcons methods=$installed")
     }
 
     /**
@@ -138,7 +137,7 @@ internal object SystemUiIconHooks {
         if (installed == 0) {
             throw NoSuchMethodException("generateIconStyleDrawable not found")
         }
-        android.util.Log.i(TAG, "  ✓ SystemUiStyledIconGuard methods=$installed")
+        logi(TAG, "  ✓ SystemUiStyledIconGuard methods=$installed")
     }
 
     /** True when [value] is a MonoIcon drawable that must not be styled again. */
@@ -171,7 +170,7 @@ internal object SystemUiIconHooks {
                 val original = try {
                     chain.proceed()
                 } catch (t: Throwable) {
-                    logw(TAG, "[NotifIcon] proceed threw: ${t.message}")
+                    logw(TAG, "[NotifIcon] proceed threw", t)
                     null
                 }
                 val icon = original as? Drawable ?: return@intercept original
@@ -196,7 +195,7 @@ internal object SystemUiIconHooks {
                 val original = try {
                     chain.proceed()
                 } catch (t: Throwable) {
-                    logw(TAG, "[NotifIconBitmap] proceed threw: ${t.message}")
+                    logw(TAG, "[NotifIconBitmap] proceed threw", t)
                     null
                 }
                 val bitmap = original as? Bitmap ?: return@intercept original
@@ -243,10 +242,12 @@ internal object SystemUiIconHooks {
         // Refresh before looking up a finished bitmap: a hit otherwise skips mask generation.
         val preferences = ConfigManager.getEffectiveIconStyle(pkg)
         val colors = PixelMonetColorEngine.getIconColors()
-        val perfectRevision = if (IconSource.PERFECT_ICONS in preferences.sourceChain.enabled)
-            PerfectIcons.revision(pkg) else 0L
-        val key = "$pkg|${width}x$height|$preferences|$perfectRevision|${colors.foreground}|${colors.background}"
-        bitmapCache[key]?.get()?.takeIf { !it.isRecycled }?.let { return it }
+        val key = "$pkg|${width}x$height|$preferences|${colors.foreground}|${colors.background}"
+        bitmapCache[key]?.get()?.takeIf { !it.isRecycled }?.let {
+            logd(TAG) { "[NotifIconBitmap] cache=hit pkg=$pkg ${width}x$height" }
+            return it
+        }
+        logd(TAG) { "[NotifIconBitmap] cache=miss pkg=$pkg ${width}x$height" }
 
         val source = rawIconFor(manager, pkg) ?: BitmapDrawable(contextOf(manager)?.resources, original)
         val recipe = ThemedIconBuilder.recipe(source, pkg) ?: return null
@@ -283,13 +284,18 @@ internal object SystemUiIconHooks {
      * can use whatever MIUI handed us.
      */
     private fun rawIconFor(manager: Any?, pkg: String): Drawable? {
-        IconDrawableCache.get(pkg)?.let { return it }
+        IconDrawableCache.get(pkg)?.let {
+            logd(TAG) { "[NotifIcon] original cache=hit pkg=$pkg" }
+            return it
+        }
+        logd(TAG) { "[NotifIcon] original cache=miss pkg=$pkg" }
         val context = contextOf(manager) ?: return null
         return try {
             val icon = context.packageManager.getApplicationIcon(pkg)
             IconDrawableCache.put(pkg, icon)
             icon
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            logd(TAG) { "[NotifIcon] original unavailable pkg=$pkg fallback=host cause=${error.javaClass.simpleName}" }
             null
         }
     }
@@ -307,9 +313,9 @@ internal object SystemUiIconHooks {
             AospMonochromeMaskStrategy.initialize(context)
             HyperOs4SystemEvents.register(context)
             initialised = true
-            android.util.Log.i(TAG, "initialised in ${context.packageName}")
+            logi(TAG, "initialised in ${context.packageName}")
         } catch (t: Throwable) {
-            logw(TAG, "init failed: ${t.message}")
+            logw(TAG, "init failed", t)
         }
     }
 

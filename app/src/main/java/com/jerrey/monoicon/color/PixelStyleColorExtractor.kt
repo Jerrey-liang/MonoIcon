@@ -5,8 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
-import android.util.Log
 import android.util.SparseArray
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 
 /**
  * Extracts the dominant icon color using the exact algorithm found in
@@ -56,13 +57,13 @@ class PixelStyleColorExtractor : IconColorExtractor {
     override fun extractDominantColor(bitmap: Bitmap): Int {
         // Step 1: validation
         if (bitmap.isRecycled) {
-            Log.w(TAG, "extractDominantColor: bitmap recycled, returning fallback")
+            logw(TAG, "extractDominantColor: bitmap recycled, returning fallback")
             return IconColorExtractor.FALLBACK_COLOR
         }
         val width = bitmap.width
         val height = bitmap.height
         if (width <= 0 || height <= 0) {
-            Log.w(TAG, "extractDominantColor: invalid dimensions ${width}x$height, returning fallback")
+            logw(TAG, "extractDominantColor: invalid dimensions ${width}x$height, returning fallback")
             return IconColorExtractor.FALLBACK_COLOR
         }
 
@@ -128,9 +129,7 @@ class PixelStyleColorExtractor : IconColorExtractor {
 
         // Step 5: no dominant hue found → fallback
         if (dominantHue < 0 || candidateCount == 0) {
-            if (DEBUG_LOG) {
-                Log.d(TAG, "[extractDominantColor] no valid pixel found, fallback")
-            }
+            logd(TAG) { "[extractDominantColor] no valid pixel found, fallback" }
             return IconColorExtractor.FALLBACK_COLOR
         }
 
@@ -166,11 +165,11 @@ class PixelStyleColorExtractor : IconColorExtractor {
 
         val confidence = if (totalWeight > 0.0f) maxWeight / totalWeight else 0.0f
 
-        if (DEBUG_LOG) {
-            Log.d(TAG, "[extractDominantColor] w=$width h=$height " +
+        logd(TAG) {
+            "[extractDominantColor] w=$width h=$height " +
                 "samples=${validPixelCount} dominantHue=$dominantHue " +
                 "color=0x${Integer.toHexString(bestPixel)} " +
-                "confidence=${"%.2f".format(confidence)}")
+                "confidence=${"%.2f".format(confidence)}"
         }
 
         return bestPixel
@@ -223,9 +222,9 @@ class PixelStyleColorExtractor : IconColorExtractor {
         temp.setBounds(0, 0, width, height)
         temp.draw(canvas)
 
-        if (DEBUG_LOG) {
-            Log.d(TAG, "[renderForColorExtraction] ${width}x${height} " +
-                "fg=${foreground.javaClass.simpleName}")
+        logd(TAG) {
+            "[renderForColorExtraction] ${width}x${height} " +
+                "fg=${foreground.javaClass.simpleName}"
         }
 
         return bitmap
@@ -242,8 +241,5 @@ class PixelStyleColorExtractor : IconColorExtractor {
 
         /** Minimum alpha value for a pixel to be considered opaque. */
         private const val ALPHA_THRESHOLD = 128
-
-        /** Set to false for release builds to suppress per-invocation debug logs. */
-        var DEBUG_LOG: Boolean = false
     }
 }

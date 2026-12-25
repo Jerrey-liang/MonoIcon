@@ -9,7 +9,8 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.VectorDrawable
-import android.util.Log
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.loge
 
 /**
  * Renders [Drawable]s into raw ARGB_8888 [Bitmap]s and provides the Pixel
@@ -61,7 +62,7 @@ object DrawableConverter {
                 setBounds(0, 0, 1, 1)
             }
         } catch (t: Throwable) {
-            Log.e(TAG, "wrapAospLegacyIcon failed: ${t.message}", t)
+            loge(TAG, "wrapAospLegacyIcon failed: ${t.message}", t)
             null
         }
     }
@@ -141,7 +142,7 @@ object DrawableConverter {
                 else -> renderToBitmap(drawable)
             }
         } catch (e: Throwable) {
-            Log.e(TAG, "toRawBitmap failed: ${e.message}", e)
+            loge(TAG, "toRawBitmap failed: ${e.message}", e)
             return null
         }
     }
@@ -178,7 +179,7 @@ object DrawableConverter {
             }
             bitmap
         } catch (e: Throwable) {
-            Log.e(TAG, "renderToBitmap failed for ${drawable.javaClass.simpleName}: ${e.message}", e)
+            loge(TAG, "renderToBitmap failed for ${drawable.javaClass.simpleName}: ${e.message}", e)
             null
         }
     }
@@ -200,7 +201,7 @@ object DrawableConverter {
             method.isAccessible = true
             method.invoke(drawable) as? Drawable
         } catch (t: Throwable) {
-            Log.d(TAG, "getMonochromeLayer failed (no-op): ${t.javaClass.simpleName}")
+            logd(TAG, "getMonochromeLayer failed (no-op): ${t.javaClass.simpleName}")
             null
         }
     }
@@ -231,7 +232,7 @@ object DrawableConverter {
             }
             raw
         } catch (e: Throwable) {
-            Log.e(TAG, "renderPixelNativeMonochrome failed: ${e.message}", e)
+            loge(TAG, "renderPixelNativeMonochrome failed: ${e.message}", e)
             null
         }
     }

@@ -71,8 +71,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -81,11 +79,12 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
+import com.jerrey.monoicon.ui.liquid.LiquidSlider
+import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.settings.*
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -212,7 +211,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                 .padding(top = 12.dp)
                 .fillMaxWidth(),
         ) {
-            SwitchPreference(
+            LiquidSwitchPreference(
                 title = settingsText("settings_navigation_badge"),
                 summary = settingsText("settings_navigation_badge_summary"),
                 startAction = {
@@ -236,7 +235,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                 .fillMaxWidth(),
         ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                SwitchPreference(
+                LiquidSwitchPreference(
                     title = settingsText("settings_enable_predictive_back"),
                     summary = settingsText("settings_enable_predictive_back_summary"),
                     startAction = {
@@ -253,7 +252,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                     }
                 )
             }
-            SwitchPreference(
+            LiquidSwitchPreference(
                 title = settingsText("settings_enable_swipe_dismiss"),
                 summary = settingsText("settings_enable_swipe_dismiss_summary"),
                 startAction = {
@@ -307,7 +306,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                 onClick = { showScaleDialog.value = !showScaleDialog.value },
                 holdDownState = showScaleDialog.value,
                 bottomAction = {
-                    Slider(
+                    LiquidSlider(
                         value = sliderValue,
                         onValueChange = {
                             sliderValue = it
@@ -316,10 +315,7 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                             actions.onSetPageScale(sliderValue)
                         },
                         valueRange = 0.8f..1.1f,
-                        showKeyPoints = true,
                         keyPoints = listOf(0.8f, 0.9f, 1f, 1.1f),
-                        magnetThreshold = 0.01f,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                     )
                 },
             )

@@ -2,6 +2,8 @@ package com.jerrey.monoicon.ui.settings
 
 import android.content.Context
 import com.jerrey.monoicon.BuildConfig
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,7 @@ data class UpdateState(val checking: Boolean = false, val availableRelease: AppR
 
 /** Checks only the public release feed; opening/downloading a release remains a user action. */
 object AppUpdateChecker {
+    private const val TAG = "MonoIcon.Update"
     private val mutableState = MutableStateFlow(UpdateState())
     val state: StateFlow<UpdateState> = mutableState.asStateFlow()
     private val lock = Mutex()
@@ -29,6 +32,7 @@ object AppUpdateChecker {
         UiPreferences.init(context)
         lock.withLock {
             if (checkedThisSession && !force) return
+            logd(TAG) { "Checking GitHub releases version=${BuildConfig.VERSION_NAME} force=$force" }
             mutableState.value = mutableState.value.copy(checking = true, error = null)
             try {
                 val release = withContext(Dispatchers.IO) {
@@ -39,8 +43,10 @@ object AppUpdateChecker {
                     connection.setRequestProperty("Accept", "application/vnd.github+json")
                     connection.setRequestProperty("User-Agent", "MonoIcon/${BuildConfig.VERSION_NAME}")
                     try {
-                        if (connection.responseCode == 404) return@withContext null
-                        check(connection.responseCode in 200..299) { "HTTP ${connection.responseCode}" }
+                        val status = connection.responseCode
+                        logd(TAG) { "Release check HTTP $status" }
+                        if (status == 404) return@withContext null
+                        check(status in 200..299) { "HTTP $status" }
                         val body = connection.inputStream.bufferedReader().use { it.readText() }
                         val json = JSONObject(body)
                         val tag = json.getString("tag_name")
@@ -54,12 +60,15 @@ object AppUpdateChecker {
                         connection.disconnect()
                     }
                 }
+                logd(TAG) { "Release check completed updateAvailable=${release != null}" }
                 checkedThisSession = true
                 mutableState.value = UpdateState(availableRelease = release)
             } catch (cancelled: CancellationException) {
                 mutableState.value = mutableState.value.copy(checking = false)
+                logd(TAG) { "Release check cancelled" }
                 throw cancelled
             } catch (failure: Exception) {
+                logw(TAG, "Release check failed", failure)
                 mutableState.value = mutableState.value.copy(checking = false, error = failure.message)
             }
         }

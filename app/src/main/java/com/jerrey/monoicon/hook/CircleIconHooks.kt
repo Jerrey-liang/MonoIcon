@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.mask.MiuiIconShapeCompat
 import com.jerrey.monoicon.theme.render.CircleIconShape
 import com.jerrey.monoicon.theme.render.IconAppearance
@@ -103,7 +104,7 @@ object CircleIconHooks {
                 val config = try {
                     chain.proceed()
                 } catch (t: Throwable) {
-                    android.util.Log.w(TAG, "[CircleIconConfig] proceed threw: ${t.message}")
+                    logw(TAG, "[CircleIconConfig] proceed threw: ${t.message}")
                     null
                 }
                 if (config != null && active()) {
@@ -151,7 +152,7 @@ object CircleIconHooks {
                 val original = try {
                     chain.proceed()
                 } catch (t: Throwable) {
-                    android.util.Log.w(TAG, "[CircleIconThemeMask] proceed threw: ${t.message}")
+                    logw(TAG, "[CircleIconThemeMask] proceed threw: ${t.message}")
                     null
                 }
                 if (!active()) return@intercept original
@@ -206,7 +207,7 @@ object CircleIconHooks {
                 val result = try {
                     chain.proceed()
                 } catch (t: Throwable) {
-                    android.util.Log.w(TAG, "[CircleIconComposeInset] proceed threw: ${t.message}")
+                    logw(TAG, "[CircleIconComposeInset] proceed threw: ${t.message}")
                     null
                 }
                 val original = result as? Bitmap ?: return@intercept result

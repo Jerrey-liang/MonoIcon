@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jerrey.monoicon.BuildConfig
+import com.jerrey.monoicon.logging.LogExport
 import com.jerrey.monoicon.logging.LogStore
 import com.jerrey.monoicon.ui.LocalStrings
 import kotlinx.coroutines.CancellationException
@@ -60,10 +61,8 @@ fun SendLogDialog(show: Boolean, onDismissRequest: () -> Unit, onOpenLogs: () ->
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) perform {
-            withContext(Dispatchers.IO) {
-                LogStore.flushNow()
-                checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(LogStore.exportText()) }
-            }
+            LogExport.collectHostLogs(context)
+            check(withContext(Dispatchers.IO) { LogExport.writeTo(context, uri) })
             Toast.makeText(context, strings.logsExportDone, Toast.LENGTH_SHORT).show()
         }
     }
@@ -93,6 +92,7 @@ fun SendLogDialog(show: Boolean, onDismissRequest: () -> Unit, onOpenLogs: () ->
             startAction = { Icon(Icons.Rounded.Share, null, Modifier.padding(end = 16.dp)) },
             onClick = {
                 perform {
+                    LogExport.collectHostLogs(context)
                     val file = withContext(Dispatchers.IO) {
                         LogStore.flushNow()
                         val directory = File(context.cacheDir, "logs").apply { mkdirs() }

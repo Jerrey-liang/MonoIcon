@@ -10,12 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -60,6 +64,10 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -226,7 +234,7 @@ fun FloatingBottomBar(
     val accentColor = MiuixTheme.colorScheme.primary
     val tabContentColor = MiuixTheme.colorScheme.onSurface
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
-    val containerColor = if (isBlurEnabled) surfaceContainer.copy(0.4f) else surfaceContainer
+    val containerColor = if (isBlurEnabled) surfaceContainer.copy(if (isInDark) 0.66f else 0.58f) else surfaceContainer
 
     val tabsBackdrop = rememberLayerBackdrop()
     val density = LocalDensity.current
@@ -341,14 +349,14 @@ fun FloatingBottomBar(
     val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
 
     Box(
-        modifier = modifier.width(IntrinsicSize.Min),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
             Modifier
                 .onGloballyPositioned { coords ->
                     totalWidthPx = coords.size.width.toFloat()
-                    val contentWidthPx = totalWidthPx - with(density) { 8.dp.toPx() }
+                    val contentWidthPx = totalWidthPx - 2 * with(density) { 4.dp.roundToPx() }
                     tabWidthPx = (contentWidthPx / tabsCount).coerceAtLeast(0f)
                 }
                 .selectableGroup()
@@ -369,7 +377,7 @@ fun FloatingBottomBar(
                             effects = {
                                 padding = maxOf(padding, 40.dp.toPx())
                                 vibrancy()
-                                blur(4.dp.toPx(), 4.dp.toPx())
+                                blur(7.dp.toPx())
                                 lens(
                                     refractionHeight = 24.dp.toPx(),
                                     refractionAmount = 24.dp.toPx(),
@@ -421,7 +429,7 @@ fun FloatingBottomBar(
                             shape = { pillShape },
                             effects = {
                                 vibrancy()
-                                blur(4.dp.toPx(), 4.dp.toPx())
+                                blur(7.dp.toPx())
                                 lens(
                                     refractionHeight = 24.dp.toPx(),
                                     refractionAmount = 24.dp.toPx(),
@@ -460,7 +468,7 @@ fun FloatingBottomBar(
                                     chromaticAberration = 0.5f,
                                 )
                             },
-                            highlight = { pillHighlight.value.copy(alpha = dampedDragAnimation.pressProgress) },
+                            highlight = { pillHighlight.value.copy(alpha = lerp(0.46f, 1f, dampedDragAnimation.pressProgress)) },
                             layerBlock = {
                                 scaleX = dampedDragAnimation.scaleX
                                 scaleY = dampedDragAnimation.scaleY
@@ -471,7 +479,7 @@ fun FloatingBottomBar(
                             onDrawSurface = {
                                 val progress = dampedDragAnimation.pressProgress
                                 drawRect(
-                                    color = if (!isInDark) Color.Black.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.1f),
+                                    color = accentColor.copy(alpha = if (isInDark) 0.21f else 0.12f),
                                     alpha = 1f - progress,
                                 )
                                 drawRect(Color.Black.copy(alpha = 0.03f * progress))
@@ -522,6 +530,19 @@ fun FloatingBottomBar(
     }
 }
 
+/** Fade scrolling content into the system gesture area without adding another blur pass. */
+internal fun Modifier.navigationEdgeFade(surface: Color, bottomInset: Dp) = drawWithCache {
+    val fade = Brush.verticalGradient(
+        0f to surface.copy(0f),
+        0.25f to surface.copy(0.12f),
+        0.5f to surface.copy(0.38f),
+        0.75f to surface.copy(0.64f),
+        1f to surface.copy(0.76f),
+        endY = (size.height - bottomInset.toPx()).coerceAtLeast(1f),
+    )
+    onDrawBehind { drawRect(fade) }
+}
+
 /** MonoIcon tab data; rendering and drag/press animations above are KernelSU's. */
 @Composable
 fun LiquidGlassNavigationBar(
@@ -532,42 +553,54 @@ fun LiquidGlassNavigationBar(
     modifier: Modifier = Modifier,
     isBlurEnabled: Boolean = true,
     badges: Map<Int, Int> = emptyMap(),
+    compactLabel: (Int) -> String = { items[it].label },
 ) {
-    FloatingBottomBar(
-        modifier = modifier,
-        selectedIndex = selectedIndex,
-        onSelected = onItemClick,
-        backdrop = backdrop,
-        tabsCount = items.size,
-        isBlurEnabled = isBlurEnabled,
-    ) { activateTab ->
-        items.forEachIndexed { index, item ->
-            FloatingBottomBarItem(
-                selected = selectedIndex == index,
-                onClick = { activateTab(index) },
-                modifier = Modifier.defaultMinSize(minWidth = 76.dp),
-            ) {
-                val count = badges[index]
-                if (count != null) {
-                    BadgedBox(badge = {
-                        Badge(
-                            containerColor = MiuixTheme.colorScheme.primaryContainer,
-                            contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
-                        ) { Text(count.toString()) }
-                    }) { Icon(item.icon, contentDescription = item.label) }
-                } else {
-                    Icon(item.icon, contentDescription = item.label)
+    BoxWithConstraints(modifier.widthIn(max = 440.dp).fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val style = MiuixTheme.textStyles.main.copy(fontSize = 11.sp)
+        // Both the resting and refracted layers must switch labels together.
+        val available = with(LocalDensity.current) {
+            (constraints.maxWidth - 8.dp.roundToPx()) / items.size - 8.dp.roundToPx()
+        }
+        val compact = remember(items, available, measurer, style) {
+            items.any { measurer.measure(it.label, style, softWrap = false).size.width > available }
+        }
+        FloatingBottomBar(
+            selectedIndex = selectedIndex,
+            onSelected = onItemClick,
+            backdrop = backdrop,
+            tabsCount = items.size,
+            isBlurEnabled = isBlurEnabled,
+        ) { activateTab ->
+            items.forEachIndexed { index, item ->
+                FloatingBottomBarItem(
+                    selected = selectedIndex == index,
+                    onClick = { activateTab(index) },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) {
+                    val count = badges[index]
+                    if (count != null) {
+                        BadgedBox(badge = {
+                            Badge(
+                                containerColor = MiuixTheme.colorScheme.primaryContainer,
+                                contentColor = MiuixTheme.colorScheme.onPrimaryContainer,
+                            ) { Text(count.toString()) }
+                        }) { Icon(item.icon, contentDescription = null) }
+                    } else {
+                        Icon(item.icon, contentDescription = null)
+                    }
+                    Text(
+                        text = if (compact) compactLabel(index) else item.label,
+                        // Announce the full destination once, including in compact mode.
+                        modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(item.label) },
+                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 1.sp),
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = item.label,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Visible,
-                )
             }
         }
     }
 }
-

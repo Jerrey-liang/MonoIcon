@@ -11,6 +11,11 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import com.jerrey.monoicon.BuildConfig
+import com.jerrey.monoicon.logging.HookLogBuffer
+import com.jerrey.monoicon.logging.LogcatLogger
+import com.jerrey.monoicon.logging.logd
+import com.jerrey.monoicon.logging.logw
+import kotlinx.coroutines.delay
 import io.github.libxposed.api.XposedInterface
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,6 +31,7 @@ object HookDiagnostics {
     internal const val AUTHORITY = "$MODULE.hook.diagnostics"
     internal const val METHOD_REPORT = "report"
     internal const val EXTRA_SNAPSHOT = "snapshot"
+    internal const val EXTRA_LOGS = "recent_logs"
     internal const val PREFS = "monoicon_hook_diagnostics"
     internal const val MAX_BYTES = 128 * 1024
     private const val ACTION_REQUEST = "$MODULE.action.REQUEST_HOOK_DIAGNOSTICS"
@@ -62,6 +68,7 @@ object HookDiagnostics {
     /** Called before enabled/safety gates so a skipped point is still observable. */
     internal fun start(api: XposedInterface, pkg: String, process: String) {
         if (!started.compareAndSet(false, true)) return
+        LogcatLogger.hookBuffer = HookLogBuffer()
         packageName = pkg
         processName = process
         startedElapsedMs = SystemClock.elapsedRealtime()
@@ -105,7 +112,10 @@ object HookDiagnostics {
                         changed()
                     }
                 }, IntentFilter(ACTION_REQUEST), Context.RECEIVER_EXPORTED)
-            }.onFailure { receiverRegistered.set(false) }
+            }.onFailure {
+                receiverRegistered.set(false)
+                logw("MonoIcon.HookDiagnostics", "Could not register diagnostic requests", it)
+            }
         }
         changed()
     }
@@ -123,10 +133,16 @@ object HookDiagnostics {
                         systemBootId, processStartTicks, requestNonce, HookRegistry.snapshot())
                     val encoded = encode(snapshot)
                     if (encoded.length <= MAX_BYTES) {
-                        context.contentResolver.call(Uri.parse("content://$AUTHORITY"), METHOD_REPORT, null,
-                            Bundle().apply { putString(EXTRA_SNAPSHOT, encoded) })
+                        val buffer = LogcatLogger.hookBuffer
+                        val batch = buffer?.snapshot()
+                        val reply = context.contentResolver.call(Uri.parse("content://$AUTHORITY"), METHOD_REPORT, null,
+                            Bundle().apply {
+                                putString(EXTRA_SNAPSHOT, encoded)
+                                if (batch != null) putStringArrayList(EXTRA_LOGS, batch.lines)
+                            })
+                        if (batch != null && reply?.getBoolean("accepted") == true) buffer.acknowledge(batch)
                     }
-                }.onFailure { android.util.Log.w("MonoIcon.HookDiagnostics", "report unavailable: ${it.javaClass.simpleName}") }
+                }.onFailure { logw("MonoIcon.HookDiagnostics", "Report unavailable", it) }
             }, 250, TimeUnit.MILLISECONDS)
         }.onFailure { pending.set(false) }
     }
@@ -138,9 +154,21 @@ object HookDiagnostics {
         packages.forEach { pkg ->
             runCatching {
                 context.sendBroadcast(Intent(ACTION_REQUEST).setPackage(pkg).putExtra(EXTRA_NONCE, nonce), null, options)
-            }
+                logd("MonoIcon.Diagnostics") { "Requested runtime snapshot host=$pkg" }
+            }.onFailure { logw("MonoIcon.Diagnostics", "Could not request host=$pkg", it) }
         }
         return nonce
+    }
+
+    /** Give the host's 250 ms coalescing window time to finish before exporting its tail. */
+    internal suspend fun collectRecentLogs(context: Context) {
+        if (!LogcatLogger.isDebugEnabled) return
+        val hosts = if (HyperOs4Environment.isVersion4()) listOf("com.android.systemui")
+            else listOf("com.miui.home", "com.android.systemui")
+        val nonce = requestSnapshots(context, hosts)
+        delay(650)
+        val replied = readSnapshots(context).filter { it.requestNonce == nonce }.map { it.packageName }.toSet()
+        logd("MonoIcon.Diagnostics") { "Log request hosts=$hosts replied=$replied missing=${hosts - replied}" }
     }
 
     /** App-private persisted evidence, not the manager process's empty [HookRegistry]. */

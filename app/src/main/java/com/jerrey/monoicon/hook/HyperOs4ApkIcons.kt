@@ -17,6 +17,7 @@ import android.os.ParcelFileDescriptor
 import android.util.TypedValue
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
@@ -45,6 +46,7 @@ internal class HyperOs4ApkIcons(context: Context, private val app: ApplicationIn
             }
             resources.addLoaders(loader)
             attached = true
+            logd("MonoIcon.ApkIcons") { "Resources attached package=${app.packageName} providers=${providers.size}" }
         } catch (failure: Throwable) {
             close()
             throw failure
@@ -61,6 +63,10 @@ internal class HyperOs4ApkIcons(context: Context, private val app: ApplicationIn
         val id = icon.takeIf { it != 0 } ?: android.R.drawable.sym_def_app_icon
         val value = TypedValue()
         resources.getValue(id, value, true)
+        logd("MonoIcon.ApkIcons") {
+            "Loaded package=${app.packageName} resource=${id.toString(16)} theme=${themeResource.toString(16)} " +
+                "type=${value.type} xml=${value.string?.endsWith(".xml") == true}"
+        }
         if (value.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) {
             return value.data.toDrawable()
         }
