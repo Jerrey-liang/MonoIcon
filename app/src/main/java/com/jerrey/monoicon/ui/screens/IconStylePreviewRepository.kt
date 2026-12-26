@@ -16,6 +16,7 @@ import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
+import com.jerrey.monoicon.theme.render.PerfectIconStyle
 import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,6 +32,7 @@ data class IconStyleExample(
     val bundledSample: Boolean = false,
     val tonal: Boolean = false,
 ) {
+    internal val perfectIcon = PerfectIconStyle.fromMask(source, bitmap)
     val iconSource: IconSource? get() = source?.let { MaskStrategy.iconSource(it) }
     val generatedBorderSupported: Boolean get() = source?.let(::adjustsGeneratedBorder) == true
 }
@@ -140,6 +142,7 @@ object IconStylePreviewRepository {
                 roundnessPercent = roundnessPercent, sizePercent = sizePercent, dynamicColors = false,
                 generatedBorderRatio = generatedIconBorderRatio,
                 adjustGeneratedBorder = example.generatedBorderSupported,
+                perfectIcon = example.perfectIcon,
                 tonal = example.tonal,
                 generatedArtworkRadiusFraction = generatedArtworkRadiusFraction,
             )

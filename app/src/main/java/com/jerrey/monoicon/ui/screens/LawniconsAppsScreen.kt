@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +75,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.jerrey.monoicon.ui.liquid.LiquidTextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
-import top.yukonga.miuix.kmp.icon.extended.Filter
 import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
 import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -193,7 +194,7 @@ fun LawniconsAppsScreen(
                 BasicComponent(
                     title = words.filters,
                     summary = if (filters.activeCount == 0) words.noFilters else filters.activeCount.toString(),
-                    startAction = { IconStylePreferenceIcon(MiuixIcons.Regular.Filter) },
+                    startAction = { IconStylePreferenceIcon(Icons.Rounded.FilterList) },
                     endActions = { Icon(MiuixIcons.Regular.ExpandMore, null, Modifier.rotate(filterRotation)) },
                     modifier = Modifier.testTag("app-icon-filters"),
                     onClick = { showFilters = !showFilters },

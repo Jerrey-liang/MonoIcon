@@ -78,6 +78,7 @@ class ColoredMonochromeDrawable private constructor(
     private val tonal: Boolean,
     private val identity: String?,
     generatedArtworkRadiusFraction: Float,
+    private val perfectIcon: PerfectIconStyle?,
 ) : Drawable() {
 
     constructor(
@@ -85,9 +86,9 @@ class ColoredMonochromeDrawable private constructor(
         color: Int,
         plateColor: Int = 0,
         shape: IconShape = IconShape.SQUIRCLE,
-    ) : this(mask, color, plateColor, shape, 0, 0, null, true, 1f, false, false, null, 0f)
+    ) : this(mask, color, plateColor, shape, 0, 0, null, true, 1f, false, false, null, 0f, null)
 
-    constructor(
+    internal constructor(
         mask: Bitmap,
         color: Int,
         plateColor: Int = 0,
@@ -99,10 +100,11 @@ class ColoredMonochromeDrawable private constructor(
         tonal: Boolean = false,
         identity: String? = null,
         generatedArtworkRadiusFraction: Float = 0f,
+        perfectIcon: PerfectIconStyle? = null,
     ) : this(mask, color, plateColor,
         if (roundnessPercent >= 100) IconShape.CIRCLE else IconShape.SQUIRCLE,
         0, 0, IconAppearance(roundnessPercent, sizePercent), dynamicColors,
-        generatedBorderRatio, adjustGeneratedBorder, tonal, identity, generatedArtworkRadiusFraction)
+        generatedBorderRatio, adjustGeneratedBorder, tonal, identity, generatedArtworkRadiusFraction, perfectIcon)
 
     /** The source mask (retained for ConstantState copy). */
     private val sourceMask: Bitmap = mask
@@ -208,7 +210,7 @@ class ColoredMonochromeDrawable private constructor(
                 (roundedArtworkFootprint ?: borderFootprint)?.glyphScale(
                     plateRect.width(), plateRect.height(), largeRadius, borderRatio,
                 ) ?: 1f
-            } else 1f
+            } else perfectIcon?.scale ?: 1f
             adjustedGlyphRect.set(
                 plateRect.centerX() - halfWidth * generatedGlyphScale,
                 plateRect.centerY() - halfHeight * generatedGlyphScale,
@@ -259,7 +261,7 @@ class ColoredMonochromeDrawable private constructor(
         require(width > 0 && height > 0)
         return ColoredMonochromeDrawable(
             sourceMask, sourceColor, sourcePlateColor, sourceShape, width, height, appearance, dynamicColors,
-            borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction,
+            borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon,
         ).also {
             it.setBounds(0, 0, width, height)
             it.alpha = alphaValue
@@ -365,9 +367,11 @@ class ColoredMonochromeDrawable private constructor(
         return AdaptiveIconDrawable(plate, glyph)
     }
 
-    private fun artworkFilter(foreground: Int, background: Int): ColorFilter =
-        if (tonal) ColorMatrixColorFilter(GeneratedTonePalette.colorMatrix(foreground, background))
-        else BlendModeColorFilter(foreground, BlendMode.SRC_IN)
+    private fun artworkFilter(foreground: Int, background: Int): ColorFilter = when {
+        !tonal -> BlendModeColorFilter(foreground, BlendMode.SRC_IN)
+        perfectIcon != null -> ColorMatrixColorFilter(perfectIcon.colorMatrix(foreground, background))
+        else -> ColorMatrixColorFilter(GeneratedTonePalette.colorMatrix(foreground, background))
+    }
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
@@ -399,7 +403,7 @@ class ColoredMonochromeDrawable private constructor(
 
     override fun getConstantState(): ConstantState =
         ColoredMonoState(sourceMask, sourceColor, sourcePlateColor, sourceShape, largeIconWidth, largeIconHeight,
-            appearance, dynamicColors, borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction)
+            appearance, dynamicColors, borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon)
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
@@ -460,10 +464,11 @@ class ColoredMonochromeDrawable private constructor(
         private val tonal: Boolean,
         private val identity: String?,
         private val artworkRadiusFraction: Float,
+        private val perfectIcon: PerfectIconStyle?,
     ) : ConstantState() {
         override fun newDrawable(): Drawable =
             ColoredMonochromeDrawable(mask, color, plateColor, shape, width, height, appearance, dynamicColors,
-                borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction)
+                borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon)
         override fun getChangingConfigurations(): Int = 0
     }
 }

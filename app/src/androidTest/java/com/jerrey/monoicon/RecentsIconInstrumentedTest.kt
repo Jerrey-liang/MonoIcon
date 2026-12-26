@@ -69,6 +69,9 @@ class RecentsIconInstrumentedTest {
             "com.example.pkgonly",
             RecentsIconCompat.identity(StubTaskKey(top = null, component = null, pkg = "com.example.pkgonly")),
         )
+        // Some launcher versions don't expose either component accessor.
+        val packageOnly = object { fun getPackageName() = "com.example.pkgonly" }
+        assertEquals("com.example.pkgonly", RecentsIconCompat.identity(packageOnly))
         // nothing usable → null
         assertNull(RecentsIconCompat.identity(StubTaskKey(top = null, component = null, pkg = null)))
         assertNull(RecentsIconCompat.identity(StubTaskKey(top = null, component = null, pkg = "")))

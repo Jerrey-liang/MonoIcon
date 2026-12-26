@@ -468,30 +468,15 @@ class IconThemeHook : XposedModule() {
 
             // Phase 6.0: combined mask + color (IconColorCache hit → app-specific hue)
             val iconResult = ThemeManager.currentTheme.generateIcon(d, identity, IconContext.FOLDER_PREVIEW)
-            val mask = iconResult.mask
-            if (mask == null) {
+            val recipe = ThemedIconBuilder.recipe(iconResult, identity)
+            if (recipe == null) {
                 logw(TAG_FOLDER,
                     "[${logPrefix}Fail] t=$tMs vh=@${Integer.toHexString(viewHash)} " +
                     "identity=${identity ?: "NULL"} reason=mask_null")
                 return chain.proceed()
             }
 
-            // Phase 6.0: ColoredMonochromeDrawable renders mask with SRC_IN color;
-            // Phase 3.18-D: hand the launcher a private copy (cache bitmap never shared)
-            val safeMask = mask.copy(Bitmap.Config.ARGB_8888, false) ?: mask
-            val preferences = ConfigManager.getEffectiveIconStyle(identity)
-            val replacement = ColoredMonochromeDrawable(
-                safeMask,
-                iconResult.color,
-                iconResult.plate,
-                roundnessPercent = preferences.roundnessPercent,
-                sizePercent = preferences.sizePercent,
-                generatedBorderRatio = preferences.generatedBorderRatio,
-                generatedArtworkRadiusFraction = preferences.generatedArtworkRadiusFraction,
-                adjustGeneratedBorder = com.jerrey.monoicon.theme.render.adjustsGeneratedBorder(iconResult.source),
-                tonal = iconResult.tonal,
-                identity = identity,
-            )
+            val replacement = ThemedIconBuilder.drawable(recipe).drawable
 
             logd(TAG_FOLDER,
                 "[${logPrefix}Replace] t=$tMs vh=@${Integer.toHexString(viewHash)} " +
@@ -499,7 +484,7 @@ class IconThemeHook : XposedModule() {
                 "original=$dClass " +
                 "replacement=${replacement.javaClass.simpleName} " +
                 "rawCached=${iconResult.rawUsed} " +
-                "maskW=${mask.width} maskH=${mask.height}")
+                "maskW=${recipe.mask.width} maskH=${recipe.mask.height}")
             return chain.proceed(arrayOf<Any>(replacement))
         } catch (t: Throwable) {
             loge(TAG_FOLDER,

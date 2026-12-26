@@ -15,6 +15,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.cache.MonochromeCache
@@ -257,6 +258,17 @@ class PixelMaskPipelineInstrumentedTest {
     }
 
     @Test
+    fun adaptivePlateOnlyIgnoresMarginsOutsideTheVisibleViewport() {
+        fun insetPlate(inset: Float) = AdaptiveIconDrawable(
+            InsetDrawable(ColorDrawable(Color.WHITE), inset), ColorDrawable(Color.BLACK),
+        )
+        for (size in listOf(64, 127, 192)) {
+            assertFalse(AospMonochromeFactory.hasBackgroundArtwork(insetPlate(0.0835f), size))
+            assertTrue(AospMonochromeFactory.hasBackgroundArtwork(insetPlate(0.25f), size))
+        }
+    }
+
+    @Test
     fun adaptiveInsetLayersKeepLightBodyAndDarkDetails() {
         // JMComic3 regression: both layers inset 8.35% (prefill ring), light
         // badge with dark internal details. The badge itself is artwork;
@@ -270,8 +282,8 @@ class PixelMaskPipelineInstrumentedTest {
         fgCanvas.drawCircle(32f, 32f, 30f, Paint().apply { color = Color.rgb(210, 210, 210) })
         fgCanvas.drawRect(24f, 24f, 40f, 40f, Paint().apply { color = Color.rgb(20, 20, 20) })
         val adaptive = AdaptiveIconDrawable(
-            android.graphics.drawable.InsetDrawable(ColorDrawable(Color.WHITE), 0.0835f),
-            android.graphics.drawable.InsetDrawable(
+            InsetDrawable(ColorDrawable(Color.WHITE), 0.0835f),
+            InsetDrawable(
                 BitmapDrawable(context.resources, fg), 0.0835f,
             ),
         )

@@ -28,19 +28,17 @@ internal object RecentsIconCompat {
      */
     fun identity(taskKey: Any?): String? {
         if (taskKey == null) return null
-        return try {
-            val cls = taskKey.javaClass
-            val component = (cls.getMethod("getTopComponentOrBaseComponent").invoke(taskKey) as? ComponentName)
-                ?: (cls.getMethod("getComponent").invoke(taskKey) as? ComponentName)
-            val className = component?.className
-            if (component != null && !className.isNullOrEmpty()) {
-                "${component.packageName}/$className"
-            } else {
-                (cls.getMethod("getPackageName").invoke(taskKey) as? String)?.takeIf { it.isNotEmpty() }
-            }
-        } catch (_: Throwable) {
-            null
+        // Launcher versions can expose public accessors on a non-public task
+        // key, or omit one accessor. Keep the remaining icon lookups usable.
+        fun read(name: String) = runCatching {
+            taskKey.javaClass.getMethod(name).apply { isAccessible = true }.invoke(taskKey)
+        }.getOrNull()
+        val component = read("getTopComponentOrBaseComponent") as? ComponentName
+            ?: read("getComponent") as? ComponentName
+        if (component != null && !component.className.isNullOrEmpty()) {
+            return "${component.packageName}/${component.className}"
         }
+        return (read("getPackageName") as? String)?.takeIf { it.isNotEmpty() }
     }
 
     /**

@@ -115,11 +115,19 @@ object AospMonochromeFactory {
         val background = drawable.background ?: return false
         val bitmap = runCatching { renderLayer(background, flatSize(targetSize)) }.getOrNull() ?: return true
         return try {
-            val pixels = readColors(bitmap)
+            // An inset plate can have transparent margins entirely in the adaptive
+            // overscan. Only inspect the portion rasterizeClipped can sample, plus
+            // one pixel for bilinear filtering at the edge of the viewport.
+            val size = targetSize.coerceAtLeast(1)
+            val expansion = (size * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
+            val inset = (bitmap.width * expansion / (size + 2 * expansion) - 1).coerceAtLeast(0)
+            val side = bitmap.width - 2 * inset
+            val pixels = IntArray(side * side)
+            bitmap.getPixels(pixels, 0, side, inset, inset, side, side)
             fun visibleColor(pixel: Int): Int = if ((pixel ushr 24) == 0) 0 else pixel
             val first = visibleColor(pixels[0])
             pixels.any { visibleColor(it) != first } &&
-                !GeneratedBackgroundPlate.isSmoothPlate(pixels, bitmap.width, bitmap.height)
+                !GeneratedBackgroundPlate.isSmoothPlate(pixels, side, side)
         } catch (_: Throwable) {
             true
         } finally {

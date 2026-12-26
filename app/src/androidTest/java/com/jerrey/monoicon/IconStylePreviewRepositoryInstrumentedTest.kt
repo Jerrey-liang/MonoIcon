@@ -44,7 +44,9 @@ class IconStylePreviewRepositoryInstrumentedTest {
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
             PackageManager.ResolveInfoFlags.of(0),
         ).filter { it.activityInfo?.let { info ->
-            info.enabled && info.applicationInfo.enabled && info.exported
+            // The query excludes disabled components. ActivityInfo.enabled is
+            // the manifest default, even for a launcher alias enabled at runtime.
+            info.applicationInfo.enabled && info.exported
         } == true }.mapTo(mutableSetOf()) {
             ComponentName(it.activityInfo.packageName, it.activityInfo.name).flattenToString()
         }
@@ -199,8 +201,11 @@ class IconStylePreviewRepositoryInstrumentedTest {
                         Color.alpha(full[0].getPixel(x, y)), Color.alpha(frame[0].getPixel(x, y)))
                 }
             }
-            assertEquals("default preview retains exterior plate", Color.RED, full[0].getPixel(96, 16))
-            assertEquals("zero border brings artwork into the old margin", Color.BLUE, none[0].getPixel(96, 16))
+            // The square starts at y=42 by default and y=28 when fitted inside the circle.
+            assertEquals("default preview retains exterior plate", Color.RED, full[0].getPixel(96, 35))
+            assertEquals("zero border brings artwork into the old margin", Color.BLUE, none[0].getPixel(96, 35))
+            assertEquals("the fitted square still has room for its corners", Color.RED, none[0].getPixel(96, 16))
+            assertTrue("Perfect Icons share the default generated margin", full[0].sameAs(full[3]))
             for (index in 1 until examples.size) {
                 assertTrue("Authored source $index keeps its plate", full[index].sameAs(reduced[index]))
                 assertTrue("Authored source $index keeps its plate", full[index].sameAs(none[index]))
