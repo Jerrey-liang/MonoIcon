@@ -63,7 +63,8 @@ class PerfectIconStoreTest {
                 File(assets, name).inputStream()
             }
         }
-        val expected = File(assets, "perfect-icons/layers").listFiles()!!.map { it.relativeTo(assets).path }.toSet()
+        val expected = File(assets, "perfect-icons/layers").listFiles()!!
+            .map { it.relativeTo(assets).invariantSeparatorsPath }.toSet()
         assertEquals(expected, files)
         val webp = File(assets, "perfect-icons/layers/${catalog.getValue("com.twitter.android").foreground}.icon")
         val bytes = webp.readBytes()
