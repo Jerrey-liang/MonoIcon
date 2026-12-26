@@ -118,11 +118,12 @@ internal fun LiquidDropdownPreference(
         endActions = {
             Box(contentAlignment = Alignment.CenterEnd) {
                 Box(
-                    Modifier.matchParentSize().recordControlTrack(track)
+                    Modifier.matchParentSize().menuTrigger(expanded).recordControlTrack(track)
                         .background(colors.onSurface.copy(alpha = if (engaged) 0.14f else 0.08f), CircleShape),
                 )
                 Row(
                     modifier = Modifier
+                        .menuTrigger(expanded)
                         .elasticPress(interaction, available)
                         .then(if (track != null) Modifier.liquidGlass(
                             CircleShape, backdrop = track, engaged = engaged, profile = LiquidProfile.Button,

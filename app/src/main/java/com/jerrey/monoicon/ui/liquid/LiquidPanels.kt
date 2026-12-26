@@ -1,5 +1,13 @@
 package com.jerrey.monoicon.ui.liquid
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import kotlin.math.abs
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,12 +82,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Check
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private data class MenuOrigin(
-    val startWidth: Float = 1f,
-    val startHeight: Float = 1f,
-    val offset: Offset = Offset.Zero,
-)
-
 /** Anchor to the enclosing Box, which may be a preference row or a single icon. */
 @Composable
 internal fun LiquidOptionsPopup(
@@ -98,33 +100,44 @@ internal fun LiquidOptionsPopup(
     val expanded = show && items.isNotEmpty() && !anchor.isEmpty
     LiquidOverlay(expanded, onDismissRequest, dim = 0.08f, profile = LiquidProfile.Menu) { progress, dismissOverlay ->
         var windowOrigin by remember { mutableStateOf(Offset.Zero) }
-        var menuOrigin by remember { mutableStateOf(MenuOrigin()) }
+        var menuOrigin by remember { mutableStateOf<MenuOrigin?>(null) }
         val reduced = LocalLiquidAccessibility.current.reduceMotion
+        val optical = !reduced && LocalLiquidBackdrop.current != null &&
+            !LocalLiquidAccessibility.current.reduceTransparency && liquidOpticsAvailable()
+        val clock = remember(expanded) { Animatable(0f) }
+        LaunchedEffect(clock) {
+            if (!reduced) {
+                val duration = if (expanded) 450 else 500
+                clock.animateTo(duration / 1000f, tween(duration, easing = LinearEasing))
+            }
+        }
+        val origin = menuOrigin
+        val frame = if (reduced) null else origin?.frame(progress.value, clock.value, expanded, LocalDensity.current.density)
         val scroll = rememberScrollState()
         val initialFocus = remember { FocusRequester() }
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)).padding(16.dp)) {
             Layout(
                 modifier = Modifier.fillMaxSize().onGloballyPositioned { windowOrigin = it.positionInWindow() },
                 content = {
+                    if (optical) {
+                        // This sibling spans the whole path, including the departing button.
+                        Box(if (frame == null) Modifier else Modifier.graphicsLayer { alpha = frame.glassAlpha }.liquidGlass(
+                            shape = RoundedCornerShape(0.dp), profile = LiquidProfile.Menu, menu = frame,
+                        ))
+                    }
                     Column(
                         Modifier.widthIn(min = 168.dp, max = 320.dp).width(IntrinsicSize.Max)
-                            .liquidGlass(
-                                // Let the capsule travel first and settle its corners last.
-                                RoundedCornerShape(24.dp + 72.dp * (1.4f - progress.value * 1.4f).coerceIn(0f, 1f)),
-                                profile = LiquidProfile.Menu,
-                                motion = if (reduced) null else {
-                                    {
-                                        val amount = progress.value
-                                        val origin = menuOrigin
-                                        alpha = amount.coerceIn(0f, 1f)
-                                        scaleX = origin.startWidth + (1f - origin.startWidth) * amount
-                                        scaleY = origin.startHeight + (1f - origin.startHeight) * amount
-                                        translationX = origin.offset.x * (1f - amount)
-                                        translationY = origin.offset.y * (1f - amount)
-                                    }
-                                },
-                                materialize = if (reduced) null else { { progress.value } },
-                            )
+                            .graphicsLayer {
+                                if (!reduced && !optical) alpha = frame?.glassAlpha ?: 0f
+                                if (frame != null && origin != null) {
+                                    scaleX = frame.size.width / origin.card.width.coerceAtLeast(1f)
+                                    scaleY = frame.size.height / origin.card.height.coerceAtLeast(1f)
+                                    translationX = frame.center.x
+                                    translationY = frame.center.y
+                                }
+                            }
+                            .then(if (optical) Modifier.clip(RoundedCornerShape(24.dp)) else
+                                Modifier.liquidGlass(RoundedCornerShape(24.dp), profile = LiquidProfile.Menu))
                             .panelGestures()
                             .semantics {
                                 popup()
@@ -133,8 +146,9 @@ internal fun LiquidOptionsPopup(
                             }
                             .then(if (selectedIndex >= 0) Modifier.selectableGroup() else Modifier)
                             .then(if (reduced) Modifier else Modifier.graphicsLayer {
-                                // Keep small type hidden while the glass is still near the trigger.
-                                alpha = ((progress.value - 0.36f) / 0.54f).coerceIn(0f, 1f)
+                                alpha = frame?.contentAlpha ?: 0f
+                                val blur = frame?.blur ?: 0f
+                                renderEffect = if (optical && blur > 0.1f) BlurEffect(blur, blur, TileMode.Decal) else null
                             })
                             .verticalScroll(scroll).padding(8.dp),
                     ) {
@@ -160,22 +174,23 @@ internal fun LiquidOptionsPopup(
                 val room = maxOf(below, above).coerceAtMost(height)
                 // A split-screen window with a large anchor can otherwise leave a single clipped line.
                 val maxHeight = if (room < 96.dp.roundToPx()) height else room
-                val panel = measurables.single().measure(Constraints(maxWidth = width, maxHeight = maxHeight))
+                val panel = measurables.last().measure(Constraints(maxWidth = width, maxHeight = maxHeight))
                 val x = (if (layoutDirection == LayoutDirection.Ltr) local.right - panel.width else local.left)
                     .roundToInt().coerceIn(0, width - panel.width)
                 val openBelow = panel.height <= below || below >= above
                 val y = (if (openBelow) local.bottom.roundToInt() + gap else local.top.roundToInt() - gap - panel.height)
                     .coerceIn(0, height - panel.height)
-                // Preserve a wide dropdown's straight span, or start as a round drop for icons.
-                val diameter = local.minDimension * 0.41f
-                menuOrigin = MenuOrigin(
-                    startWidth = ((diameter + (local.width - local.height).coerceAtLeast(0f)) /
-                        panel.width.coerceAtLeast(1)).coerceIn(0.04f, 1f),
-                    startHeight = ((diameter + (local.height - local.width).coerceAtLeast(0f)) /
-                        panel.height.coerceAtLeast(1)).coerceIn(0.025f, 1f),
-                    offset = local.center - Offset(x + panel.width * 0.5f, y + panel.height * 0.5f),
-                )
-                layout(width, height) { panel.place(x, y) }
+                val offset = local.center - Offset(x + panel.width * 0.5f, y + panel.height * 0.5f)
+                menuOrigin = MenuOrigin(Size(panel.width.toFloat(), panel.height.toFloat()), local.size, offset)
+                val extraX = (abs(offset.x) + (local.width - panel.width) / 2f).coerceAtLeast(0f).roundToInt() + 16.dp.roundToPx()
+                val extraY = (abs(offset.y) + (local.height - panel.height) / 2f).coerceAtLeast(0f).roundToInt() + 32.dp.roundToPx()
+                val glass = if (optical) measurables.first().measure(
+                    Constraints.fixed(panel.width + extraX * 2, panel.height + extraY * 2),
+                ) else null
+                layout(width, height) {
+                    glass?.place(x - extraX, y - extraY)
+                    panel.place(x, y)
+                }
             }
         }
         LaunchedEffect(expanded) { if (expanded) initialFocus.requestFocus() }

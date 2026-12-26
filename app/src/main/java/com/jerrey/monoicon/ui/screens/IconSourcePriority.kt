@@ -40,6 +40,7 @@ import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.ui.liquid.LiquidIconButton
 import com.jerrey.monoicon.ui.liquid.LiquidOptionsPopup
+import com.jerrey.monoicon.ui.liquid.menuTrigger
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -135,7 +136,7 @@ private fun SourcePositionHandle(
         LiquidIconButton(
             onClick = { showPositions = true },
             holdDownState = showPositions,
-            modifier = modifier.size(48.dp).testTag(tag).semantics {
+            modifier = modifier.size(48.dp).testTag(tag).menuTrigger(showPositions).semantics {
                 contentDescription = words.reorderSource(source)
                 stateDescription = words.sourcePosition(index + 1, count)
                 customActions = buildList {

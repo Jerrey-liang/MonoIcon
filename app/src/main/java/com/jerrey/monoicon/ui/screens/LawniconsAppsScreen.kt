@@ -131,7 +131,7 @@ fun LawniconsAppsScreen(
         apps.filter { filters.matches(it, overrides[it.packageName] ?: AppIconOverrides(), query) }
     }
     val filterRotation by animateFloatAsState(if (showFilters) 180f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 631.65f),
         label = "filter-chevron")
 
     DisposableEffect(Unit) {
@@ -356,9 +356,7 @@ private fun AppIconCard(
 internal fun AnimatedIconSettingsContent(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(150)) + expandVertically(
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)),
-        exit = fadeOut(tween(100)) + shrinkVertically(
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)),
+        enter = fadeIn(tween(150)) + expandVertically(spring(dampingRatio = 1f, stiffness = 631.65f)),
+        exit = fadeOut(tween(100)) + shrinkVertically(spring(dampingRatio = 1f, stiffness = 631.65f)),
     ) { content() }
 }

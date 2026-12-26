@@ -52,7 +52,7 @@ private val centerContact = Offset(0.5f, 0.5f)
  * [materialize] controls the optics as the glass appears or disappears.
  */
 @Composable
-fun Modifier.liquidGlass(
+internal fun Modifier.liquidGlass(
     shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     variant: LiquidVariant = LiquidVariant.Regular,
     interactive: Boolean = false,
@@ -62,6 +62,7 @@ fun Modifier.liquidGlass(
     motion: (GraphicsLayerScope.() -> Unit)? = null,
     materialize: (() -> Float)? = null,
     profile: LiquidProfile = LiquidProfile.Pill,
+    menu: MenuFrame? = null,
 ): Modifier {
     val accessibility = LocalLiquidAccessibility.current
     val light = LocalLiquidLight.current
@@ -163,6 +164,7 @@ fun Modifier.liquidGlass(
                     glassShape = shape,
                     variant = variant,
                     profile = profile,
+                    menu = menu,
                     optics = profile.optics(dark),
                     surface = surface,
                     ink = ink,

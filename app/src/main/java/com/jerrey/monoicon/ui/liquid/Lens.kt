@@ -261,6 +261,7 @@ internal fun BackdropEffectScope.liquidOptics(
     glassShape: RoundedCornerShape,
     variant: LiquidVariant,
     profile: LiquidProfile,
+    menu: MenuFrame?,
     optics: GlassOptics,
     surface: Color,
     ink: Color,
@@ -280,7 +281,7 @@ internal fun BackdropEffectScope.liquidOptics(
     val width = size.width - shadowOutset * 2f
     val height = size.height - shadowOutset * 2f
     if (width <= 0f || height <= 0f) return
-    val glassSize = Size(width, height)
+    val glassSize = menu?.size ?: Size(width, height)
     val clear = variant == LiquidVariant.Clear
     val shortSide = glassSize.minDimension
     val band = minOf(shortSide * 0.25f, 20.dp.toPx())
@@ -293,12 +294,18 @@ internal fun BackdropEffectScope.liquidOptics(
     diffusion.forSigma(sigma)?.let { effect(it) }
     runtimeShaderEffect("MonoIconLiquidMaterial", MATERIAL_SHADER, "content") {
         setGeometry(
-            this, glassShape, glassSize, band,
+            this, if (menu == null) glassShape else RoundedCornerShape(menu.radius), glassSize, band,
             reach = reach * appearance,
             dispersion = if (clear) 0.105f * appearance else 0f,
             depth = false,
         )
         setFloatUniform("unit", density)
+        val shift = menu?.center ?: Offset.Zero
+        val drop = menu?.dropCenter?.minus(shift) ?: Offset.Zero
+        setFloatUniform("cardShift", shift.x, shift.y)
+        setFloatUniform("drop", drop.x, drop.y, (menu?.dropSize?.width ?: 0f) / 2f,
+            (menu?.dropSize?.height ?: 0f) / 2f)
+        setFloatUniform("mergeWidth", menu?.blend ?: 0f)
         setFloatUniform("optics", optics.cover, optics.contrast, optics.saturation, optics.brightness)
         setFloatUniform("edgeLight", optics.rim, optics.hairline, if (profile == LiquidProfile.Button) 1f else 0f)
         setFloatUniform("clearGlass", if (clear) 1f else 0f)
@@ -418,6 +425,9 @@ half4 main(float2 xy) {
 private const val MATERIAL_SHADER = """
 $LENS_GEOMETRY
 uniform float unit;
+uniform float2 cardShift;
+uniform float4 drop;
+uniform float mergeWidth;
 uniform float4 optics;
 uniform float3 edgeLight;
 uniform float clearGlass;
@@ -432,6 +442,23 @@ layout(color) uniform half4 inkColor;
 layout(color) uniform half4 accentColor;
 uniform float accentAmount;
 uniform float2 contrastRange;
+
+// Smooth union of the moving menu and the source capsule. Use the blended
+// normal for refraction, highlights and the shadow so there is no inner seam.
+float3 materialEdge(float2 p) {
+    float3 card = edgeOf(p);
+    if (drop.z <= 0.0) return card;
+    float radius = min(drop.z, drop.w);
+    float2 delta = p - drop.xy;
+    float2 axis = max(drop.zw - radius, 0.0);
+    float2 v = delta - clamp(delta, -axis, axis);
+    float len = length(v);
+    float sd = len - radius;
+    float k = max(mergeWidth, 0.001);
+    float weight = clamp(0.5 + 0.5 * (card.z - sd) / k, 0.0, 1.0);
+    float2 n = mix(card.xy, v / max(len, 0.001), weight);
+    return float3(n / max(length(n), 0.001), mix(card.z, sd, weight) - k * weight * (1.0 - weight));
+}
 
 float3 overSurface(half4 pixel) {
     return pixel.rgb + surfaceColor.rgb * (1.0 - pixel.a);
@@ -460,7 +487,7 @@ float contactShadow(float2 xy, float2 p, float2 normal, float2 lightDir) {
     if (appearance <= 0.0) return 0.0;
     float spread = min(7.0 * unit, min(halfSize.x, halfSize.y) * 0.35) * (1.0 + 0.15 * press);
     float2 offset = (float2(0.0, 0.9) - lightDir * 1.8) * unit * (1.0 + 0.3 * press);
-    float distanceFromCast = edgeOf(p - offset).z;
+    float distanceFromCast = materialEdge(p - offset).z;
     float falloff = 1.0 - smoothstep(0.0, max(spread, 0.01), distanceFromCast);
     if (falloff <= 0.0) return 0.0;
     float3 near = overSurface(content.eval(xy));
@@ -470,8 +497,8 @@ float contactShadow(float2 xy, float2 p, float2 normal, float2 lightDir) {
 }
 
 half4 main(float2 xy) {
-    float2 p = xy - center;
-    float3 edge = edgeOf(p);
+    float2 p = xy - center - cardShift;
+    float3 edge = materialEdge(p);
     float2 lightDir = light / max(length(light), 0.001);
     float coverage = 1.0 - smoothstep(-0.55, 0.55, edge.z);
     float shadow = 0.0;

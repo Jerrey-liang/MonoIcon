@@ -1,7 +1,6 @@
 package com.jerrey.monoicon.ui.liquid
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -120,8 +119,8 @@ internal fun LiquidOverlay(
             // FlClash uses a lightly bouncing menu, but a critically damped alert and scrim.
             animationSpec = when {
                 profile == LiquidProfile.Alert -> spring(1f, 522f, 0.001f)
-                show -> spring(0.754f, 400f, 0.001f)
-                else -> tween(durationMillis = 200, easing = LinearOutSlowInEasing)
+                show -> tween(450, easing = menuOpen)
+                else -> tween(500, easing = menuReturn)
             },
             label = "Overlay visibility",
         )

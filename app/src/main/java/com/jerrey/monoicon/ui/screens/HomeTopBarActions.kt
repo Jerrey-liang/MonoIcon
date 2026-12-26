@@ -21,6 +21,7 @@ import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.liquid.LiquidBarButton
 import com.jerrey.monoicon.ui.liquid.LiquidOptionsPopup
+import com.jerrey.monoicon.ui.liquid.menuTrigger
 import com.jerrey.monoicon.ui.restartScopedApps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,7 +69,7 @@ internal fun HomeTopBarActions(modifier: Modifier = Modifier) {
     }
     Box {
         LiquidBarButton(
-            modifier = modifier,
+            modifier = modifier.menuTrigger(showMenu && enabled),
             enabled = enabled,
             onClick = { showMenu = true },
             holdDownState = showMenu,
