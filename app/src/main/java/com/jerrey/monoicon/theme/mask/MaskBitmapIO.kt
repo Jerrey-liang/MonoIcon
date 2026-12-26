@@ -18,8 +18,11 @@ internal object MaskBitmapIO {
     }
 
     /** [pixels] is caller-owned scratch and may be rewritten before copying to the bitmap. */
-    fun createGeneratedArtwork(pixels: IntArray, width: Int, height: Int): Bitmap {
-        if (GeneratedMaskProcessor.mapMultiToneInPlace(pixels)) {
+    fun createGeneratedArtwork(
+        pixels: IntArray, width: Int, height: Int,
+        range: GeneratedMaskProcessor.ToneRange = GeneratedMaskProcessor.analyze(pixels),
+    ): Bitmap {
+        if (GeneratedMaskProcessor.mapMultiToneInPlace(pixels, range)) {
             return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         }
         return create(ByteArray(pixels.size) { (pixels[it] ushr 24).toByte() }, width, height)

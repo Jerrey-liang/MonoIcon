@@ -47,14 +47,18 @@ object AospMonochromeFactory {
         val backgroundArtwork = hasBackgroundArtwork(drawable, targetSize)
         val pixels = if (backgroundArtwork) null else foregroundPixels(drawable, size)
         val foreground = drawable.foreground
-        if (!backgroundArtwork && pixels != null && foreground != null && foregroundStructure(pixels, size).useSilhouette) {
+        val range = pixels?.let { GeneratedMaskProcessor.analyze(it) }
+        // Tonal artwork cannot be a silhouette, so it needs no bounding box or gray variance.
+        if (pixels != null && foreground != null && range != null && range.hasVisiblePixels &&
+            range.singleTone && foregroundStructure(pixels, size, range.singleTone).useSilhouette
+        ) {
             // Keep the original ALPHA_8 draw for silhouettes. Its rasterization
             // can differ from the alpha channel of an ARGB canvas.
             return renderForegroundSilhouette(foreground, targetSize)?.let {
                 it to MaskStrategy.SOURCE_AOSP_ADAPTIVE_SILHOUETTE
             }
         }
-        return finishLayers(drawable, targetSize, pixels, backgroundArtwork)?.let {
+        return finishLayers(drawable, targetSize, pixels, backgroundArtwork, range)?.let {
             it to MaskStrategy.SOURCE_AOSP_ADAPTIVE
         }
     }
@@ -66,10 +70,11 @@ object AospMonochromeFactory {
 
     private fun finishLayers(
         drawable: AdaptiveIconDrawable, targetSize: Int, foregroundPixels: IntArray?, backgroundArtwork: Boolean,
+        range: GeneratedMaskProcessor.ToneRange? = foregroundPixels?.let { GeneratedMaskProcessor.analyze(it) },
     ): Bitmap? {
         val flatSize = flatSize(targetSize)
-        val finished = if (!backgroundArtwork && foregroundPixels?.any { (it ushr 24) >= MIN_VISIBLE_ALPHA } == true) {
-            MaskBitmapIO.createGeneratedArtwork(foregroundPixels, flatSize, flatSize)
+        val finished = if (foregroundPixels != null && range?.hasVisiblePixels == true) {
+            MaskBitmapIO.createGeneratedArtwork(foregroundPixels, flatSize, flatSize, range)
         } else {
             // A real background motif needs the original SRC_OVER composition.
             // Only flatten in this branch, reusing any discarded foreground scratch.
@@ -309,7 +314,9 @@ object AospMonochromeFactory {
      * Measure transparency in the full layer and the glyph bounds. A small colored
      * detail can have low grayscale variance, so check the tone range separately.
      */
-    internal fun foregroundStructure(pixels: IntArray, size: Int): ForegroundStructure {
+    internal fun foregroundStructure(
+        pixels: IntArray, size: Int, singleTone: Boolean = GeneratedMaskProcessor.isSingleTone(pixels),
+    ): ForegroundStructure {
         var left = size
         var right = -1
         var top = size
@@ -348,7 +355,7 @@ object AospMonochromeFactory {
             flatTransparentFraction = flatTransparentFraction,
             bboxTransparentFraction = bboxTransparentFraction,
             grayStd = kotlin.math.sqrt(variance.coerceAtLeast(0.0)).toFloat(),
-            isSingleTone = GeneratedMaskProcessor.isSingleTone(pixels),
+            isSingleTone = singleTone,
         )
     }
 

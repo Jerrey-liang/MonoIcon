@@ -6,15 +6,12 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
-import com.jerrey.monoicon.theme.mask.MaskBitmapIO
 
 /** Shares immutable recipes across bindings. Each view needs its own bounds, callback and alpha. */
 object ThemedIconBuilder {
 
-    internal fun generatedFootprint(source: Int?, mask: Bitmap): Lazy<GeneratedIconBorder?>? =
-        if (source != null && adjustsGeneratedBorder(source)) lazy(LazyThreadSafetyMode.PUBLICATION) {
-            GeneratedIconBorder.fromAlpha(MaskBitmapIO.read(mask), mask.width, mask.height)
-        } else null
+    internal fun generatedArtwork(source: Int?, mask: Bitmap): GeneratedArtworkCache? =
+        if (source != null && adjustsGeneratedBorder(source)) GeneratedArtworkCache(mask) else null
 
     /** A generated icon: the drawable handed to the launcher plus its mask. */
     class Result(
@@ -45,7 +42,7 @@ object ThemedIconBuilder {
     ) {
         // The same mask can be rebound many times while scrolling the launcher.
         // Share only geometry, never drawable state or the temporary alpha plane.
-        internal val footprint = generatedFootprint(source, mask)
+        internal val artwork = generatedArtwork(source, mask)
         internal val perfectIcon = PerfectIconStyle.fromMask(source, mask)
     }
 
@@ -102,7 +99,7 @@ object ThemedIconBuilder {
                 generatedArtworkRadiusFraction = preferences.generatedArtworkRadiusFraction,
                 adjustGeneratedBorder = adjustsGeneratedBorder(recipe.source),
                 perfectIcon = recipe.perfectIcon,
-                sharedFootprint = recipe.footprint,
+                sharedArtwork = recipe.artwork,
                 tonal = recipe.tonal,
                 identity = recipe.identity,
             ),

@@ -36,7 +36,8 @@ object LabMonochromeExtractor {
         val height = bitmap.height
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        if (pixels.none { (it ushr 24) >= 32 }) return null
-        return MaskBitmapIO.createGeneratedArtwork(pixels, width, height)
+        val range = GeneratedMaskProcessor.analyze(pixels)
+        if (!range.hasVisiblePixels) return null
+        return MaskBitmapIO.createGeneratedArtwork(pixels, width, height, range)
     }
 }

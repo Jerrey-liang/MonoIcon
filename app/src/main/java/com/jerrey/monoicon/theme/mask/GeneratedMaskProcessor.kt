@@ -8,22 +8,23 @@ package com.jerrey.monoicon.theme.mask
 internal object GeneratedMaskProcessor {
     private const val VISIBLE_ALPHA = 32
 
-    /** Maps owned scratch pixels in place only when they carry tonal detail. */
-    fun mapMultiToneInPlace(pixels: IntArray): Boolean =
-        withToneRange(pixels, collectRaw = true) { low, high, singleTone ->
-            if (!singleTone) mapTonal(pixels, low, high)
-            !singleTone
-        }
+    class ToneRange(
+        val hasVisiblePixels: Boolean,
+        val singleTone: Boolean,
+        val low: Int,
+        val high: Int,
+    )
 
-    /** Transparent RGB and premultiplied edge rounding do not invent tonal detail. */
-    fun isSingleTone(pixels: IntArray): Boolean =
-        withToneRange(pixels, collectRaw = false) { _, _, singleTone -> singleTone }
+    /** The range belongs to the unchanged source pixels, never to a recomposited layer. */
+    fun mapMultiToneInPlace(pixels: IntArray, range: ToneRange = analyze(pixels)): Boolean {
+        if (range.singleTone) return false
+        mapTonal(pixels, range.low, range.high)
+        return true
+    }
 
-    private inline fun <T> withToneRange(
-        pixels: IntArray,
-        collectRaw: Boolean,
-        result: (low: Int, high: Int, singleTone: Boolean) -> T,
-    ): T {
+    fun isSingleTone(pixels: IntArray): Boolean = analyze(pixels).singleTone
+
+    fun analyze(pixels: IntArray): ToneRange {
         var low = 255
         var high = 0
         var adjustedLow = 255
@@ -42,21 +43,17 @@ internal object GeneratedMaskProcessor {
                 adjustedHigh = 0
             }
             val tone = luminance(pixel)
-            if (collectRaw) {
-                low = minOf(low, tone)
-                high = maxOf(high, tone)
-            }
+            low = minOf(low, tone)
+            high = maxOf(high, tone)
+            // Once the adjusted range is wide enough only the raw extrema can affect mapping.
+            if (adjustedHigh - adjustedLow >= 12) continue
             // Unpremultiplication can expand one RGB byte to ceil(255 / alpha)
             // tone levels. Fully opaque pixels have no such uncertainty.
             val uncertainty = if (coverage < 255) (255 + coverage - 1) / coverage else 0
             adjustedLow = minOf(adjustedLow, (tone + uncertainty).coerceAtMost(255))
             adjustedHigh = maxOf(adjustedHigh, (tone - uncertainty).coerceAtLeast(0))
-            if (!collectRaw && minimumAlpha == VISIBLE_ALPHA && adjustedHigh - adjustedLow >= 12) {
-                // Visible extrema can only widen from here.
-                return result(low, high, false)
-            }
         }
-        return result(low, high, adjustedHigh - adjustedLow < 12)
+        return ToneRange(minimumAlpha == VISIBLE_ALPHA, adjustedHigh - adjustedLow < 12, low, high)
     }
 
     private fun mapTonal(pixels: IntArray, low: Int, high: Int) {

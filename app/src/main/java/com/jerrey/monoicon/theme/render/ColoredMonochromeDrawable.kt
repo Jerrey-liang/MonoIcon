@@ -17,7 +17,6 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.content.res.ColorStateList
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
-import com.jerrey.monoicon.theme.mask.MaskBitmapIO
 
 /** Draws a plate and tinted mask. Folder previews clone the drawable through [getConstantState]. */
 class ColoredMonochromeDrawable private constructor(
@@ -35,7 +34,7 @@ class ColoredMonochromeDrawable private constructor(
     private val identity: String?,
     generatedArtworkRadiusFraction: Float,
     private val perfectIcon: PerfectIconStyle?,
-    private val sharedFootprint: Lazy<GeneratedIconBorder?>?,
+    sharedArtwork: GeneratedArtworkCache?,
 ) : Drawable() {
 
     constructor(
@@ -58,11 +57,11 @@ class ColoredMonochromeDrawable private constructor(
         identity: String? = null,
         generatedArtworkRadiusFraction: Float = 0f,
         perfectIcon: PerfectIconStyle? = null,
-        sharedFootprint: Lazy<GeneratedIconBorder?>? = null,
+        sharedArtwork: GeneratedArtworkCache? = null,
     ) : this(mask, color, plateColor,
         if (roundnessPercent >= 100) IconShape.CIRCLE else IconShape.SQUIRCLE,
         0, 0, IconAppearance(roundnessPercent, sizePercent), dynamicColors,
-        generatedBorderRatio, adjustGeneratedBorder, tonal, identity, generatedArtworkRadiusFraction, perfectIcon, sharedFootprint)
+        generatedBorderRatio, adjustGeneratedBorder, tonal, identity, generatedArtworkRadiusFraction, perfectIcon, sharedArtwork)
 
     /** The source mask (retained for ConstantState copy). */
     private val sourceMask: Bitmap = mask
@@ -88,19 +87,9 @@ class ColoredMonochromeDrawable private constructor(
     private var glyphPlateTint: Int? = null
     private var borderRatio = GeneratedIconBorder.normalizeRatio(generatedBorderRatio)
     private var artworkRadiusFraction = GeneratedArtworkShape.normalizeRadiusFraction(generatedArtworkRadiusFraction)
-    private val artworkShape by lazy(LazyThreadSafetyMode.NONE) {
-        if (adjustGeneratedBorder) GeneratedArtworkShape.fromAlpha(
-            MaskBitmapIO.read(sourceMask), sourceMask.width, sourceMask.height,
-        ) else null
-    }
-    private var roundedArtworkMask: Bitmap? = null
-    private var roundedArtworkFootprint: GeneratedIconBorder? = null
+    private val artwork = sharedArtwork ?: if (adjustGeneratedBorder) GeneratedArtworkCache(mask) else null
+    private var roundedArtwork: GeneratedArtworkCache.Rounded? = null
     private var appliedArtworkRadiusFraction = 0f
-    private val borderFootprint by (sharedFootprint ?: lazy(LazyThreadSafetyMode.NONE) {
-        if (adjustGeneratedBorder) {
-            GeneratedIconBorder.fromAlpha(MaskBitmapIO.read(sourceMask), sourceMask.width, sourceMask.height)
-        } else null
-    })
 
     /** Cached circle clip for the current bounds (null = no clipping). */
     @Volatile private var clipPath: Path? = null
@@ -164,7 +153,7 @@ class ColoredMonochromeDrawable private constructor(
             largeClip.rewind()
             largeClip.addRoundRect(plateRect, largeRadius, largeRadius, Path.Direction.CW)
             generatedGlyphScale = if (adjustGeneratedBorder) {
-                (roundedArtworkFootprint ?: borderFootprint)?.glyphScale(
+                (roundedArtwork?.footprint ?: artwork?.footprint)?.glyphScale(
                     plateRect.width(), plateRect.height(), largeRadius, borderRatio,
                 ) ?: 1f
             } else perfectIcon?.scale ?: 1f
@@ -204,7 +193,7 @@ class ColoredMonochromeDrawable private constructor(
         val save = canvas.save()
         try {
             if (!adjustGlyph && !opaquePlate) canvas.clipPath(largeClip)
-            canvas.drawBitmap(roundedArtworkMask ?: sourceMask, null,
+            canvas.drawBitmap(roundedArtwork?.mask ?: sourceMask, null,
                 if (adjustGlyph) adjustedGlyphRect else glyphRect, glyphPaint)
         } finally {
             canvas.restoreToCount(save)
@@ -218,7 +207,7 @@ class ColoredMonochromeDrawable private constructor(
         require(width > 0 && height > 0)
         return ColoredMonochromeDrawable(
             sourceMask, sourceColor, sourcePlateColor, sourceShape, width, height, appearance, dynamicColors,
-            borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, sharedFootprint,
+            borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, artwork,
         ).also {
             it.setBounds(0, 0, width, height)
             it.alpha = alphaValue
@@ -292,23 +281,12 @@ class ColoredMonochromeDrawable private constructor(
         largeGeometryBounds = null
     }
 
-    /** Shape copies belong to this drawable; cached source masks remain untouched. */
     private fun refreshArtworkShape() {
-        if (!adjustGeneratedBorder || artworkRadiusFraction == appliedArtworkRadiusFraction) return
-        val alpha = if (artworkRadiusFraction > 0f) artworkShape?.roundedAlpha(artworkRadiusFraction) else null
-        val previous = roundedArtworkMask
-        roundedArtworkMask = if (alpha == null) null else if (sourceMask.config == Bitmap.Config.ALPHA_8) {
-            MaskBitmapIO.create(alpha, sourceMask.width, sourceMask.height)
-        } else {
-            val pixels = IntArray(alpha.size)
-            sourceMask.getPixels(pixels, 0, sourceMask.width, 0, 0, sourceMask.width, sourceMask.height)
-            for (i in pixels.indices) pixels[i] = (pixels[i] and 0x00ffffff) or ((alpha[i].toInt() and 255) shl 24)
-            Bitmap.createBitmap(pixels, sourceMask.width, sourceMask.height, Bitmap.Config.ARGB_8888)
-        }
-        roundedArtworkFootprint = alpha?.let { GeneratedIconBorder.fromAlpha(it, sourceMask.width, sourceMask.height) }
+        if (artwork == null || artworkRadiusFraction == appliedArtworkRadiusFraction) return
+        // Other bindings may still draw the previous mask after this view changes radius.
+        roundedArtwork = artwork.rounded(artworkRadiusFraction)
         appliedArtworkRadiusFraction = artworkRadiusFraction
         largeGeometryBounds = null
-        previous?.recycle()
     }
 
     private fun buildComposite(foregroundColor: Int, backgroundColor: Int): AdaptiveIconDrawable {
@@ -358,7 +336,7 @@ class ColoredMonochromeDrawable private constructor(
 
     override fun getConstantState(): ConstantState =
         ColoredMonoState(sourceMask, sourceColor, sourcePlateColor, sourceShape, largeIconWidth, largeIconHeight,
-            appearance, dynamicColors, borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, sharedFootprint)
+            appearance, dynamicColors, borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, artwork)
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
@@ -420,11 +398,11 @@ class ColoredMonochromeDrawable private constructor(
         private val identity: String?,
         private val artworkRadiusFraction: Float,
         private val perfectIcon: PerfectIconStyle?,
-        private val sharedFootprint: Lazy<GeneratedIconBorder?>?,
+        private val sharedArtwork: GeneratedArtworkCache?,
     ) : ConstantState() {
         override fun newDrawable(): Drawable =
             ColoredMonochromeDrawable(mask, color, plateColor, shape, width, height, appearance, dynamicColors,
-                borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, sharedFootprint)
+                borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, sharedArtwork)
         override fun getChangingConfigurations(): Int = 0
     }
 }

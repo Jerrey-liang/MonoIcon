@@ -37,7 +37,7 @@ data class IconStyleExample(
     val bundledSample: Boolean = false,
     val tonal: Boolean = false,
 ) {
-    internal val footprint = ThemedIconBuilder.generatedFootprint(source, bitmap)
+    internal val artwork = ThemedIconBuilder.generatedArtwork(source, bitmap)
     internal val perfectIcon = PerfectIconStyle.fromMask(source, bitmap)
     val iconSource: IconSource? get() = source?.let { MaskStrategy.iconSource(it) }
     val generatedBorderSupported: Boolean get() = source?.let(::adjustsGeneratedBorder) == true
@@ -196,7 +196,7 @@ object IconStylePreviewRepository {
             generatedBorderRatio = params.borderRatio,
             adjustGeneratedBorder = example.generatedBorderSupported,
             perfectIcon = example.perfectIcon,
-            sharedFootprint = example.footprint,
+            sharedArtwork = example.artwork,
             tonal = example.tonal,
             generatedArtworkRadiusFraction = params.artworkRadius,
         )
