@@ -68,6 +68,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.jerrey.monoicon.ui.liquid.LiquidVariant
+import com.jerrey.monoicon.ui.liquid.LocalBarBackdrop
+import com.jerrey.monoicon.ui.liquid.liquidGlass
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -105,16 +108,29 @@ internal data class KernelSearchStatus(
 /** A non-editable pill opens the full-screen search, as in KernelSU's app list. */
 @Composable
 internal fun KernelSearchBarFake(label: String, topPadding: Dp, modifier: Modifier = Modifier) {
-    Row(
+    Box(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            .padding(top = topPadding, bottom = 6.dp).heightIn(min = 45.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, CircleShape),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(top = topPadding, bottom = 6.dp).heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        SearchLeadingIcon()
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurfaceContainerHigh, maxLines = 1,
-            modifier = Modifier.weight(1f).padding(end = 16.dp))
+        Box(
+            Modifier.matchParentSize().liquidGlass(
+                CircleShape,
+                variant = LiquidVariant.Regular,
+                interactive = true,
+                tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.06f),
+                backdrop = LocalBarBackdrop.current,
+            ),
+        )
+        Row(
+            modifier = Modifier.matchParentSize().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SearchLeadingIcon()
+            Text(label, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface, maxLines = 1,
+                modifier = Modifier.weight(1f).padding(end = 16.dp))
+        }
     }
 }
 
@@ -192,34 +208,47 @@ private fun KernelSearchBar(
     LaunchedEffect(status.searchText) {
         if (value.text != status.searchText) value = TextFieldValue(status.searchText)
     }
-    BasicTextField(
-        value = value,
-        onValueChange = { value = it; onStatusChange(status.copy(searchText = it.text)) },
-        singleLine = true,
-        textStyle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 17.sp,
-            color = MiuixTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+    Box(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            .padding(top = topPadding, bottom = 6.dp).heightIn(min = 45.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, CircleShape)
-            .focusRequester(focusRequester).testTag("app-icon-search"),
-        decorationBox = { innerTextField ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SearchLeadingIcon()
-                Box(Modifier.weight(1f)) { innerTextField() }
-                AnimatedVisibility(status.searchText.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-                    Icon(MiuixIcons.Regular.Close2, clearDescription, tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(44.dp).padding(start = 8.dp, end = 16.dp)
-                            .clickable(interactionSource = null, indication = null) {
-                                value = TextFieldValue("")
-                                onStatusChange(status.copy(searchText = ""))
-                            }.testTag("app-icon-search-clear"))
+            .padding(top = topPadding, bottom = 6.dp).heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.matchParentSize().liquidGlass(
+                CircleShape,
+                variant = LiquidVariant.Regular,
+                interactive = true,
+                tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f),
+                backdrop = LocalBarBackdrop.current,
+            ),
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = { value = it; onStatusChange(status.copy(searchText = it.text)) },
+            singleLine = true,
+            textStyle = TextStyle(fontWeight = FontWeight.Medium, fontSize = 17.sp,
+                color = MiuixTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                .focusRequester(focusRequester).testTag("app-icon-search"),
+            decorationBox = { innerTextField ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SearchLeadingIcon()
+                    Box(Modifier.weight(1f)) { innerTextField() }
+                    AnimatedVisibility(status.searchText.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+                        Icon(MiuixIcons.Regular.Close2, clearDescription, tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(44.dp).padding(start = 8.dp, end = 16.dp)
+                                .clickable(interactionSource = null, indication = null) {
+                                    value = TextFieldValue("")
+                                    onStatusChange(status.copy(searchText = ""))
+                                }.testTag("app-icon-search-clear"))
+                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 

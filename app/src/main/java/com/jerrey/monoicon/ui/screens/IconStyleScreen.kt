@@ -46,8 +46,8 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -122,35 +122,35 @@ fun IconStyleScreen(
             }
 
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = strings.iconRoundness,
                     summary = "$roundness%",
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.RoundedCorner) },
                     modifier = Modifier.testTag("open-icon-roundness"),
                     onClick = { onOpenParameter(IconStyleParameter.ROUNDNESS) },
                 )
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = labels.artworkRoundness,
                     summary = if (artworkFollowRoundness) labels.artworkFollowingIcon else "$artworkRoundness%\n${labels.generatedBorderOnly}",
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.RoundedCorner) },
                     modifier = Modifier.testTag("open-artwork-roundness"),
                     onClick = { onOpenParameter(IconStyleParameter.ARTWORK_ROUNDNESS) },
                 )
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = strings.iconSize,
                     summary = "$iconSize%",
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.AspectRatio) },
                     modifier = Modifier.testTag("open-icon-size"),
                     onClick = { onOpenParameter(IconStyleParameter.SIZE) },
                 )
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = strings.iconBorderSize,
                     summary = "$borderSize%\n${labels.generatedBorderOnly}",
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.BorderOuter) },
                     modifier = Modifier.testTag("open-icon-border-size"),
                     onClick = { onOpenParameter(IconStyleParameter.BORDER) },
                 )
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = labels.perAppTitle,
                     summary = if (canCustomizeAppIcons) labels.perAppSummary else labels.perAppPermissionRequired,
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Apps) },
@@ -161,7 +161,7 @@ fun IconStyleScreen(
                     onClick = onOpenLawniconsApps,
                 )
                 if (!canCustomizeAppIcons && onRequestInstalledAppsPermission != null) {
-                    ArrowPreference(
+                    LiquidArrowPreference(
                         title = labels.perAppGrantPermission,
                         modifier = Modifier.testTag("grant-installed-apps-permission"),
                         onClick = onRequestInstalledAppsPermission,
@@ -170,7 +170,7 @@ fun IconStyleScreen(
             }
 
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = wallpaperColorStrings.title,
                     summary = wallpaperColorStrings.modeName(wallpaperColorMode),
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.Wallpaper) },
@@ -186,7 +186,7 @@ fun IconStyleScreen(
                 }
                 // Close an open dropdown if the wallpaper source changes to the system.
                 key(colorEngineEnabled) {
-                    OverlayDropdownPreference(
+                    LiquidDropdownPreference(
                         title = strings.colorEngine,
                         summary = if (colorEngineEnabled) engineSummary else strings.colorEngineRootRequired,
                         items = engines.map {
@@ -210,7 +210,7 @@ fun IconStyleScreen(
                     )
                 }
                 val variants = Material2025ColorEngine.VariantId.entries
-                OverlayDropdownPreference(
+                LiquidDropdownPreference(
                     title = strings.colorVariant,
                     summary = strings.colorVariantSummary,
                     items = strings.colorVariants,

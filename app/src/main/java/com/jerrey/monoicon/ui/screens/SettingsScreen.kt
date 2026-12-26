@@ -268,7 +268,6 @@ private fun MainPages(
     val mainState = remember(pager, scope) { MainPagerState(pager, scope) }
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = rememberLayerBackdrop { drawRect(surface); drawContent() }
-    val barBackdrop = rememberBlurBackdrop(settings.enableBlur)
     val items = remember(strings) {
         MainTab.entries.map { NavigationItem(icon = it.icon, label = it.label(strings)) }
     }
@@ -283,43 +282,23 @@ private fun MainPages(
             val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val edge = if (settings.floatingBottomBar) Modifier.navigationEdgeFade(surface, inset) else Modifier
             Box(Modifier.fillMaxWidth().testTag("main-navigation").then(edge), contentAlignment = Alignment.BottomCenter) {
-                if (settings.floatingBottomBar) {
-                    LiquidGlassNavigationBar(
-                        items = items,
-                        compactLabel = { MainTab.entries[it].compactLabel(strings) },
-                        selectedIndex = mainState.selectedPage,
-                        onItemClick = mainState::select,
-                        backdrop = backdrop,
-                        isBlurEnabled = settings.glassBottomBar,
-                        badges = badges,
-                        modifier = Modifier
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = maxOf(32.dp, 8.dp + inset)),
-                    )
-                } else {
-                    BlurredBar(barBackdrop) {
-                        NavigationBar(
-                            color = if (barBackdrop != null) Color.Transparent else surface,
-                            content = {
-                                items.forEachIndexed { index, item ->
-                                    NavigationBarItem(
-                                        modifier = Modifier.weight(1f),
-                                        icon = item.icon,
-                                        label = item.label,
-                                        selected = mainState.selectedPage == index,
-                                        onClick = { mainState.select(index) },
-                                        badge = badges[index]?.let { count -> { Badge { Text(count.toString()) } } },
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
+                LiquidGlassNavigationBar(
+                    items = items,
+                    compactLabel = { MainTab.entries[it].compactLabel(strings) },
+                    selectedIndex = mainState.selectedPage,
+                    onItemClick = mainState::select,
+                    backdrop = backdrop,
+                    isBlurEnabled = settings.glassBottomBar,
+                    badges = badges,
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = maxOf(32.dp, 8.dp + inset)),
+                )
             }
         },
     ) { padding ->
-        Box(modifier = if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier) {
+        Box {
             HorizontalPager(
                 modifier = Modifier.fillMaxSize()
                     .pagerGestureOverride(pagerState = pager, mode = pagerMode, enabled = isActive)

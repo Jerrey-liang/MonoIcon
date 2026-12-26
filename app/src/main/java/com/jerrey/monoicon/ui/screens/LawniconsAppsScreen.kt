@@ -70,12 +70,12 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -211,7 +211,7 @@ fun LawniconsAppsScreen(
                         FilterPreference(words.hasNative, "native", resourceItems, nativeFilter) { nativeFilter = it }
                         FilterPreference(words.hasPerfectIcons, "perfect-icons", resourceItems, perfectIconsFilter) { perfectIconsFilter = it }
                         FilterPreference(words.hasLawnicons, "lawnicons", resourceItems, lawniconsFilter) { lawniconsFilter = it }
-                        TextButton(
+                        LiquidTextButton(
                             text = words.clearFilters,
                             onClick = {
                                 sourcePriorityFilter = 0
@@ -242,7 +242,7 @@ fun LawniconsAppsScreen(
             failed -> item(key = "error") {
                 Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
                     BasicComponent(title = words.error)
-                    TextButton(text = strings.retry, onClick = { reload++ },
+                    LiquidTextButton(text = strings.retry, onClick = { reload++ },
                         modifier = Modifier.fillMaxWidth().padding(12.dp))
                 }
             }
@@ -302,7 +302,7 @@ fun LawniconsAppsScreen(
 
 @Composable
 private fun FilterPreference(title: String, tag: String, items: List<String>, selected: Int, onChange: (Int) -> Unit) {
-    OverlayDropdownPreference(title = title, items = items, selectedIndex = selected,
+    LiquidDropdownPreference(title = title, items = items, selectedIndex = selected,
         modifier = Modifier.testTag("app-icon-filter-$tag"), onSelectedIndexChange = onChange)
 }
 
@@ -332,7 +332,7 @@ private fun AppIconCard(
     }
     Card(modifier = modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)
         .fillMaxWidth().testTag("app-icon-card-${app.packageName}")) {
-        ArrowPreference(
+        LiquidArrowPreference(
             title = app.label,
             summary = app.packageName,
             modifier = Modifier.testTag("app-icon-edit-${app.packageName}"),

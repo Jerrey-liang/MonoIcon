@@ -23,7 +23,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.DateFormat
 import java.util.Date
@@ -65,7 +65,7 @@ internal fun ConfigurationRuntimeContent(
                 if (runtime.safetyBlocked) append("\n${word("启动保护已停用模块", "起動保護により無効", "Disabled by startup protection")}")
             },
         )
-        ArrowPreference(
+        LiquidArrowPreference(
             title = word("刷新运行信息", "実行時情報を更新", "Refresh runtime information"),
             summary = if (loading) word("正在请求宿主进程状态…", "ホストプロセスの状態を要求しています…", "Requesting host process reports…")
                 else word("查看当前运行的 Hook 安装与触发情况", "インストール済みのフックと実行状況を確認します", "See which hooks are installed and which have run"),
@@ -107,7 +107,7 @@ internal fun ConfigurationRuntimeContent(
                 }
             }
             if (environment.themeArchiveAvailable && canRecoverOriginal) {
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = word("恢复原主题图标", "元のテーマアイコンに戻す", "Restore original theme icons"),
                     summary = word("从备份恢复图标，并关闭 MonoIcon", "バックアップからアイコンを復元し、MonoIcon を無効にします", "Restore icons from the backup and turn off MonoIcon"),
                     startAction = { Icon(Icons.Rounded.Restore, null, Modifier.padding(end = 6.dp),
@@ -116,7 +116,7 @@ internal fun ConfigurationRuntimeContent(
                 )
             }
             if (environment.themeArchiveAvailable && runtime.enabled && themeConflict && !canRecoverOriginal) {
-                ArrowPreference(
+                LiquidArrowPreference(
                     title = word("在当前主题上应用 MonoIcon", "現在のテーマに MonoIcon を適用", "Apply MonoIcon to the current theme"),
                     summary = word("停用 MonoIcon 时将恢复到这个主题", "MonoIcon を無効にすると、このテーマに戻ります", "Disabling MonoIcon will restore this theme"),
                     startAction = { Icon(Icons.Rounded.Wallpaper, null, Modifier.padding(end = 6.dp),

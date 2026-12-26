@@ -67,7 +67,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
@@ -243,7 +243,7 @@ fun IconStylePreview(
             }
         }
         if (failed) {
-            TextButton(
+            LiquidTextButton(
                 text = strings.retry,
                 onClick = { reload++ },
                 modifier = Modifier.fillMaxWidth(),

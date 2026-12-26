@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -38,6 +41,8 @@ internal fun LiquidSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    label: String? = null,
+    valueDescription: String? = null,
     keyPoints: List<Float> = emptyList(),
 ) {
     val colors = MiuixTheme.colorScheme
@@ -46,11 +51,18 @@ internal fun LiquidSlider(
     val feedback = LocalHapticFeedback.current
     val span = valueRange.endInclusive - valueRange.start
     val magnetThreshold = span * 0.01f
+    val semanticsModifier = if (label != null || valueDescription != null) {
+        Modifier.semantics {
+            if (label != null) contentDescription = label
+            if (valueDescription != null) stateDescription = valueDescription
+        }
+    } else Modifier
     Slider(
         value = value,
         valueRange = valueRange,
         enabled = enabled,
         modifier = modifier
+            .then(semanticsModifier)
             .alpha(if (enabled) 1f else 0.45f)
             // Material 3 1.4 reports drags but no press interaction. Observe the
             // initial hold without consuming the slider's tap or scroll gestures.

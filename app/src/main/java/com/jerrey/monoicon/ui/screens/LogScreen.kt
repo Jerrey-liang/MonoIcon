@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** How often the page re-reads [LogStore] while it is on screen. */
@@ -98,7 +98,7 @@ fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
         verticalArrangement = Arrangement.spacedBy(PageSpacing.betweenCards),
     ) {
         Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
-            ArrowPreference(
+            LiquidArrowPreference(
                 title = strings.logsExport,
                 summary = strings.logsExportSummary,
                 startAction = {
