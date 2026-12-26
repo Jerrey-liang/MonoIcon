@@ -31,7 +31,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -63,8 +63,10 @@ import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import com.jerrey.monoicon.ui.LocalStrings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import com.jerrey.monoicon.ui.liquid.LiquidTextButton
@@ -83,7 +85,6 @@ private data class PreviewSourceKey(
 private data class RenderedStylePreview(
     val examples: List<IconStyleExample>,
     val icons: List<ImageBitmap>,
-    val sourceToken: Any,
 )
 private data class PreviewRegion(val left: Float, val top: Float, val displayWidth: Int, val displayHeight: Int)
 
@@ -110,30 +111,33 @@ fun IconStylePreview(
     val strings = LocalStrings.current
     val preferenceStrings = rememberIconPreferencesStrings()
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val repositorySnapshot by WallpaperSourceRepository.state.collectAsState()
     val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
     val wallpaper = wallpaperSnapshot ?: repositorySnapshot
     val engine = IconColorEngineId.fromId(colorEngineId).forWallpaper(wallpaper, wallpaperColorMode)
     val seedColor = wallpaper.seedColor(wallpaperColorMode, engine)
     val dark = isSystemInDarkTheme()
-    val colors = remember(seedColor, dark, engine, variantId) {
-        MaterialIconColorEngine.iconColorsForSource(
-            seedColor, dark, Material2025ColorEngine.variantFromId(variantId),
-            engine,
-        )
+    var colors by remember(seedColor, dark, engine, variantId) { mutableStateOf<IconThemeColors?>(null) }
+    LaunchedEffect(seedColor, dark, engine, variantId) {
+        colors = withContext(Dispatchers.Default) {
+            MaterialIconColorEngine.iconColorsForSource(
+                seedColor, dark, Material2025ColorEngine.variantFromId(variantId), engine,
+            )
+        }
     }
     var reload by remember { mutableIntStateOf(0) }
     val sourceKey = PreviewSourceKey(sourceChain, configRevision, sourceAssetRevision, reload,
         previewKey, singleIcon, generatedBorderOnly)
     // Each visit gets its own token: A -> B -> A must not revive A's old frame.
-    val sourceToken = remember(context, sourceKey) { Any() }
-    var examples by remember(context, sourceKey) { mutableStateOf<List<IconStyleExample>>(emptyList()) }
-    var loading by remember(context, sourceKey) { mutableStateOf(true) }
-    var failed by remember(context, sourceKey) { mutableStateOf(false) }
+    val sourceToken = remember(context, configuration, sourceKey) { Any() }
+    var examples by remember(sourceToken) { mutableStateOf<List<IconStyleExample>>(emptyList()) }
+    var loading by remember(sourceToken) { mutableStateOf(true) }
+    var failed by remember(sourceToken) { mutableStateOf(false) }
     LaunchedEffect(context, wallpaperSnapshot == null) {
         if (wallpaperSnapshot == null) WallpaperSourceRepository.init(context)
     }
-    LaunchedEffect(context, sourceKey) {
+    LaunchedEffect(sourceToken) {
         try {
             val loaded = loadExamples?.invoke(context, sourceChain)
                 ?: IconStylePreviewRepository.loadExamples(context, sourceChain, generatedBorderOnly)
@@ -145,29 +149,35 @@ fun IconStylePreview(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            failed = true
-        } finally {
-            loading = false
-        }
-    }
-    // Retain the last completed frame while a new one renders. Original sources
-    // stay loaded across slider updates; cancellation cannot publish an obsolete frame.
-    val rendered by produceState<RenderedStylePreview?>(null, sourceToken, examples, colors, roundnessPercent,
-        sizePercent, generatedIconBorderRatio, generatedArtworkRadiusFraction) {
-        if (examples.isEmpty()) {
-            value = null
-            return@produceState
-        }
-        try {
-            val bitmaps = renderExamples?.invoke(examples, colors, roundnessPercent, sizePercent, generatedIconBorderRatio)
-                ?: IconStylePreviewRepository.renderExamples(examples, colors, roundnessPercent, sizePercent,
-                    generatedIconBorderRatio, generatedArtworkRadiusFraction)
             currentCoroutineContext().ensureActive()
-            value = RenderedStylePreview(examples, bitmaps.map { it.asImageBitmap() }, sourceToken)
+            failed = true
+        }
+        loading = false
+    }
+    // Retain the last completed frame during geometry and palette changes, but release it
+    // immediately when the source selection changes. Slider updates never reload masks.
+    var rendered by remember(sourceToken) { mutableStateOf<RenderedStylePreview?>(null) }
+    val frameExamples = examples
+    val frameColors = colors
+    val renderer = remember(sourceToken, frameExamples) { IconStylePreviewRepository.FrameRenderer(frameExamples) }
+    LaunchedEffect(renderer, frameColors, roundnessPercent, sizePercent, generatedIconBorderRatio,
+        generatedArtworkRadiusFraction) {
+        if (frameExamples.isEmpty() || frameColors == null) return@LaunchedEffect
+        try {
+            val images = if (renderExamples != null) {
+                renderExamples(frameExamples, frameColors, roundnessPercent, sizePercent, generatedIconBorderRatio)
+                    .map { it.asImageBitmap() }
+            } else {
+                renderer.render(frameColors, roundnessPercent, sizePercent, generatedIconBorderRatio,
+                    generatedArtworkRadiusFraction)
+            }
+            currentCoroutineContext().ensureActive()
+            rendered = RenderedStylePreview(frameExamples, images)
             failed = false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
             failed = true
         }
     }
@@ -197,7 +207,7 @@ fun IconStylePreview(
             ) {
                 // Changing apps or sources must never keep an obsolete frame on screen.
                 // Geometry updates retain their completed frame and are not crossfaded.
-                val preview = rendered?.takeIf { it.sourceToken === sourceToken }
+                val preview = rendered
                 Crossfade(targetState = preview != null, animationSpec = tween(180), label = "preview-ready") { ready ->
                     if (!ready || preview == null) {
                         Box(Modifier.fillMaxWidth().height(if (singleIcon) 90.dp else 180.dp), contentAlignment = Alignment.Center) {

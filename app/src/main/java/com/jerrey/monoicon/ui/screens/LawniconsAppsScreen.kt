@@ -39,21 +39,23 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -66,8 +68,14 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.icons.MonoIcons
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -92,20 +100,23 @@ fun LawniconsAppsScreen(
     val strings = LocalStrings.current
     val words = rememberIconPreferencesStrings()
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val activity = LocalActivity.current
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    var apps by remember { mutableStateOf<List<LawniconsApp>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
-    var reload by remember { mutableIntStateOf(0) }
-    var iconRevision by remember { mutableIntStateOf(0) }
-    var overrides by remember { mutableStateOf(ConfigManager.getAllAppIconOverridesFromUi()) }
+    var apps by remember(context) { mutableStateOf<List<LawniconsApp>>(emptyList()) }
+    var loading by remember(context) { mutableStateOf(true) }
+    var failed by remember(context) { mutableStateOf(false) }
+    var reload by remember(context) { mutableIntStateOf(0) }
+    var iconRevision by remember(context) { mutableIntStateOf(0) }
+    var overrideRefresh by remember(context) { mutableIntStateOf(0) }
+
     var searchStatus by rememberSaveable(stateSaver = KernelSearchStatus.Saver) {
         mutableStateOf(KernelSearchStatus())
     }
     var searchTopPadding by remember { mutableStateOf(12.dp) }
-    val query = searchStatus.searchText
+    // The search anchor moves on every scroll frame. Only text changes affect the scan.
+    val query = remember { derivedStateOf(structuralEqualityPolicy()) { searchStatus.searchText.trim() } }.value
+    val showList by remember { derivedStateOf(structuralEqualityPolicy()) { searchStatus.shouldCollapse() } }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var sourcePriorityFilter by rememberSaveable { mutableIntStateOf(0) }
     var roundnessFilter by rememberSaveable { mutableIntStateOf(0) }
@@ -127,21 +138,46 @@ fun LawniconsAppsScreen(
         artworkRoundness = OverrideFilter.entries[artworkRoundnessFilter],
         artworkFollowRoundness = OverrideFilter.entries[artworkFollowRoundnessFilter],
     )
-    val filteredApps = remember(apps, overrides, query, filters) {
-        apps.filter { filters.matches(it, overrides[it.packageName] ?: AppIconOverrides(), query) }
+    val filterApps = apps
+    // Resource-only filters and ordinary browsing never need to decode per-app settings.
+    var overrides by remember(context, overrideRefresh, filters.needsOverrides) {
+        mutableStateOf<Map<String, AppIconOverrides>?>(null)
     }
+    val filterOverrides = overrides
+    // A new input gets fresh state: a canceled scan never drives the new result count or rows.
+    var matches by remember(filterApps, filterOverrides, query, filters) {
+        mutableStateOf<List<LawniconsApp>?>(null)
+    }
+    val waitsForOverrides = filters.needsOverrides && filterOverrides == null
+    val needsScan = filterApps.isNotEmpty() && (filters.activeCount != 0 || query.isNotEmpty())
+    LaunchedEffect(filterApps, filterOverrides, query, filters, loading) {
+        if (!loading && needsScan && !waitsForOverrides) {
+            matches = withContext(Dispatchers.Default) {
+                filters.filterApps(filterApps, filterOverrides.orEmpty(), query)
+            }
+        }
+    }
+    val filteredApps = if (needsScan) matches else filterApps
     val filterRotation by animateFloatAsState(if (showFilters) 180f else 0f,
         animationSpec = spring(dampingRatio = 1f, stiffness = 631.65f),
         label = "filter-chevron")
 
-    DisposableEffect(Unit) {
+    LaunchedEffect(context, overrideRefresh, filters.needsOverrides) {
+        if (!filters.needsOverrides) return@LaunchedEffect
+        val refreshes = Channel<Unit>(Channel.CONFLATED)
         val listener: (String?) -> Unit = { key ->
-            if (key != "ui_language") scope.launch {
-                overrides = ConfigManager.getAllAppIconOverridesFromUi()
-            }
+            if (key != "ui_language") refreshes.trySend(Unit)
         }
         ConfigManager.addOnConfigChangedListener(listener)
-        onDispose { ConfigManager.removeOnConfigChangedListener(listener) }
+        try {
+            refreshes.trySend(Unit)
+            refreshes.receiveAsFlow().collectLatest {
+                overrides = withContext(Dispatchers.IO) { ConfigManager.getAllAppIconOverridesFromUi() }
+            }
+        } finally {
+            ConfigManager.removeOnConfigChangedListener(listener)
+            refreshes.cancel()
+        }
     }
     DisposableEffect(context, activity) {
         val lifecycle = (activity as? LifecycleOwner)?.lifecycle
@@ -149,7 +185,7 @@ fun LawniconsAppsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (firstResume) firstResume = false else {
-                    overrides = ConfigManager.getAllAppIconOverridesFromUi()
+                    overrideRefresh++
                     reload++
                 }
             }
@@ -171,21 +207,22 @@ fun LawniconsAppsScreen(
             context.unregisterReceiver(receiver)
         }
     }
-    LaunchedEffect(context, reload) {
+    LaunchedEffect(context, configuration, reload, loadApps) {
         if (reload > 0) delay(120)
         loading = true
         failed = false
         try {
-            LawniconsAppsRepository.invalidatePreviews()
-            apps = loadApps(context).distinctBy { it.packageName }
+            withContext(Dispatchers.Default) { LawniconsAppsRepository.invalidatePreviews() }
+            val loaded = loadApps(context)
+            apps = withContext(Dispatchers.Default) { loaded.distinctBy { it.packageName } }
             iconRevision++
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
             failed = true
-        } finally {
-            loading = false
         }
+        loading = false
     }
 
     fun LazyListScope.appListContent() {
@@ -195,7 +232,7 @@ fun LawniconsAppsScreen(
                     title = words.filters,
                     summary = if (filters.activeCount == 0) words.noFilters else filters.activeCount.toString(),
                     startAction = { IconStylePreferenceIcon(Icons.Rounded.FilterList) },
-                    endActions = { Icon(MiuixIcons.Regular.ExpandMore, null, Modifier.rotate(filterRotation)) },
+                    endActions = { Icon(MiuixIcons.Regular.ExpandMore, null, Modifier.graphicsLayer { rotationZ = filterRotation }) },
                     modifier = Modifier.testTag("app-icon-filters"),
                     onClick = { showFilters = !showFilters },
                 )
@@ -233,7 +270,7 @@ fun LawniconsAppsScreen(
             Text(words.perAppHint, style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = PageSpacing.titleStart).padding(bottom = 8.dp))
-            if (!loading && !failed) Text(words.resultCount(filteredApps.size),
+            if (!loading && !failed && filteredApps != null) Text(words.resultCount(filteredApps.size),
                 style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = PageSpacing.titleStart).padding(bottom = 12.dp)
                     .testTag("app-icon-result-count"))
@@ -248,6 +285,7 @@ fun LawniconsAppsScreen(
                 }
             }
             apps.isEmpty() -> item(key = "empty") { AppListMessage(words.noApps) }
+            filteredApps == null -> item(key = "filtering") { AppListMessage(words.loading) }
             filteredApps.isEmpty() -> item(key = "no-match") { AppListMessage(words.noMatches) }
             else -> items(filteredApps, key = { it.packageName }, contentType = { "app-icon" }) { app ->
                 AppIconCard(
@@ -270,7 +308,7 @@ fun LawniconsAppsScreen(
         actions = { HomeTopBarActions(Modifier.testTag("app-icon-list-restart")) },
         topBarContent = { collapsedFraction ->
             val dynamicTopPadding = 12.dp * (1f - collapsedFraction)
-            LaunchedEffect(dynamicTopPadding) { searchTopPadding = dynamicTopPadding }
+            SideEffect { searchTopPadding = dynamicTopPadding }
             Box(Modifier.fillMaxWidth()
                 .onGloballyPositioned { coordinates ->
                     val offset = with(density) { coordinates.positionInWindow().y.toDp() }
@@ -297,7 +335,7 @@ fun LawniconsAppsScreen(
             }
         },
     ) {
-        if (searchStatus.shouldCollapse()) appListContent()
+        if (showList) appListContent()
     }
 }
 
@@ -321,14 +359,18 @@ private fun AppIconCard(
     loadOriginalIcon: suspend (Context, LawniconsApp) -> Bitmap?,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val words = rememberIconPreferencesStrings()
-    val original by produceState<ImageBitmap?>(null, app.identity, iconRevision) {
+    var original by remember(context, configuration, app.identity, iconRevision, loadOriginalIcon) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(context, configuration, app.identity, iconRevision, loadOriginalIcon) {
         try {
-            value = loadOriginalIcon(context, app)?.asImageBitmap()
+            val bitmap = loadOriginalIcon(context, app)
+            currentCoroutineContext().ensureActive()
+            original = bitmap?.asImageBitmap()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            value = null
+            currentCoroutineContext().ensureActive()
         }
     }
     Card(modifier = modifier.padding(horizontal = PageSpacing.gutter).padding(bottom = 12.dp)

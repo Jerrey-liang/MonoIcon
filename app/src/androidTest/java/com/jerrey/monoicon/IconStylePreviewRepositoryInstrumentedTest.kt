@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.IconSource
@@ -25,6 +26,8 @@ import com.jerrey.monoicon.ui.screens.LawniconsAppsRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +38,36 @@ class IconStylePreviewRepositoryInstrumentedTest {
     private val nativeThenGenerated = generatedOnly.withEnabled(IconSource.NATIVE, true)
     private val nativeThenLawnicons = nativeThenGenerated.withEnabled(IconSource.LAWNICONS, true)
     private val lawniconsFirst = nativeThenLawnicons.move(IconSource.LAWNICONS, -2)
+
+    @Test
+    fun liveFrameReusesOnlyIconsUnaffectedByTheSliderAndMatchesTheStandaloneRenderer() = runBlocking {
+        val mask = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        Canvas(mask).drawRect(4f, 4f, 28f, 28f, Paint().apply { color = Color.WHITE })
+        val examples = listOf(
+            IconStyleExample("original", null, mask, null),
+            IconStyleExample("native", null, mask, MaskStrategy.SOURCE_NATIVE),
+            IconStyleExample("generated", null, mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+        )
+        val colors = IconThemeColors(Color.BLACK, Color.WHITE, MonetPalette.generate(Color.BLUE))
+        val renderer = IconStylePreviewRepository.FrameRenderer(examples)
+        val first = renderer.render(colors, 50, 100, 1f, 0f)
+        val border = renderer.render(colors, 50, 100, 0.5f, 0.2f)
+        assertSame(mask, border[0].asAndroidBitmap())
+        assertSame(first[0], border[0])
+        assertSame(first[1], border[1])
+        assertNotSame(first[2], border[2])
+
+        val geometry = renderer.render(colors, 80, 100, 0.5f, 0.2f)
+        assertSame(border[0], geometry[0])
+        assertNotSame(border[1], geometry[1])
+        assertNotSame(border[2], geometry[2])
+        val expected = IconStylePreviewRepository.renderExamples(examples, colors, 80, 100, 0.5f, 0.2f)
+        try {
+            expected.indices.forEach { assertTrue(expected[it].sameAs(geometry[it].asAndroidBitmap())) }
+        } finally {
+            expected.forEach(Bitmap::recycle)
+        }
+    }
 
     @Test
     fun borderOnlyPreviewContainsOnlyDesktopGeneratedApps() = runBlocking {

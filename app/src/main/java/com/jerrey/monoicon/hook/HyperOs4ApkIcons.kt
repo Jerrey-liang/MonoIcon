@@ -15,7 +15,6 @@ import androidx.core.graphics.drawable.toDrawable
 import android.graphics.drawable.Drawable
 import android.os.ParcelFileDescriptor
 import android.util.TypedValue
-import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
@@ -113,7 +112,7 @@ internal data class HyperOs4RenderSettings(
         style.generatedArtworkFollowIconRoundness)
 
     fun appearance(pkg: String): EffectiveIconStyle =
-        (style.appOverrides[pkg] ?: AppIconOverrides()).resolve(defaults)
+        style.appOverrides[pkg]?.resolve(defaults) ?: defaults
 
     fun drawable(
         context: Context, apkIcons: HyperOs4ApkIcons, activity: ActivityInfo, size: Int,
@@ -147,13 +146,27 @@ internal data class HyperOs4RenderSettings(
     }
 }
 
-internal fun Drawable.writeHyperOsPng(destination: File, width: Int, height: Int) {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    try {
-        setBounds(0, 0, width, height)
-        draw(Canvas(bitmap))
+/** One synchronous rendering batch owns the pixels. Never retain a Canvas across untrusted drawables. */
+internal class ThemePngWriter : Closeable {
+    private var target: Bitmap? = null
+
+    fun write(drawable: Drawable, destination: File, width: Int, height: Int) {
+        val current = target
+        val bitmap = if (current != null && current.width == width && current.height == height) {
+            current.apply { eraseColor(android.graphics.Color.TRANSPARENT) }
+        } else {
+            current?.recycle()
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { target = it }
+        }
+        drawable.setBounds(0, 0, width, height)
+        drawable.draw(Canvas(bitmap))
         destination.outputStream().buffered().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-    } finally {
-        bitmap.recycle()
+        // Avoid keeping an exceptional 2048px icon alive while loading the next app's resources.
+        if (bitmap.allocationByteCount > 1024 * 1024) close()
+    }
+
+    override fun close() {
+        target?.recycle()
+        target = null
     }
 }

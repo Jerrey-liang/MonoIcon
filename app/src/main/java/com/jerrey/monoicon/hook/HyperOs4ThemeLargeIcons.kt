@@ -11,15 +11,17 @@ internal object HyperOs4ThemeLargeIcons {
     private const val TAG = "MonoIcon.LargeIcons"
 
     fun renderPatch(context: Context, work: File, catalog: List<LargeIconResources.Asset>,
-                    isCurrent: () -> Boolean): File? {
+                    isCurrent: () -> Boolean): File? = ThemePngWriter().use { writer ->
         val settings = lazy { HyperOs4RenderSettings.current(context) }
         val pm = context.packageManager
         val images = mutableMapOf<String, File>()
         for ((pkg, assets) in catalog.groupBy { it.pkg }) {
             if (!isCurrent()) return null
-            val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
             val activities = launcherActivities(pm, pkg)
-            val activity = activities.firstOrNull { it.name == main } ?: activities.firstOrNull()
+            val activity = if (activities.size <= 1) activities.firstOrNull() else {
+                val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
+                activities.firstOrNull { it.name == main } ?: activities.first()
+            }
             if (activity == null) {
                 logd(TAG) { "package=$pkg skipped, no visible launcher activity" }
                 continue
@@ -41,7 +43,7 @@ internal object HyperOs4ThemeLargeIcons {
                 val (width, height) = sizePx
                 val image = File(work, "$pkg-$width-$height.png")
                 try {
-                    drawable.forLargeIcon(width, height).writeHyperOsPng(image, width, height)
+                    writer.write(drawable.forLargeIcon(width, height), image, width, height)
                 } catch (failure: Exception) {
                     throw IOException("Could not write the ${width}×$height large icon for $pkg", failure)
                 }
@@ -53,6 +55,6 @@ internal object HyperOs4ThemeLargeIcons {
         val patch = File(work, "large-images.bin")
         LargeIconPatch.write(patch, catalog, images)
         logd(TAG) { "Large patch assets=${catalog.size} rendered=${images.size} bytes=${patch.length()}" }
-        return patch.takeIf { isCurrent() }
+        patch.takeIf { isCurrent() }
     }
 }

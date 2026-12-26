@@ -22,14 +22,16 @@ internal object LauncherLargeIconSource {
     fun capture(
         context: Context,
         request: LauncherIconRequest,
+        providerInfo: LauncherActivityInfo? = null,
         onCaptured: (LauncherActivityInfo, Drawable) -> Unit = { _, _ -> },
     ): Drawable? = try {
         val source = LauncherIconRenderer.capture(request) load@{
             val component = ComponentName.unflattenFromString(request.identity)
                 ?: return@load null
-            val launcherApps = context.getSystemService(LauncherApps::class.java)
-                ?: return@load null
-            val info = launcherApps.resolveActivity(Intent().setComponent(component), request.user)
+            // IconProvider already resolved this activity. Only direct display
+            // binds (including large icons) need another LauncherApps IPC.
+            val info = providerInfo ?: context.getSystemService(LauncherApps::class.java)
+                ?.resolveActivity(Intent().setComponent(component), request.user)
                 ?: return@load null
             if (info.componentName != component || info.user != request.user) return@load null
             val activity = info.activityInfo

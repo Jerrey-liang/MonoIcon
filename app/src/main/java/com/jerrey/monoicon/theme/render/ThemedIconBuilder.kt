@@ -6,6 +6,7 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
+import com.jerrey.monoicon.theme.mask.MaskBitmapIO
 
 /**
  * The single place where a themed icon drawable is produced (Phase 10).
@@ -21,6 +22,11 @@ import com.jerrey.monoicon.theme.ThemeManager
  * callback and alpha, so they are never shared between views.
  */
 object ThemedIconBuilder {
+
+    internal fun generatedFootprint(source: Int?, mask: Bitmap): Lazy<GeneratedIconBorder?>? =
+        if (source != null && adjustsGeneratedBorder(source)) lazy(LazyThreadSafetyMode.PUBLICATION) {
+            GeneratedIconBorder.fromAlpha(MaskBitmapIO.read(mask), mask.width, mask.height)
+        } else null
 
     /** A generated icon: the drawable handed to the launcher plus its mask. */
     class Result(
@@ -50,6 +56,8 @@ object ThemedIconBuilder {
         val identity: String? = null,
     ) {
         // The same mask can be rebound many times while scrolling the launcher.
+        // Share only geometry, never drawable state or the temporary alpha plane.
+        internal val footprint = generatedFootprint(source, mask)
         internal val perfectIcon = PerfectIconStyle.fromMask(source, mask)
     }
 
@@ -106,6 +114,7 @@ object ThemedIconBuilder {
                 generatedArtworkRadiusFraction = preferences.generatedArtworkRadiusFraction,
                 adjustGeneratedBorder = adjustsGeneratedBorder(recipe.source),
                 perfectIcon = recipe.perfectIcon,
+                sharedFootprint = recipe.footprint,
                 tonal = recipe.tonal,
                 identity = recipe.identity,
             ),

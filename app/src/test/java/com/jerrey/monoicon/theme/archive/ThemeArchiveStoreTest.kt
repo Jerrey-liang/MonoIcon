@@ -88,6 +88,47 @@ class ThemeArchiveStoreTest {
         }
     }
 
+    @Test fun patchKeepsAliasBytesAcrossSmallAndStreamingEntries() {
+        val small = png(42)
+        val large = png(7).apply {
+            // Insert a valid ancillary PNG chunk just before IEND to exceed the transfer buffer.
+            val bytes = readBytes()
+            DataOutputStream(outputStream()).use { out ->
+                out.write(bytes, 0, bytes.size - 12)
+                val body = "miOn".toByteArray() + ByteArray(65536)
+                out.writeInt(body.size - 4)
+                out.write(body)
+                out.writeInt(CRC32().also { it.update(body) }.value.toInt())
+                out.write(bytes, bytes.size - 12, 12)
+            }
+        }
+        val images = linkedMapOf(
+            "$draw$parent.png" to small,
+            "$draw$parent.Main.png" to small,
+            "$draw$parent.Large.png" to large,
+            "$draw$parent.Other.png" to small,
+        )
+        val update = patch(mapOf(parent to images))
+        val archive = store()
+        assertTrue(archive.apply(update, true).changed)
+        for ((name, image) in images) assertArrayEquals(image.readBytes(), content(name))
+        assertFalse(archive.apply(update, false).changed)
+        assertTrue(archive.restore().changed)
+        assertFalse(live.exists())
+    }
+
+    @Test fun patchRejectsBadHeaderAndTailOnBufferedPath() {
+        for (offset in listOf(0, 12, 16, -1)) {
+            val image = png(1)
+            val data = image.readBytes()
+            val index = if (offset < 0) data.size + offset else offset
+            data[index] = (data[index].toInt() xor 0x40).toByte()
+            image.writeBytes(data)
+            assertFalse(ThemeIconZip.isRenderedPng(image))
+            assertThrows(IllegalArgumentException::class.java) { one(parent, image) }
+        }
+    }
+
     @Test fun appliesThirdPartyModeBeforeRefreshAndRestoresTheOriginalValueExactly() {
         val update = one(parent, png(1))
         for (startingValue in listOf("0", null, "1")) {

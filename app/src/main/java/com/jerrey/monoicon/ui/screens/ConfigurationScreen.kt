@@ -71,7 +71,7 @@ fun ConfigurationScreen(
                 }
                 revision++
             },
-            themeStatus = themeStatus.report.encode(), themeConflict = themeConflict,
+            themeStatus = themeStatus.report, themeConflict = themeConflict,
             themeUpdatedAt = themeStatus.recordedAt, themeHistorical = themeStatus.historical,
             archiveOnly = themeStatus.archiveOnly, progress = progress,
             onAcceptTheme = { HyperOs4ThemeSync.acceptCurrentTheme(context) },

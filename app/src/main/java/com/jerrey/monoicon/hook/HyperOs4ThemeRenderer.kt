@@ -52,7 +52,7 @@ internal object HyperOs4ThemeRenderer {
     fun render(
         context: Context, directory: File, plan: ThemeRenderPlan,
         isCurrent: () -> Boolean = { true },
-    ): Map<String, Map<String, File>>? {
+    ): Map<String, Map<String, File>>? = ThemePngWriter().use { writer ->
         if (!isCurrent()) return null
         val packages = plan.selection
         require(packages == null || packages.all { ThemeIconEntries.validPackage(it) }) {
@@ -95,7 +95,8 @@ internal object HyperOs4ThemeRenderer {
                 PerfectIcons.isSupported(context, pkg)
             val stamp = apkStamp(environment, appearance, apk.longVersionCode,
                 apk.lastUpdateTime, app.publicSourceDir, app.splitPublicSourceDirs)
-            val main = pm.getLaunchIntentForPackage(pkg)?.component?.className
+            // With only one activity both primary selection and the package fallback are fixed.
+            val main = activities.singleOrNull()?.name ?: pm.getLaunchIntentForPackage(pkg)?.component?.className
             logd(TAG) {
                 "package=$pkg main=$main activities=${activities.size} force=$redraw " +
                     "sources=${appearance.sourceChain.encode()} perfectAvailable=$usesPerfectIcons " +
@@ -133,7 +134,7 @@ internal object HyperOs4ThemeRenderer {
                         return@png false
                     }
                     try {
-                        drawable.writeHyperOsPng(file, SIZE, SIZE)
+                        writer.write(drawable, file, SIZE, SIZE)
                     } catch (failure: Exception) {
                         throw IOException("Could not write the PNG for $identity", failure)
                     }
@@ -195,7 +196,7 @@ internal object HyperOs4ThemeRenderer {
             throw IOException(reason, firstSourceFailure)
         }
         if (packages == null) cache.retainPackages(catalog.keys)
-        return output.takeIf { isCurrent() }
+        output.takeIf { isCurrent() }
     }
 
     private fun environment(context: Context, settings: HyperOs4RenderSettings): String {

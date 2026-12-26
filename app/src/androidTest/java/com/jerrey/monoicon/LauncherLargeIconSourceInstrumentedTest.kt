@@ -99,6 +99,24 @@ class LauncherLargeIconSourceInstrumentedTest {
     }
 
     @Test
+    fun providerInfoIsAcceptedOnlyForTheSameComponentAndProfile() {
+        val owner = request()
+        val apps = requireNotNull(context.getSystemService(LauncherApps::class.java))
+        val info = apps.getActivityList(context.packageName, owner.user).single()
+        val otherProfile = owner.copy(user = UserHandle.getUserHandleForUid(Int.MAX_VALUE))
+        val missing = owner.copy(identity = "${context.packageName}/missing.Activity")
+        assertNull(LauncherLargeIconSource.capture(context, otherProfile, providerInfo = info))
+        assertNull(LauncherLargeIconSource.capture(context, missing, providerInfo = info))
+        var capturedInfo: android.content.pm.LauncherActivityInfo? = null
+        val raw = LauncherLargeIconSource.capture(context, owner, providerInfo = info) { activity, _ ->
+            capturedInfo = activity
+        }
+        assertSame(info, capturedInfo)
+        assertTrue(raw is AdaptiveIconDrawable)
+        assertSame(raw, LauncherLargeIconSource.capture(context, owner))
+    }
+
+    @Test
     fun missingProfileDoesNotLoadOwnerIcon() {
         val owner = request()
         val ownerSource = LauncherLargeIconSource.capture(context, owner)

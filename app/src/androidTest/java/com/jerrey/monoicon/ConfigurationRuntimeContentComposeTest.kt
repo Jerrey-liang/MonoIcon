@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jerrey.monoicon.hook.ThemeSyncReport
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.screens.RuntimeHookPoint
@@ -159,7 +160,7 @@ class ConfigurationRuntimeContentComposeTest {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         ConfigurationRuntimeContent(
                             runtime, loading = false, error = "", onRefresh = {},
-                            themeStatus = themeStatus, themeConflict = themeConflict, onAcceptTheme = onAcceptTheme,
+                            themeStatus = ThemeSyncReport.parse(themeStatus), themeConflict = themeConflict, onAcceptTheme = onAcceptTheme,
                             canRecoverOriginal = canRecoverOriginal, onRecoverOriginal = onRecoverOriginal,
                         )
                     }

@@ -34,7 +34,7 @@ internal fun ConfigurationRuntimeContent(
     loading: Boolean,
     error: String,
     onRefresh: () -> Unit,
-    themeStatus: String,
+    themeStatus: ThemeSyncReport,
     themeConflict: Boolean,
     onAcceptTheme: () -> Unit,
     canRecoverOriginal: Boolean,
@@ -79,7 +79,7 @@ internal fun ConfigurationRuntimeContent(
     }
 
     if (environment.isHyperOs4) {
-        val report = if (environment.themeArchiveAvailable) ThemeSyncReport.parse(themeStatus) else null
+        val report = themeStatus.takeIf { environment.themeArchiveAvailable }
         Card(Modifier.padding(top = 12.dp).fillMaxWidth().testTag("hyperos4-icon-compatibility")) {
             BasicComponent(
                 title = word("系统主题图标", "システムテーマのアイコン", "System theme icons"),
@@ -127,7 +127,14 @@ internal fun ConfigurationRuntimeContent(
         }
     }
 
-    runtime.processes.forEach { process ->
+    ProcessReports(runtime.processes, language)
+}
+
+// Sync progress can update many times per job. Keep the much larger hook tree skippable.
+@Composable
+private fun ProcessReports(processes: List<RuntimeHookProcess>, language: UiLanguage) {
+    fun word(zh: String, ja: String, en: String) = language.pick(zh, ja, en)
+    processes.forEach { process ->
         Card(Modifier.padding(top = 12.dp).fillMaxWidth().testTag("configuration-process-${process.name}")) {
             BasicComponent(title = process.name,
                 summary = buildString {

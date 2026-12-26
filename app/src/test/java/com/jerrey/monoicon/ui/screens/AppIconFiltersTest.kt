@@ -3,7 +3,11 @@ package com.jerrey.monoicon.ui.screens
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +28,42 @@ class AppIconFiltersTest {
         assertEquals(2, both.activeCount)
         assertTrue(both.matches(app, explicit, ""))
         assertFalse(both.matches(app, explicit.copy(generatedArtworkFollowIconRoundness = null), ""))
+    }
+
+    @Test
+    fun workerScanPreservesOrderAndInheritsMissingOverridesWithoutAllocatingDefaults() = runBlocking {
+        val inherited = app.copy(packageName = "com.example.inherited", label = "Camera inherited")
+        val custom = app.copy(packageName = "com.example.custom", label = "Camera custom")
+        val unmatched = app.copy(packageName = "com.example.other", label = "Gallery")
+        val sorted = listOf(custom, inherited, unmatched, app)
+        val overrides = mapOf(custom.packageName to AppIconOverrides(sizePercent = 100))
+        assertSame(sorted, AppIconFilters().filterApps(sorted, overrides, ""))
+        assertEquals(listOf(inherited, app), AppIconFilters(size = OverrideFilter.DEFAULT)
+            .filterApps(sorted, overrides, "CaMeRa"))
+        assertEquals(listOf(custom), AppIconFilters(size = OverrideFilter.CUSTOM)
+            .filterApps(sorted, overrides, "CaMeRa"))
+    }
+
+    @Test
+    fun supersededScanChecksCancellationBeforeVisitingTheWholeList() {
+        var visited = 0
+        try {
+            runBlocking {
+                val scope = this
+                val apps = object : AbstractList<LawniconsApp>() {
+                    override val size = 512
+                    override fun get(index: Int): LawniconsApp {
+                        visited++
+                        if (index == 0) scope.cancel()
+                        return app
+                    }
+                }
+                AppIconFilters().filterApps(apps, emptyMap(), "Camera")
+            }
+            throw AssertionError("A canceled filter must not return a result")
+        } catch (_: CancellationException) {
+            assertTrue("Visited $visited entries despite cancellation", visited in 1..32)
+        }
     }
 
     @Test

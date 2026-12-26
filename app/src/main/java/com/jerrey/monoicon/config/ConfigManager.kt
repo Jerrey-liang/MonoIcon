@@ -687,14 +687,30 @@ object ConfigManager {
         return (identity?.let(::getAppIconOverridesFromUi) ?: AppIconOverrides()).resolve(defaults)
     }
 
+    // Immutable value reused by the common no-override draw path. Compare every
+    // input after polling so a remote listener or TTL refresh takes effect immediately.
+    @Volatile private var lastDefaults: EffectiveIconStyle? = null
+
     fun getEffectiveIconStyle(identity: String?): EffectiveIconStyle {
         if (remotePrefsProvider == null) return getEffectiveIconStyleFromUi(identity)
         refreshIconOverrides()
+        refreshIconAppearance()
+        refreshGeneratedIconBorder()
+        refreshGeneratedArtworkAppearance()
         val settings = cachedIconSourceSettings
-        val defaults = EffectiveIconStyle(settings.defaultChain,
-            getIconRoundnessPercent(), getIconSizePercent(), (generatedIconBorderRatio * 100).roundToInt(),
-            getGeneratedArtworkRoundnessPercent(), getGeneratedArtworkFollowIconRoundness())
-        return (settings.overrides[identity?.let(::normalizedPackage)] ?: AppIconOverrides()).resolve(defaults)
+        val roundness = cachedIconRoundness.get()
+        val size = cachedIconSize.get()
+        val border = cachedGeneratedIconBorder.get()
+        val radius = cachedGeneratedArtworkRoundness.get()
+        val follow = cachedGeneratedArtworkFollowIconRoundness.get()
+        val defaults = lastDefaults?.takeIf {
+            it.sourceChain === settings.defaultChain && it.roundnessPercent == roundness &&
+                it.sizePercent == size && it.borderPercent == border &&
+                it.generatedArtworkRoundnessPercent == radius && it.generatedArtworkFollowIconRoundness == follow
+        } ?: EffectiveIconStyle(settings.defaultChain, roundness, size, border, radius, follow)
+            .also { lastDefaults = it }
+        if (identity == null || settings.overrides.isEmpty()) return defaults
+        return settings.overrides[normalizedPackage(identity)]?.resolve(defaults) ?: defaults
     }
 
     private fun readRemoteIconSourceSettings(): IconSourceSettings? = try {

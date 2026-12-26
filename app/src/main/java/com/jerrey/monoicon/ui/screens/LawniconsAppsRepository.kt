@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -22,7 +23,6 @@ import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.mask.PerfectIcons
 import java.text.Collator
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -43,8 +43,14 @@ data class LawniconsApp(
 /** Package queries and icon generation never run on the Compose/UI thread. */
 object LawniconsAppsRepository {
     private val previewWorkers = Semaphore(2)
-    private val previewGeneration = AtomicLong()
-    private data class OriginalIconKey(val generation: Long, val identity: String, val size: Int)
+    private val cacheLock = Any()
+    private var previewGeneration = 0L
+    private data class OriginalIconKey(
+        val generation: Long,
+        val identity: String,
+        val size: Int,
+        val configuration: Configuration,
+    )
     private val originalIcons = object : LruCache<OriginalIconKey, Bitmap>(4 * 1024 * 1024) {
         override fun sizeOf(key: OriginalIconKey, value: Bitmap): Int = value.allocationByteCount
     }
@@ -56,6 +62,7 @@ object LawniconsAppsRepository {
     private data class PreviewKey(
         val generation: Long,
         val identity: String,
+        val configuration: Configuration,
         val settings: EffectiveIconStyle,
         val foreground: Int,
         val background: Int,
@@ -63,18 +70,26 @@ object LawniconsAppsRepository {
 
     /** An old in-flight render cannot repopulate the current cache after a reload. */
     fun invalidatePreviews() {
-        previewGeneration.incrementAndGet()
-        previews.evictAll()
-        originalIcons.evictAll()
+        synchronized(cacheLock) {
+            previewGeneration++
+            previews.evictAll()
+            originalIcons.evictAll()
+            IconStylePreviewRepository.invalidateExamples()
+        }
     }
 
     /** List artwork uses the APK's original layers and the framework adaptive mask. */
     suspend fun loadOriginalIcon(context: Context, app: LawniconsApp): Bitmap? = withContext(Dispatchers.IO) {
         previewWorkers.withPermit {
             currentCoroutineContext().ensureActive()
-            val size = context.resources.getDimensionPixelSize(android.R.dimen.app_icon_size).coerceAtLeast(1)
-            val key = OriginalIconKey(previewGeneration.get(), app.identity, size)
-            originalIcons.get(key)?.let { return@withPermit it }
+            val resources = context.resources
+            val size = resources.getDimensionPixelSize(android.R.dimen.app_icon_size).coerceAtLeast(1)
+            val configuration = Configuration(resources.configuration)
+            val key = synchronized(cacheLock) {
+                OriginalIconKey(previewGeneration, app.identity, size, configuration).also {
+                    originalIcons.get(it)?.let { cached -> return@withPermit cached }
+                }
+            }
             val source = runCatching { loadSourceIcon(context.packageManager, app.packageName, app.identity) }
                 .getOrElse { context.packageManager.defaultActivityIcon.mutate() }
             val drawable = prepareOriginalIcon(source, size)
@@ -82,7 +97,9 @@ object LawniconsAppsRepository {
                 drawable.setBounds(0, 0, size, size)
                 drawable.draw(Canvas(bitmap))
                 currentCoroutineContext().ensureActive()
-                if (key.generation == previewGeneration.get()) originalIcons.put(key, bitmap)
+                synchronized(cacheLock) {
+                    if (key.generation == previewGeneration) originalIcons.put(key, bitmap)
+                }
             }
         }
     }
@@ -154,6 +171,8 @@ object LawniconsAppsRepository {
         packageName: String,
         entries: List<android.content.pm.ResolveInfo>,
     ): android.content.pm.ResolveInfo {
+        // With no alternative entry, the preferred lookup can only return this entry or fall back to it.
+        if (entries.size == 1) return entries.single()
         val preferred = runCatching { pm.getLaunchIntentForPackage(packageName)?.component }.getOrNull()
         return preferred?.let { component ->
             entries.firstOrNull { entry ->
@@ -202,9 +221,13 @@ object LawniconsAppsRepository {
                 val colors = PixelMonetColorEngine.getIconColors()
                 // Resolve drafts against global defaults, including individual resets.
                 val settings = overrides.resolve(ConfigManager.getEffectiveIconStyleFromUi(null))
-                val key = PreviewKey(previewGeneration.get(), app.identity, settings,
-                    colors.foreground, colors.background)
-                previews.get(key)?.let { return@withPermit it }
+                val configuration = Configuration(context.resources.configuration)
+                val key = synchronized(cacheLock) {
+                    PreviewKey(previewGeneration, app.identity, configuration, settings,
+                        colors.foreground, colors.background).also {
+                        previews.get(it)?.let { cached -> return@withPermit cached }
+                    }
+                }
                 val examples = IconStylePreviewRepository.loadAppExample(context, app, settings.sourceChain)
                 val bitmap = IconStylePreviewRepository.renderExamples(
                     examples, colors,
@@ -214,7 +237,9 @@ object LawniconsAppsRepository {
                     generatedArtworkRadiusFraction = settings.generatedArtworkRadiusFraction,
                 ).singleOrNull() ?: return@withPermit null
                 currentCoroutineContext().ensureActive()
-                if (key.generation == previewGeneration.get()) previews.put(key, bitmap)
+                synchronized(cacheLock) {
+                    if (key.generation == previewGeneration) previews.put(key, bitmap)
+                }
                 bitmap
             }
         }

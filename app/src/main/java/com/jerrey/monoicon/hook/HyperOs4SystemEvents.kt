@@ -7,6 +7,7 @@ import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -17,6 +18,8 @@ import android.os.Looper
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.safety.LauncherSafety
+import com.jerrey.monoicon.theme.NightModeWatch
+import com.jerrey.monoicon.theme.nightMode
 import io.github.libxposed.api.XposedInterface
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -75,16 +78,45 @@ internal object HyperOs4SystemEvents {
                 override fun onReceive(context: Context, intent: Intent) = scheduleWallpaperRefresh()
             }, IntentFilter(Intent.ACTION_WALLPAPER_CHANGED), Context.RECEIVER_EXPORTED)
         }
+        // Serialize both signal sources on the main looper. A broadcast may arrive
+        // before Resources changes, or be triggered by applying our own archive.
+        val changes = HyperOs4ConfigurationChanges(app.resources.configuration.uiMode)
+        fun notifySync(reason: String) {
+            runCatching { wake(app, reason) }.onFailure {
+                logw("MonoIcon.Events", "Could not send display mode event", it)
+            }
+        }
+        val verifyStyle = Runnable { notifySync(HyperOs4ThemeSync.STYLE) }
+        fun checkMode(uiMode: Int) {
+            if (changes.refreshReason(uiMode) != HyperOs4ThemeSync.REFRESH_ICONS) return
+            handler.removeCallbacks(verifyStyle)
+            notifySync(HyperOs4ThemeSync.REFRESH_ICONS)
+            // The app process can still have the old configuration on first delivery.
+            // Recheck the signature once, without forcing another PNG rebuild.
+            handler.postDelayed(verifyStyle, 8_000L)
+        }
+        val configurationSettled = Runnable {
+            checkMode(app.resources.configuration.uiMode)
+            if (!handler.hasCallbacks(verifyStyle)) notifySync(HyperOs4ThemeSync.STYLE)
+        }
+        observe("night mode callbacks") {
+            app.registerComponentCallbacks(object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) = checkMode(newConfig.uiMode)
+                @Suppress("OVERRIDE_DEPRECATION")
+                override fun onLowMemory() = Unit
+            })
+        }
+        observe("night mode fallback") { NightModeWatch.start(app, ::checkMode) }
         observe("configuration") {
-            val changes = HyperOs4ConfigurationChanges(app.resources.configuration.uiMode)
             app.registerReceiver(object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    val reason = when (intent.action) {
-                        Intent.ACTION_CONFIGURATION_CHANGED -> changes.refreshReason(app.resources.configuration.uiMode)
-                        Intent.ACTION_USER_UNLOCKED -> HyperOs4ThemeSync.SCAN
-                        else -> return
+                    when (intent.action) {
+                        Intent.ACTION_CONFIGURATION_CHANGED -> {
+                            handler.removeCallbacks(configurationSettled)
+                            handler.postDelayed(configurationSettled, 350L)
+                        }
+                        Intent.ACTION_USER_UNLOCKED -> notifySync(HyperOs4ThemeSync.SCAN)
                     }
-                    wake(context, reason)
                 }
             }, IntentFilter().apply {
                 addAction(Intent.ACTION_CONFIGURATION_CHANGED)
@@ -124,12 +156,6 @@ internal class HyperOs4ConfigurationChanges(initialUiMode: Int) {
         val previous = lastNightMode
         lastNightMode = current
         return if (previous != null && previous != current) HyperOs4ThemeSync.REFRESH_ICONS else HyperOs4ThemeSync.STYLE
-    }
-
-    private fun nightMode(uiMode: Int): Boolean? = when (uiMode and Configuration.UI_MODE_NIGHT_MASK) {
-        Configuration.UI_MODE_NIGHT_YES -> true
-        Configuration.UI_MODE_NIGHT_NO -> false
-        else -> null
     }
 }
 

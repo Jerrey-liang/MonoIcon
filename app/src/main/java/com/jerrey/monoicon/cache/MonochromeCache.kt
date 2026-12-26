@@ -126,17 +126,20 @@ class MonochromeCache(
     fun get(key: String): Bitmap? {
         val bmp = cache.get(key)
         if (bmp != null) {
-            logd(TAG, "Cache HIT: $key (size=${cache.size()}/${cache.maxSize()})")
+            logd(TAG) { "Cache HIT: $key (size=${cache.size()}/${cache.maxSize()})" }
         } else {
-            logd(TAG, "Cache MISS: $key")
+            logd(TAG) { "Cache MISS: $key" }
         }
         return bmp
     }
 
     /** Stores [maskBitmap] under [key]. Replaces any existing entry. */
     fun put(key: String, maskBitmap: Bitmap) {
+        // LruCache would evict the entire working set before evicting
+        // this oversized item itself. The caller can still draw it at full size.
+        if (maskBitmap.byteCount > maxBytes) return
         cache.put(key, maskBitmap)
-        logd(TAG, "Cache PUT: $key (size=${cache.size()}/${cache.maxSize()})")
+        logd(TAG) { "Cache PUT: $key (size=${cache.size()}/${cache.maxSize()})" }
     }
 
     /** Removes all entries (e.g., on theme change). */

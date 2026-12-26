@@ -6,6 +6,7 @@ import com.jerrey.monoicon.logging.logw
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Process-local installation evidence. The settings process reads [HookDiagnostics], never this map. */
 object HookRegistry {
@@ -104,11 +105,17 @@ object HookRegistry {
         val id = known?.name ?: "$group/$member"
         val entry = known?.copy(member = member) ?: HookEntry(id, group, member, required = false)
         entries[id] = entry
+        // The registry is configured once per process. Keep the first-hit
+        // check local to the interceptor after its evidence is published.
+        val hitReported = AtomicBoolean()
         try {
             api.hook(method)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
-                    runCatching { observed(id) }
+                    if (!hitReported.get()) runCatching {
+                        observed(id)
+                        hitReported.set(true)
+                    }
                     callback(chain)
                 }
             logd(TAG) { "Installed hook id=$id member=$member" }

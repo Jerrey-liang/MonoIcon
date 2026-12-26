@@ -11,25 +11,26 @@ internal class GeneratedIconBorder private constructor(
     private val defaultExtent: Float,
 ) {
     private data class Geometry(val width: Float, val height: Float, val radius: Float)
-    private var lastGeometry: Geometry? = null
-    private var lastFitScale = 1f
-    private var lastDefaultScale = 1f
+    // Publish one immutable result: different views can use the same recipe
+    // concurrently at different sizes without mixing their scale factors.
+    private data class Fit(val geometry: Geometry, val limit: Float, val default: Float)
+    @Volatile private var lastFit: Fit? = null
 
     /** 100% uses a common exterior margin; 0% fits the complete authored artwork. */
     fun glyphScale(width: Float, height: Float, radius: Float, ratio: Float): Float {
         require(width > 0f && height > 0f && width.isFinite() && height.isFinite() && radius.isFinite())
         val amount = normalizeRatio(ratio)
         val geometry = Geometry(width, height, radius.coerceIn(0f, minOf(width, height) / 2f))
-        if (lastGeometry != geometry) {
+        val fit = lastFit?.takeIf { it.geometry == geometry } ?: run {
             val baseScale = minOf(width / sourceWidth, height / sourceHeight)
-            lastFitScale = fitArtwork(geometry)
+            val limit = fitArtwork(geometry)
             // Keep each app's authored center and proportions. The common 100%
             // margin must also respect faint edges outside the visible extent.
-            lastDefaultScale = minOf(lastFitScale,
+            val default = minOf(limit,
                 DEFAULT_ARTWORK_FRACTION * minOf(width, height) / (2f * defaultExtent * baseScale))
-            lastGeometry = geometry
+            Fit(geometry, limit, default).also { lastFit = it }
         }
-        return lastDefaultScale * amount + lastFitScale * (1f - amount)
+        return fit.default * amount + fit.limit * (1f - amount)
     }
 
     /**
@@ -76,7 +77,11 @@ internal class GeneratedIconBorder private constructor(
         /** Each source's real alpha footprint determines its no-border size. */
         fun fromAlpha(alpha: ByteArray, width: Int, height: Int): GeneratedIconBorder? {
             require(width > 0 && height > 0 && alpha.size == width * height)
-            val maximumAlpha = alpha.maxOf { it.toInt() and 255 }
+            var maximumAlpha = 0
+            for (byte in alpha) {
+                maximumAlpha = maxOf(maximumAlpha, byte.toInt() and 255)
+                if (maximumAlpha >= 32) break
+            }
             if (maximumAlpha == 0) return null
             val threshold = minOf(32, maximumAlpha)
             var visibleLeft = width
@@ -89,21 +94,24 @@ internal class GeneratedIconBorder private constructor(
             val outline = FloatArray(height * 8)
             var size = 0
             for (y in 0 until height) {
-                var left = width
-                var right = -1
-                for (x in 0 until width) {
-                    val coverage = alpha[y * width + x].toInt() and 255
-                    if (coverage == 0) continue
-                    left = minOf(left, x)
-                    right = x
-                    if (coverage >= threshold) {
-                        visibleLeft = minOf(visibleLeft, x)
-                        visibleRight = maxOf(visibleRight, x)
-                        visibleTop = minOf(visibleTop, y)
-                        visibleBottom = maxOf(visibleBottom, y)
-                    }
+                val row = y * width
+                var left = 0
+                while (left < width && alpha[row + left].toInt() == 0) left++
+                if (left == width) continue
+                var right = width - 1
+                while (alpha[row + right].toInt() == 0) right--
+
+                // Only the first and last pixel above threshold affect extent.
+                var first = left
+                while (first <= right && (alpha[row + first].toInt() and 255) < threshold) first++
+                if (first <= right) {
+                    var last = right
+                    while ((alpha[row + last].toInt() and 255) < threshold) last--
+                    visibleLeft = minOf(visibleLeft, first)
+                    visibleRight = maxOf(visibleRight, last)
+                    visibleTop = minOf(visibleTop, y)
+                    visibleBottom = y
                 }
-                if (right < left) continue
                 for (edgeY in y..y + 1) {
                     outline[size++] = left.toFloat()
                     outline[size++] = edgeY.toFloat()

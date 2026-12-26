@@ -213,6 +213,12 @@ class PerAppIconSettingsComposeTest {
         }
     }
 
+    private fun awaitAppCard(app: LawniconsApp) {
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("app-icon-card-${app.packageName}").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     private fun openSearch() {
         composeRule.onNodeWithTag("app-icon-search-open").performClick()
         composeRule.waitForIdle()
@@ -226,10 +232,12 @@ class PerAppIconSettingsComposeTest {
         composeRule.onAllNodesWithTag("app-icon-card-${first.packageName}").assertCountEquals(1)
         openSearch()
         composeRule.onNodeWithTag("app-icon-search").performTextInput("相机")
+        awaitAppCard(first)
         composeRule.onNodeWithText("1 app").assertIsDisplayed()
         composeRule.onNodeWithTag("app-icon-card-${first.packageName}").assertIsDisplayed()
         composeRule.onNodeWithTag("app-icon-search").performTextClearance()
         composeRule.onNodeWithTag("app-icon-search").performTextInput("COM.EXAMPLE.BETA")
+        awaitAppCard(second)
         composeRule.onNodeWithTag("app-icon-card-${second.packageName}").assertIsDisplayed()
         composeRule.onAllNodesWithTag("app-icon-card-${first.packageName}").assertCountEquals(0)
     }
@@ -289,7 +297,8 @@ class PerAppIconSettingsComposeTest {
     fun sourceAndNumericEditsPersistAndRefreshTheSingleIconPreview() {
         ConfigManager.setDefaultIconSourceChain(nativeThenGenerated)
         val calls = CopyOnWriteArrayList<EffectiveIconStyle>()
-        showDetail(rendered = calls)
+        val metadataLoads = CopyOnWriteArrayList<LawniconsApp>()
+        showDetail(rendered = calls, loadResources = { _, app -> app.also { metadataLoads += it } })
         composeRule.onNodeWithTag("app-icon-detail-restart").assertIsDisplayed()
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
         followGlobal().performScrollTo().assertIsOn().performClick().assertIsOff()
@@ -316,6 +325,7 @@ class PerAppIconSettingsComposeTest {
         composeRule.onNodeWithTag(reset).performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(AppIconOverrides(), ConfigManager.getAppIconOverridesFromUi(first.packageName)) }
         composeRule.waitUntil(5_000) { calls.lastOrNull() == ConfigManager.getEffectiveIconStyleFromUi(null) }
+        assertEquals("Changing source and geometry reuses the current package metadata", listOf(first), metadataLoads)
         composeRule.onNodeWithTag("kernel-page-scroll").performScrollToIndex(1)
         followGlobal().assertIsOn()
         sourceControl(IconSource.NATIVE, "reorder").assertDoesNotExist()
@@ -583,10 +593,12 @@ class PerAppIconSettingsComposeTest {
         composeRule.onNodeWithTag("app-icon-filters").performScrollTo().performClick()
         openSearch()
         composeRule.onNodeWithTag("app-icon-search").performTextInput("beta")
+        awaitLoaded()
         composeRule.onNodeWithText("No matching apps").assertIsDisplayed()
         composeRule.onNodeWithTag("app-icon-filters").performScrollTo().performClick()
         composeRule.onNodeWithTag("app-icon-clear-filters").performScrollTo().performClick()
         composeRule.onNodeWithTag("app-icon-filters").performScrollTo().performClick()
+        awaitLoaded()
         composeRule.onNodeWithTag("app-icon-card-${second.packageName}").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag("app-icon-card-${first.packageName}").assertCountEquals(0)
     }
@@ -602,14 +614,17 @@ class PerAppIconSettingsComposeTest {
         composeRule.onNodeWithTag("app-icon-filters").performScrollTo().performClick()
         openSearch()
         composeRule.onNodeWithTag("app-icon-search").performTextInput("beta")
+        awaitLoaded()
         composeRule.onNodeWithText("No matching apps").assertIsDisplayed()
         composeRule.onNodeWithTag("app-icon-search-clear").performClick()
+        awaitLoaded()
         composeRule.onNodeWithTag("app-icon-card-${first.packageName}").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag("app-icon-card-${second.packageName}").assertCountEquals(0)
         composeRule.onNodeWithTag("app-icon-search").performTextInput("beta")
         composeRule.onNodeWithTag("app-icon-search-cancel").performClick()
         composeRule.onAllNodesWithTag("app-icon-search").assertCountEquals(0)
         composeRule.onNodeWithTag("app-icon-search-open").assertIsDisplayed()
+        awaitLoaded()
         composeRule.onNodeWithTag("app-icon-card-${first.packageName}").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag("app-icon-card-${second.packageName}").assertCountEquals(0)
     }

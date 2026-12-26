@@ -53,10 +53,7 @@ object LabMonochromeExtractor {
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
         if (pixels.none { (it ushr 24) >= 32 }) return null
-        return if (GeneratedMaskProcessor.isSingleTone(pixels)) {
-            MaskBitmapIO.create(ByteArray(pixels.size) { (pixels[it] ushr 24).toByte() }, width, height)
-        } else Bitmap.createBitmap(GeneratedMaskProcessor.tonal(pixels, width, height),
-            width, height, Bitmap.Config.ARGB_8888)
+        return MaskBitmapIO.createGeneratedArtwork(pixels, width, height)
     }
 
     /**

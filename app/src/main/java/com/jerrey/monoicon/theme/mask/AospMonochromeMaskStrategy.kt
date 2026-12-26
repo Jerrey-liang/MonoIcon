@@ -45,7 +45,9 @@ class AospMonochromeMaskStrategy(
         generate(d, identity, packageDefault = null)
 
     /** Exports can still resolve external artwork if their APK icon cannot be loaded. */
-    fun generate(d: Drawable?, identity: String?, packageDefault: Boolean?): GenerateResult? {
+    fun generate(
+        d: Drawable?, identity: String?, packageDefault: Boolean?, captured: Boolean = false,
+    ): GenerateResult? {
         val preferences = if (generatedBorderRatio == null || sourceChain == null)
             ConfigManager.getEffectiveIconStyle(identity) else null
         val borderRatio = generatedBorderRatio ?: checkNotNull(preferences).generatedBorderRatio
@@ -55,7 +57,12 @@ class AospMonochromeMaskStrategy(
         // theming. HyperOS hands the display hook a LayerAdaptiveIconDrawable,
         // so Hook 7's isolated raw copy is the authoritative AOSP input when
         // available.
-        val rawCached = if (apkRenderSize == null && identity != null) IconDrawableCache.get(identity) else null
+        // A concurrent bind for another profile may have replaced the component-only entry.
+        val rawCached = when {
+            captured -> d
+            apkRenderSize == null && identity != null -> IconDrawableCache.get(identity)
+            else -> null
+        }
         val preferred = rawCached ?: d
         val rawUsed = rawCached != null && rawCached !== d
         val size = apkRenderSize ?: preferred?.let {
@@ -86,7 +93,9 @@ class AospMonochromeMaskStrategy(
         logd(TAG) { "[AospMask] source=$source raw=$rawUsed identity=$identity" }
         // Offline PNGs already have a versioned package cache. Reuse the actual mask just
         // computed, even when an updated APK matches the launcher's sampled bitmap fingerprint.
-        if (apkRenderSize != null) return GenerateResult(mask, source, rawUsed, cacheHit = false, tonal = tonal)
+        // Captured requests already have a profile/configuration-aware recipe cache.
+        // Avoid fingerprinting and retaining a second copy after doing all the work.
+        if (captured || apkRenderSize != null) return GenerateResult(mask, source, rawUsed, cacheHit = false, tonal = tonal)
         val cacheKey = MonochromeCache.shared.buildKey(
             "generated_v7_visible_plate_${borderRatio.toBits()}_$themeId", contextStr, identity, keyBitmap, source)
         if (cacheKey != null) {
@@ -127,10 +136,11 @@ class AospMonochromeMaskStrategy(
     private fun perfectMask(identity: String?, packageDefault: Boolean?, size: Int): SourceMask? {
         val context = resourceContext ?: processContext ?: return null
         val name = identity ?: return null
-        if (!(packageDefault ?: PackageIconEligibility.isPackageDefault(context, name))) return null
+        if (packageDefault == false) return null
         val packageName = name.substringBefore('/')
-        val mask = PerfectIcons.mask(context, packageName, size.coerceIn(96, 512))
-            ?: return null
+        val mask = PerfectIcons.mask(context, packageName, size.coerceIn(96, 512)) {
+            packageDefault ?: PackageIconEligibility.isPackageDefault(context, name)
+        } ?: return null
         return usableMask(mask, MaskStrategy.SOURCE_PERFECT_ICONS)
     }
 
@@ -140,16 +150,8 @@ class AospMonochromeMaskStrategy(
     ): SourceMask? {
         val aosp = runCatching {
             if (preferred is AdaptiveIconDrawable) {
-                val foreground = preferred.foreground
-                val silhouette = foreground != null &&
-                    AospMonochromeFactory.foregroundStructure(foreground, size)?.useSilhouette == true &&
-                    !AospMonochromeFactory.hasBackgroundArtwork(preferred, size)
-                if (silhouette) {
-                    AospMonochromeFactory.renderForegroundSilhouette(checkNotNull(foreground), size)
-                        ?.let { usableMask(it, MaskStrategy.SOURCE_AOSP_ADAPTIVE_SILHOUETTE) }
-                } else {
-                    AospMonochromeFactory.wrap(preferred, size, borderRatio)
-                        ?.let { usableMask(it, MaskStrategy.SOURCE_AOSP_ADAPTIVE) }
+                AospMonochromeFactory.adaptiveMask(preferred, size)?.let { (bitmap, source) ->
+                    usableMask(bitmap, source)
                 }
             } else if (apkRenderSize != null || rawCached || display is BitmapDrawable || display is VectorDrawable) {
                 val wrapped = DrawableConverter.wrapAospLegacyIcon(preferred, size)
@@ -169,7 +171,7 @@ class AospMonochromeMaskStrategy(
         } ?: return null
         return try {
             LabMonochromeExtractor.extractFromBitmap(
-                render, LabMonochromeExtractor.estimateLuminanceDelta(render), borderRatio,
+                render, luminanceDelta = null, borderRatio = borderRatio,
             )?.let { usableMask(it, MaskStrategy.SOURCE_LUMINANCE) }
         } finally {
             render.recycle()
@@ -195,23 +197,33 @@ class AospMonochromeMaskStrategy(
         private const val TAG = "MonoIcon.AospMask"
 
         internal fun hasUsableGlyph(mask: Bitmap, tonal: Boolean = false): Boolean {
-            val pixels = IntArray(mask.width * mask.height)
-            mask.getPixels(pixels, 0, mask.width, 0, 0, mask.width, mask.height)
+            // Early exit only helps memory bandwidth if the readback also stops.
+            val width = mask.width
+            val height = mask.height
+            val rows = (16384 / width).coerceIn(1, height)
+            val pixels = IntArray(width * rows)
             var min = 255
             var max = 0
             var minTone = 255
             var maxTone = 0
-            for (pixel in pixels) {
-                val alpha = pixel ushr 24
-                min = minOf(min, alpha)
-                max = maxOf(max, alpha)
-                if (tonal && alpha >= 32) {
-                    // Fully opaque generated artwork can carry its entire glyph in RGB.
-                    val tone = pixel ushr 16 and 255
-                    minTone = minOf(minTone, tone)
-                    maxTone = maxOf(maxTone, tone)
+            var y = 0
+            while (y < height) {
+                val count = minOf(rows, height - y)
+                mask.getPixels(pixels, 0, width, 0, y, width, count)
+                y += count
+                for (i in 0 until width * count) {
+                    val pixel = pixels[i]
+                    val alpha = pixel ushr 24
+                    min = minOf(min, alpha)
+                    max = maxOf(max, alpha)
+                    if (tonal && alpha >= 32) {
+                        // Fully opaque generated artwork can carry its entire glyph in RGB.
+                        val tone = pixel ushr 16 and 255
+                        minTone = minOf(minTone, tone)
+                        maxTone = maxOf(maxTone, tone)
+                    }
+                    if (max >= 32 && (max - min >= 16 || maxTone - minTone >= 16)) return true
                 }
-                if (max >= 32 && (max - min >= 16 || maxTone - minTone >= 16)) return true
             }
             return false
         }

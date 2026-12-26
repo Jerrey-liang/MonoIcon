@@ -12,6 +12,27 @@ import kotlin.math.sqrt
 class GeneratedIconBorderTest {
     private val defaultFraction = 0.7f * sqrt(375f / 576f)
 
+    @Test fun sharedOutlineKeepsConcurrentTileSizesIndependent() {
+        val sample = Sample(compactArtwork(), 16, 16)
+        val shared = border(sample)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val jobs = (1..4).map { index ->
+                pool.submit {
+                    val width = 16f * index
+                    val radius = 2f * index
+                    val expected = border(sample).glyphScale(width, 16f, radius, 0.35f)
+                    repeat(500) {
+                        assertEquals(expected, shared.glyphScale(width, 16f, radius, 0.35f), 0f)
+                    }
+                }
+            }
+            jobs.forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     @Test fun compactRectangleIsContainedAndTouchesTheRequestedPlate() {
         val sample = Sample(compactArtwork(), 16, 16)
         for (radius in listOf(0f, 2f, 4f, 8f)) assertFitEndpoint(sample, 16f, 16f, radius)

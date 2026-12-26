@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.Process
 import com.jerrey.monoicon.color.IconColorCache
 import com.jerrey.monoicon.color.IconDrawableCache
-import com.jerrey.monoicon.color.IconColorExtractor
 import com.jerrey.monoicon.color.PixelStyleColorExtractor
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.identity.IdentityResolver
@@ -278,7 +277,7 @@ class IconThemeHook : XposedModule() {
                 ensurePackageChangeReceiver(chain.thisObject)
 
                 // Phase 2.7: 生成逻辑整体 try/catch，任何异常回落原始 drawable
-                val replacementPair = try {
+                val generated = try {
                     processIconReplacement(chain)
                 } catch (t: Throwable) {
                     // 绝不 crash launcher：记录后回落原始行为
@@ -286,7 +285,7 @@ class IconThemeHook : XposedModule() {
                     null
                 }
 
-                val replacement = replacementPair?.first
+                val replacement = generated
                     ?: (chain.getArg(0) as? ColoredMonochromeDrawable)
                 val result = if (replacement != null) {
                     // HyperOS 3 ShortcutIcon ignores its Bitmap parameter. Keep
@@ -300,7 +299,7 @@ class IconThemeHook : XposedModule() {
                 }
                 val elapsed = (System.nanoTime() - start) / 1_000_000L
                 // Phase 2.7: 降噪 — 仅记录替换与否，完整描述交给 HookStats 统计
-                logd(TAG) { "[setIconDrawable] replaced=${replacementPair != null} cost=${elapsed}ms" }
+                logd(TAG) { "[setIconDrawable] replaced=${generated != null} cost=${elapsed}ms" }
                 stats.record("setIconDrawable", elapsed)
                 result
             }
@@ -363,6 +362,7 @@ class IconThemeHook : XposedModule() {
     }
 
     private fun initializeLauncherResources(context: Context) {
+        if (packageReceiverRegistered) return
         synchronized(packageReceiverLock) {
             if (packageReceiverRegistered) return
             try {
@@ -433,7 +433,6 @@ class IconThemeHook : XposedModule() {
 
         try {
             val d = chain.getArg(0) as? Drawable
-            val dClass = d?.javaClass?.simpleName ?: "null"
 
             // Fix (Phase 3.17-class regression, Phase 6.5): recycled
             // folder-preview views re-bind with the ColoredMonochromeDrawable
@@ -443,9 +442,10 @@ class IconThemeHook : XposedModule() {
             // googlequicksearchbox / kernelsu). Keep the existing
             // replacement unchanged — the view already shows the correct icon.
             if (isMonoAnimationDrawable(d)) {
-                logd(TAG_FOLDER,
+                logd(TAG_FOLDER) {
                     "[${logPrefix}Keep] t=$tMs vh=@${Integer.toHexString(viewHash)} " +
-                    "dClass=$dClass already_mono")
+                    "dClass=${d?.javaClass?.simpleName ?: "null"} already_mono"
+                }
                 return chain.proceed()
             }
 
@@ -453,20 +453,20 @@ class IconThemeHook : XposedModule() {
             val identity = IdentityResolver.resolveView(chain.thisObject)
                 ?: d?.let { IdentityResolver.resolveDrawable(it) }
                 ?: IdentityResolver.consumeView(viewHash)
-            val cacheHit = if (identity != null) IconDrawableCache.get(identity) != null else false
-            val mBuddyInfoNow = buddyInfoState(chain.thisObject)
-
-            logd(TAG_FOLDER,
+            logd(TAG_FOLDER) {
+                val cacheHit = identity != null && IconDrawableCache.get(identity) != null
+                val mBuddyInfoNow = buddyInfoState(chain.thisObject)
                 "[${logPrefix}Enter] t=$tMs vh=@${Integer.toHexString(viewHash)} " +
-                "dClass=$dClass identity=${identity ?: "NULL"} " +
-                "cacheHit=$cacheHit mBuddyInfo=$mBuddyInfoNow")
+                "dClass=${d?.javaClass?.simpleName ?: "null"} identity=${identity ?: "NULL"} " +
+                "cacheHit=$cacheHit mBuddyInfo=$mBuddyInfoNow"
+            }
 
             if (d == null) {
-                logd(TAG_FOLDER, "[${logPrefix}Pass] t=$tMs vh=@${Integer.toHexString(viewHash)} reason=drawable_null")
+                logd(TAG_FOLDER) { "[${logPrefix}Pass] t=$tMs vh=@${Integer.toHexString(viewHash)} reason=drawable_null" }
                 return chain.proceed()
             }
 
-            // Phase 6.0: combined mask + color (IconColorCache hit → app-specific hue)
+            // Generate the mask and wallpaper-derived colors together.
             val iconResult = ThemeManager.currentTheme.generateIcon(d, identity, IconContext.FOLDER_PREVIEW)
             val recipe = ThemedIconBuilder.recipe(iconResult, identity)
             if (recipe == null) {
@@ -478,13 +478,14 @@ class IconThemeHook : XposedModule() {
 
             val replacement = ThemedIconBuilder.drawable(recipe).drawable
 
-            logd(TAG_FOLDER,
+            logd(TAG_FOLDER) {
                 "[${logPrefix}Replace] t=$tMs vh=@${Integer.toHexString(viewHash)} " +
                 "identity=${identity ?: "NULL"} " +
-                "original=$dClass " +
+                "original=${d.javaClass.simpleName} " +
                 "replacement=${replacement.javaClass.simpleName} " +
                 "rawCached=${iconResult.rawUsed} " +
-                "maskW=${recipe.mask.width} maskH=${recipe.mask.height}")
+                "maskW=${recipe.mask.width} maskH=${recipe.mask.height}"
+            }
             return chain.proceed(arrayOf<Any>(replacement))
         } catch (t: Throwable) {
             loge(TAG_FOLDER,
@@ -540,8 +541,6 @@ class IconThemeHook : XposedModule() {
                     ensurePackageChangeReceiver(chain.thisObject)
 
                     val si = chain.getArg(0)  // IShortcutInfo
-                    val d = chain.getArg(2) as? Drawable
-                    val dClass = d?.javaClass?.simpleName ?: "null"
                     val identity = IdentityResolver.resolveShortcutInfo(si)
 
                     // Phase 3.17: store identity for Hook 6/8 to find before
@@ -551,9 +550,11 @@ class IconThemeHook : XposedModule() {
                     if (view != null && identity != null) {
                         IdentityResolver.bindView(System.identityHashCode(view), identity)
                     }
-                    logd(TAG_FOLDER,
+                    logd(TAG_FOLDER) {
+                        val dClass = (chain.getArg(2) as? Drawable)?.javaClass?.simpleName ?: "null"
                         "[ViewDrawable] t=$tMs identity=${identity ?: "NULL"} " +
-                        "originalDrawable=$dClass passThrough=true")
+                        "originalDrawable=$dClass passThrough=true"
+                    }
 
                     chain.proceed()
                 } catch (t: Throwable) {
@@ -605,8 +606,6 @@ class IconThemeHook : XposedModule() {
                     val si = chain.getArg(0)  // IShortcutInfo
                     val container = chain.getArg(1)
                     val idx = chain.getArg(2) as? Int ?: 0
-                    val d = chain.getArg(3) as? Drawable
-                    val dClass = d?.javaClass?.simpleName ?: "null"
                     val identity = IdentityResolver.resolveShortcutInfo(si)
 
                     // Phase 3.17: bind the target PreviewIconView's identity
@@ -628,9 +627,11 @@ class IconThemeHook : XposedModule() {
                         }
                     } catch (_: Throwable) { }
 
-                    logd(TAG_FOLDER,
+                    logd(TAG_FOLDER) {
+                        val dClass = (chain.getArg(3) as? Drawable)?.javaClass?.simpleName ?: "null"
                         "[ViewDrawable1x1] t=$tMs idx=$idx identity=${identity ?: "NULL"} " +
-                        "originalDrawable=$dClass passThrough=true")
+                        "originalDrawable=$dClass passThrough=true"
+                    }
 
                     chain.proceed()
                 } catch (t: Throwable) {
@@ -657,12 +658,14 @@ class IconThemeHook : XposedModule() {
     private fun installResetBackAnim(cl: ClassLoader) {
         val method = cl.loadClass("com.miui.home.launcher.ShortcutIcon")
             .getDeclaredMethod("resetBackAnim")
+        val iconGetter = runCatching { method.declaringClass.getMethod("getIconDrawable") }.getOrNull()
         deoptimize(method)
 
         HookRegistry.intercept(this, method) { chain: Chain ->
                 try {
                     val icon = chain.thisObject
-                    val drawable = icon.javaClass.getMethod("getIconDrawable").invoke(icon) as? Drawable
+                    val getter = iconGetter ?: icon.javaClass.getMethod("getIconDrawable")
+                    val drawable = getter.invoke(icon) as? Drawable
                     if (drawable is ColoredMonochromeDrawable) {
                         return@intercept null
                     }
@@ -722,7 +725,7 @@ class IconThemeHook : XposedModule() {
                 val result = chain.proceed() as? Bitmap
                 if (isMonoAnimationDrawable(drawable) && result != null) {
                     monoBitmapIds.add(result)
-                    logd(TAG, "[DrawableToBitmap] marked mono bitmap ${result.width}x${result.height}")
+                    logd(TAG) { "[DrawableToBitmap] marked mono bitmap ${result.width}x${result.height}" }
                 }
                 result
             }
@@ -735,28 +738,29 @@ class IconThemeHook : XposedModule() {
                 android.graphics.Path::class.java,
                 android.widget.FrameLayout.LayoutParams::class.java,
                 Integer.TYPE)
+        // Resolve once for the normal animation path, retaining the runtime
+        // class fallback on versions that move fields into a subclass.
+        fun field(type: Class<*>, name: String) = type.getDeclaredField(name).apply { isAccessible = true }
+        val background = runCatching { field(method.declaringClass, "mBackgroundBitmapDrawable") }.getOrNull()
+        val cutting = runCatching { field(method.declaringClass, "mIsCutting") }.getOrNull()
+        val clamp = runCatching { field(method.declaringClass, "mIsClamp") }.getOrNull()
         deoptimize(method)
 
         HookRegistry.intercept(this, method) { chain: Chain ->
                 try {
                     val helper = chain.thisObject
-                    val bgField = helper.javaClass.getDeclaredField("mBackgroundBitmapDrawable")
-                    bgField.isAccessible = true
-                    val bg = bgField.get(helper) as? Drawable
+                    val bg = (background ?: field(helper.javaClass, "mBackgroundBitmapDrawable"))
+                        .get(helper) as? Drawable
                     if (isMonoAnimationDrawable(bg)) {
                         // Force the cuttingImage branch (uniform scale by WIDTH,
                         // icon size follows the animating rect width — the same
                         // branch custom-theme icons take via isCrop()==false).
                         // centerImage scales by HEIGHT, which fills the whole
                         // tall window rect and looks like a vertical stretch.
-                        val cuttingField = helper.javaClass.getDeclaredField("mIsCutting")
-                        cuttingField.isAccessible = true
-                        cuttingField.setBoolean(helper, true)
+                        (cutting ?: field(helper.javaClass, "mIsCutting")).setBoolean(helper, true)
                         // Belt-and-braces: also keep the CLAMP shader branch off.
-                        val clampField = helper.javaClass.getDeclaredField("mIsClamp")
-                        clampField.isAccessible = true
-                        clampField.setBoolean(helper, false)
-                        logd(TAG, "[DrawBackground] mono bg=${bg?.javaClass?.simpleName ?: "?"} → forced mIsCutting=true, mIsClamp=false")
+                        (clamp ?: field(helper.javaClass, "mIsClamp")).setBoolean(helper, false)
+                        logd(TAG) { "[DrawBackground] mono bg=${bg?.javaClass?.simpleName ?: "?"} → forced mIsCutting=true, mIsClamp=false" }
                     }
                 } catch (_: Throwable) {
                     // isolation — a failed inspection must never break the animation
@@ -903,7 +907,7 @@ class IconThemeHook : XposedModule() {
                         // OEM icon getters can already apply the user's theme.
                         // Read the activity's APK resource through the same
                         // profile/density-aware capture used for large icons.
-                        LauncherLargeIconSource.capture(context, request) { capturedInfo, raw ->
+                        LauncherLargeIconSource.capture(context, request, providerInfo = info) { capturedInfo, raw ->
                             extractEarlyIconColor(capturedInfo, raw, "RawAPKResource")
                         }
                     } catch (t: Throwable) {
@@ -930,6 +934,9 @@ class IconThemeHook : XposedModule() {
      * @param drawable 刚加载的图标（完整色彩）。
      */
     private fun extractEarlyIconColor(info: LauncherActivityInfo, drawable: Drawable, sourceLabel: String = "Adaptive") {
+        // IconTheme uses the wallpaper palette. Only verbose diagnostics
+        // consume IconColorCache, so avoid rasterizing the full APK icon here.
+        if (!LogcatLogger.isDebugEnabled) return
         val previousBounds = android.graphics.Rect(drawable.bounds)
         try {
             val cn = info.componentName ?: return
@@ -1085,7 +1092,7 @@ class IconThemeHook : XposedModule() {
         } catch (_: Throwable) { }
     }
 
-    private fun processIconReplacement(chain: Chain): Pair<Drawable, Bitmap>? {
+    private fun processIconReplacement(chain: Chain): Drawable? {
         val d = chain.getArg(0) as? Drawable ?: return null
 
         // Fix (Phase 6.5): some launcher re-set flows pass back the
@@ -1112,24 +1119,22 @@ class IconThemeHook : XposedModule() {
             val raw = LauncherLargeIconSource.capture(view.context, request) { info, raw ->
                 extractEarlyIconColor(info, raw, "RawAPKResource")
             } ?: return null // Do not use a themed display or another profile's raw cache.
-            return LauncherIconRenderer.build(request, raw)?.let { themed ->
-                Pair(themed.drawable, themed.mask)
-            }
+            return LauncherIconRenderer.buildCaptured(request, raw)?.drawable
         }
 
         // Phase 3.16: Mask quality diagnostics — log drawable structure before conversion
         diagMaskInput(d, identity)
 
-        // Phase 3.12-A: 在 mask 生成之前提取原始图标颜色 → IconColorCache
-        extractOriginalIconColor(d, identity)
+        // Layer color extraction is diagnostic only, just like the raw capture above.
+        if (LogcatLogger.isDebugEnabled) extractOriginalIconColor(d, identity)
 
-        // Phase 6.0: combined mask + color (IconColorCache hit → app-specific hue)
+        // Generate the mask and wallpaper-derived colors together.
         // Phase 10: shared builder — recents (Hook 11) renders identically.
         val themed = ThemedIconBuilder.build(d, identity) ?: return null
 
         // Phase 3.16: log mask bitmap quality
         diagMaskRender(themed.mask, identity, themed.source)
-        return Pair(themed.drawable, themed.mask)
+        return themed.drawable
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -1236,10 +1241,9 @@ class IconThemeHook : XposedModule() {
                     null
                 } ?: return@intercept chain.proceed()
 
-                logd(
-                    TAG,
-                    "[Recents:cachePut] replaced=true identity=${identity ?: "NULL"} src=${themed.source}",
-                )
+                logd(TAG) {
+                    "[Recents:cachePut] replaced=true identity=${identity ?: "NULL"} src=${themed.source}"
+                }
                 chain.proceed(arrayOf(key, themed.drawable))
             }
     }
@@ -1269,12 +1273,11 @@ class IconThemeHook : XposedModule() {
                     null
                 } ?: return@intercept icon
 
-                logd(
-                    TAG,
+                logd(TAG) {
                     "[Recents:$label] replaced=true identity=${identity ?: "NULL"} " +
                         "src=${themed.source} " +
-                        "cost=${(System.nanoTime() - start) / 1_000_000L}ms",
-                )
+                        "cost=${(System.nanoTime() - start) / 1_000_000L}ms"
+                }
                 themed.drawable
             }
     }

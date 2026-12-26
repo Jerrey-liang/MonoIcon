@@ -5,12 +5,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.jerrey.monoicon.theme.mask.ApkAssetBundle
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.LawniconsBundle
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
@@ -22,6 +25,23 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LawniconsCacheInstrumentedTest {
+
+    @Test fun moduleAssetsMatchZipFallbackForEveryMappedPng() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val path = context.applicationInfo.sourceDir
+        val zip = ApkAssetBundle(path)
+        val module = ApkAssetBundle(path, context.assets)
+        val names = (module.index().values + module.aliases().values).toSet()
+        val files = requireNotNull(context.assets.list("lawnicons/masks")).toSet()
+        assertTrue(names.isNotEmpty())
+        assertTrue(names.all { "$it.png" in files })
+        for (name in names) {
+            val expected = requireNotNull(zip.open(name)).use { it.readBytes() }
+            val actual = requireNotNull(module.open(name)).use { it.readBytes() }
+            assertArrayEquals(name, expected, actual)
+        }
+    }
+
 
     @Test
     fun runtimeLookupKeepsHighResolutionForSmallApkIconsAndCapsOversizedRequests() {

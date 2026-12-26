@@ -56,52 +56,73 @@ object AospMonochromeFactory {
     @Suppress("UNUSED_PARAMETER")
     fun wrap(drawable: AdaptiveIconDrawable, targetSize: Int, borderRatio: Float = 1f): Bitmap? {
         val flatSize = flatSize(targetSize)
-        val flat = renderFlat(drawable, flatSize) ?: return null
-        var mono: Bitmap? = null
-        var foreground: Bitmap? = null
-        return try {
-            val baseline = generateMono(flat, targetSize) ?: return null
-            mono = baseline
-            foreground = drawable.foreground?.let { renderLayer(it, flatSize) }
-            val foregroundPixels = foreground?.let(::readColors)
-            val artwork = if (hasBackgroundArtwork(drawable, targetSize)) {
-                // Adaptive layers can split one logo between foreground and
-                // background. Keep their real SRC_OVER composition, including
-                // partially transparent foreground pixels and background art.
-                readColors(flat)
-            } else if (foregroundPixels?.any { (it ushr 24) >= MIN_VISIBLE_ALPHA } == true) {
-                foregroundPixels
-            } else {
-                // Some APKs put all artwork in the background layer. It still
-                // needs white-detail protection; keep the AOSP flat-color result
-                // only when there is no tonal/color structure to extract.
-                readColors(flat).takeIf { pixels ->
-                    val first = pixels.firstOrNull { (it ushr 24) >= MIN_VISIBLE_ALPHA }
-                    first != null && pixels.any {
-                        (it ushr 24) >= MIN_VISIBLE_ALPHA && (it and 0xFFFFFF) != (first and 0xFFFFFF)
-                    }
-                }
+        val backgroundArtwork = hasBackgroundArtwork(drawable, targetSize)
+        val foreground = if (backgroundArtwork) null else foregroundPixels(drawable, flatSize)
+        return finishLayers(drawable, targetSize, foreground, backgroundArtwork)
+    }
+
+    /** Reuse the exact ARGB pixels inspected for the silhouette decision. */
+    internal fun adaptiveMask(drawable: AdaptiveIconDrawable, targetSize: Int): Pair<Bitmap, Int>? {
+        val size = flatSize(targetSize)
+        val backgroundArtwork = hasBackgroundArtwork(drawable, targetSize)
+        val pixels = if (backgroundArtwork) null else foregroundPixels(drawable, size)
+        val foreground = drawable.foreground
+        if (!backgroundArtwork && pixels != null && foreground != null && foregroundStructure(pixels, size).useSilhouette) {
+            // Keep the original ALPHA_8 draw for silhouettes. Its rasterization
+            // can differ from the alpha channel of an ARGB canvas.
+            return renderForegroundSilhouette(foreground, targetSize)?.let {
+                it to MaskStrategy.SOURCE_AOSP_ADAPTIVE_SILHOUETTE
             }
-            val finished = if (artwork == null) baseline else {
-                val generated = if (GeneratedMaskProcessor.isSingleTone(artwork)) {
-                    MaskBitmapIO.create(ByteArray(artwork.size) { (artwork[it] ushr 24).toByte() }, flatSize, flatSize)
-                } else {
-                    Bitmap.createBitmap(GeneratedMaskProcessor.tonal(artwork, flatSize, flatSize),
-                        flatSize, flatSize, Bitmap.Config.ARGB_8888)
-                }
-                generated.also { baseline.recycle() }
-            }
-            mono = finished
-            rasterizeClipped(finished, targetSize)
-        } finally {
-            foreground?.takeUnless { it.isRecycled }?.recycle()
-            mono?.takeUnless { it.isRecycled }?.recycle()
-            flat.takeUnless { it.isRecycled }?.recycle()
+        }
+        return finishLayers(drawable, targetSize, pixels, backgroundArtwork)?.let {
+            it to MaskStrategy.SOURCE_AOSP_ADAPTIVE
         }
     }
 
-    private fun readColors(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
-        bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+    private fun foregroundPixels(drawable: AdaptiveIconDrawable, size: Int): IntArray? {
+        val bitmap = drawable.foreground?.let { renderLayer(it, size) } ?: return null
+        return try { readColors(bitmap) } finally { bitmap.recycle() }
+    }
+
+    private fun finishLayers(
+        drawable: AdaptiveIconDrawable, targetSize: Int, foregroundPixels: IntArray?, backgroundArtwork: Boolean,
+    ): Bitmap? {
+        val flatSize = flatSize(targetSize)
+        val finished = if (!backgroundArtwork && foregroundPixels?.any { (it ushr 24) >= MIN_VISIBLE_ALPHA } == true) {
+            MaskBitmapIO.createGeneratedArtwork(foregroundPixels, flatSize, flatSize)
+        } else {
+            // A real background motif needs the original SRC_OVER composition.
+            // Only flatten in this branch, reusing any discarded foreground scratch.
+            val flat = renderFlat(drawable, flatSize) ?: return null
+            val pixels = try {
+                readColors(flat, foregroundPixels ?: IntArray(flatSize * flatSize))
+            } finally {
+                flat.recycle()
+            }
+            if (backgroundArtwork || hasDistinctVisibleColors(pixels)) {
+                MaskBitmapIO.createGeneratedArtwork(pixels, flatSize, flatSize)
+            } else {
+                MaskBitmapIO.create(generateMonoAlpha(pixels, flatSize, targetSize), flatSize, flatSize)
+            }
+        }
+        return try { rasterizeClipped(finished, targetSize) } finally { finished.recycle() }
+    }
+
+    private fun readColors(bitmap: Bitmap): IntArray = readColors(bitmap, IntArray(bitmap.width * bitmap.height))
+
+    private fun readColors(bitmap: Bitmap, pixels: IntArray): IntArray {
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return pixels
+    }
+
+    private fun hasDistinctVisibleColors(pixels: IntArray): Boolean {
+        var firstRgb = -1
+        for (pixel in pixels) {
+            if (pixel ushr 24 < MIN_VISIBLE_ALPHA) continue
+            val rgb = pixel and 0xFFFFFF
+            if (firstRgb < 0) firstRgb = rgb else if (rgb != firstRgb) return true
+        }
+        return false
     }
 
     /**
@@ -193,17 +214,18 @@ object AospMonochromeFactory {
         val pixels = IntArray(size * size)
         flat.getPixels(pixels, 0, size, 0, 0, size, size)
 
+        return MaskBitmapIO.create(generateMonoAlpha(pixels, size, targetSize), size, size)
+    }
+
+    internal fun generateMonoAlpha(pixels: IntArray, size: Int, targetSize: Int): ByteArray {
         val gray = ByteArray(pixels.size)
-        val prefill = BooleanArray(pixels.size)
         var min = 255
         var max = 0
         for (i in pixels.indices) {
             val p = pixels[i]
             val g = (((p ushr 16) and 0xFF) + ((p ushr 8) and 0xFF) + (p and 0xFF)) / 3
             gray[i] = g.toByte()
-            if (((p ushr 24) and 0xFF) == 0) {
-                prefill[i] = true
-            } else {
+            if (p ushr 24 != 0) {
                 min = minOf(min, g)
                 max = maxOf(max, g)
             }
@@ -242,23 +264,19 @@ object AospMonochromeFactory {
                 false
             }
 
+            // Only these gray levels are possible for non-prefill pixels.
+            // Keep the original float rounding, including half-to-even ties.
+            val alphaByGray = ByteArray(max - min + 1) { offset ->
+                val stretched = round((offset * 255f) / range).toInt().coerceIn(0, 255)
+                val value = if (flip) 255 - stretched else stretched
+                if (flip && value < HAZE_THRESHOLD) 0 else value.toByte()
+            }
             for (i in gray.indices) {
-                if (prefill[i]) {
-                    gray[i] = 0
-                    continue
-                }
-                val p = gray[i].toInt() and 0xFF
-                var value = round(((p - min) * 255f) / range).toInt().coerceIn(0, 255)
-                if (flip) {
-                    value = 255 - value
-                    if (value < HAZE_THRESHOLD) value = 0
-                }
-                gray[i] = value.toByte()
+                gray[i] = if (pixels[i] ushr 24 == 0) 0 else alphaByGray[(gray[i].toInt() and 255) - min]
             }
         }
         // min == max: AOSP leaves the bytes unchanged (flat grayscale pass-through).
-
-        return MaskBitmapIO.create(gray, size, size)
+        return gray
     }
 
     /** AOSP flip predicate: (edgeAverage - min) / range > 0.5. */
@@ -315,11 +333,9 @@ object AospMonochromeFactory {
         } ?: return null
         var mono: Bitmap? = null
         return try {
-            val pixels = IntArray(flatSize * flatSize)
-            raw.getPixels(pixels, 0, flatSize, 0, 0, flatSize, flatSize)
-            val mapped = ByteArray(pixels.size)
-            for (i in pixels.indices) {
-                mapped[i] = if (((pixels[i] ushr 24) and 0xFF) >= MIN_VISIBLE_ALPHA) 255.toByte() else 0
+            val mapped = MaskBitmapIO.read(raw)
+            for (i in mapped.indices) {
+                mapped[i] = if ((mapped[i].toInt() and 255) >= MIN_VISIBLE_ALPHA) 255.toByte() else 0
             }
             mono = MaskBitmapIO.create(mapped, flatSize, flatSize)
             rasterizeClipped(mono, targetSize)
@@ -349,68 +365,55 @@ object AospMonochromeFactory {
             null
         } ?: return null
         return try {
-            val pixels = IntArray(flatSize * flatSize)
-            bmp.getPixels(pixels, 0, flatSize, 0, 0, flatSize, flatSize)
-
-            val opaque = BooleanArray(pixels.size)
-            var left = flatSize
-            var right = -1
-            var top = flatSize
-            var bottom = -1
-            var opaqueCount = 0
-            for (i in pixels.indices) {
-                if (((pixels[i] ushr 24) and 0xFF) >= MIN_VISIBLE_ALPHA) {
-                    opaque[i] = true
-                    opaqueCount++
-                    val x = i % flatSize
-                    val y = i / flatSize
-                    left = minOf(left, x)
-                    right = maxOf(right, x)
-                    top = minOf(top, y)
-                    bottom = maxOf(bottom, y)
-                }
-            }
-            val flatTransparentFraction = 1f - opaqueCount.toFloat() / pixels.size
-            if (opaqueCount == 0) {
-                return ForegroundStructure(
-                    flatTransparentFraction = flatTransparentFraction,
-                    bboxTransparentFraction = 0f,
-                    grayStd = 0f,
-                    isSingleTone = true,
-                )
-            }
-
-            var bboxOpaque = 0
-            var sum = 0.0
-            var sumSq = 0.0
-            for (y in top..bottom) {
-                for (x in left..right) {
-                    val i = y * flatSize + x
-                    if (opaque[i]) {
-                        bboxOpaque++
-                        val p = pixels[i]
-                        val g = (((p ushr 16) and 0xFF) + ((p ushr 8) and 0xFF) + (p and 0xFF)) / 3.0
-                        sum += g
-                        sumSq += g * g
-                    }
-                }
-            }
-            val bboxArea = (bottom - top + 1) * (right - left + 1)
-            val bboxTransparentFraction = 1f - bboxOpaque.toFloat() / bboxArea
-            val mean = sum / bboxOpaque
-            val variance = (sumSq / bboxOpaque) - mean * mean
-            val grayStd = kotlin.math.sqrt(variance.coerceAtLeast(0.0)).toFloat()
-            ForegroundStructure(
-                flatTransparentFraction = flatTransparentFraction,
-                bboxTransparentFraction = bboxTransparentFraction,
-                grayStd = grayStd,
-                isSingleTone = GeneratedMaskProcessor.isSingleTone(pixels),
-            )
+            foregroundStructure(readColors(bmp), flatSize)
         } catch (_: Throwable) {
             null
         } finally {
             bmp.takeUnless { it.isRecycled }?.recycle()
         }
+    }
+
+    internal fun foregroundStructure(pixels: IntArray, size: Int): ForegroundStructure {
+        var left = size
+        var right = -1
+        var top = size
+        var bottom = -1
+        var opaqueCount = 0
+        var sum = 0.0
+        var sumSq = 0.0
+        var i = 0
+        for (y in 0 until size) {
+            val beforeRow = opaqueCount
+            for (x in 0 until size) {
+                val p = pixels[i++]
+                if (p ushr 24 < MIN_VISIBLE_ALPHA) continue
+                opaqueCount++
+                left = minOf(left, x)
+                right = maxOf(right, x)
+                // Every qualifying pixel is in the final bounding box. Adding
+                // them in row order preserves the original floating-point sums.
+                val g = (((p ushr 16) and 0xFF) + ((p ushr 8) and 0xFF) + (p and 0xFF)) / 3.0
+                sum += g
+                sumSq += g * g
+            }
+            if (opaqueCount != beforeRow) {
+                top = minOf(top, y)
+                bottom = y
+            }
+        }
+        val flatTransparentFraction = 1f - opaqueCount.toFloat() / pixels.size
+        if (opaqueCount == 0) return ForegroundStructure(flatTransparentFraction, 0f, 0f, true)
+
+        val bboxArea = (bottom - top + 1) * (right - left + 1)
+        val bboxTransparentFraction = 1f - opaqueCount.toFloat() / bboxArea
+        val mean = sum / opaqueCount
+        val variance = (sumSq / opaqueCount) - mean * mean
+        return ForegroundStructure(
+            flatTransparentFraction = flatTransparentFraction,
+            bboxTransparentFraction = bboxTransparentFraction,
+            grayStd = kotlin.math.sqrt(variance.coerceAtLeast(0.0)).toFloat(),
+            isSingleTone = GeneratedMaskProcessor.isSingleTone(pixels),
+        )
     }
 
     /** Foreground structure metrics + the silhouette branch decision. */

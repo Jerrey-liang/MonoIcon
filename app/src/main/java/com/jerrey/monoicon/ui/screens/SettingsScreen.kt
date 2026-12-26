@@ -318,7 +318,16 @@ private fun MainPages(
                     actions = { if (tab != MainTab.MODULE) HomeTopBarActions() },
                     bottomPadding = padding.calculateBottomPadding(),
                     pinnedContent = if (tab == MainTab.ICON_STYLE) {
-                        { GlobalIconStylePreview(variant) }
+                        {
+                            // Pager keeps all tabs composed. Wait for navigation before querying
+                            // launcher activities and generating masks, then retain the warm preview.
+                            var started by remember { mutableStateOf(false) }
+                            if (started || index == mainState.selectedPage ||
+                                kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction) < 1f) {
+                                if (!started) SideEffect { started = true }
+                                GlobalIconStylePreview(variant)
+                            }
+                        }
                     } else null,
                     modifier = Modifier.testTag("main-page-$index").then(
                         if (active) Modifier else Modifier.semantics { hideFromAccessibility() },

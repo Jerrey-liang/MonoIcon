@@ -24,43 +24,82 @@ internal object GeneratedMaskProcessor {
      */
     fun tonal(pixels: IntArray, width: Int, height: Int): IntArray {
         require(width > 0 && height > 0 && pixels.size == width * height)
-        val (low, high) = toneRange(pixels)
-        val range = high - low
-        val singleTone = isSingleTone(pixels)
-        return IntArray(pixels.size) { i ->
-            val coverage = alpha(pixels[i])
-            if (coverage == 0) return@IntArray 0
-            val tone = if (singleTone) 255 else {
-                ((luminance(pixels[i]) - low).coerceIn(0, range) * 255 + range / 2) / range
+        val output = IntArray(pixels.size)
+        return withToneRange(pixels, collectRaw = true) { low, high, singleTone ->
+            if (singleTone) {
+                for (i in pixels.indices) {
+                    val coverage = pixels[i] and -0x1000000
+                    output[i] = if (coverage == 0) 0 else coverage or 0xFFFFFF
+                }
+            } else {
+                mapTonal(pixels, output, low, high)
             }
-            (coverage shl 24) or (tone shl 16) or (tone shl 8) or tone
+            output
         }
     }
 
-    /** Transparent RGB and premultiplied edge rounding do not invent tonal detail. */
-    fun isSingleTone(pixels: IntArray): Boolean {
-        val (low, high) = toneRange(pixels, accountForRounding = true)
-        return high - low < 12
-    }
+    /** Maps owned scratch pixels in place only when they carry tonal detail. */
+    fun mapMultiToneInPlace(pixels: IntArray): Boolean =
+        withToneRange(pixels, collectRaw = true) { low, high, singleTone ->
+            if (!singleTone) mapTonal(pixels, pixels, low, high)
+            !singleTone
+        }
 
-    private fun toneRange(pixels: IntArray, accountForRounding: Boolean = false): Pair<Int, Int> {
+    /** Transparent RGB and premultiplied edge rounding do not invent tonal detail. */
+    fun isSingleTone(pixels: IntArray): Boolean =
+        withToneRange(pixels, collectRaw = false) { _, _, singleTone -> singleTone }
+
+    private inline fun <T> withToneRange(
+        pixels: IntArray,
+        collectRaw: Boolean,
+        result: (low: Int, high: Int, singleTone: Boolean) -> T,
+    ): T {
         var low = 255
         var high = 0
-        // Preserve intentional low-opacity artwork when no solid interior exists.
-        val minimumAlpha = if (pixels.any { alpha(it) >= VISIBLE_ALPHA }) VISIBLE_ALPHA else 1
+        var adjustedLow = 255
+        var adjustedHigh = 0
+        var minimumAlpha = 1
         for (pixel in pixels) {
             val coverage = alpha(pixel)
             if (coverage < minimumAlpha) continue
+            // Once a visible pixel is found, the low-opacity prefix no longer
+            // participates. Without one, keep the stats for every nonzero alpha.
+            if (minimumAlpha == 1 && coverage >= VISIBLE_ALPHA) {
+                minimumAlpha = VISIBLE_ALPHA
+                low = 255
+                high = 0
+                adjustedLow = 255
+                adjustedHigh = 0
+            }
             val tone = luminance(pixel)
-            // A raster edge can lose one premultiplied RGB byte relative to
-            // coverage. Unpremultiplication expands that to ceil(255 / alpha)
-            // tone levels. Compare the smallest range consistent with that
-            // uncertainty; opaque pixels retain the exact 12-level threshold.
-            val uncertainty = if (accountForRounding && coverage < 255) (255 + coverage - 1) / coverage else 0
-            low = minOf(low, (tone + uncertainty).coerceAtMost(255))
-            high = maxOf(high, (tone - uncertainty).coerceAtLeast(0))
+            if (collectRaw) {
+                low = minOf(low, tone)
+                high = maxOf(high, tone)
+            }
+            // Unpremultiplication can expand one RGB byte to ceil(255 / alpha)
+            // tone levels. Fully opaque pixels have no such uncertainty.
+            val uncertainty = if (coverage < 255) (255 + coverage - 1) / coverage else 0
+            adjustedLow = minOf(adjustedLow, (tone + uncertainty).coerceAtMost(255))
+            adjustedHigh = maxOf(adjustedHigh, (tone - uncertainty).coerceAtLeast(0))
+            if (!collectRaw && minimumAlpha == VISIBLE_ALPHA && adjustedHigh - adjustedLow >= 12) {
+                // Visible extrema can only widen from here.
+                return result(low, high, false)
+            }
         }
-        return low to high
+        return result(low, high, adjustedHigh - adjustedLow < 12)
+    }
+
+    private fun mapTonal(pixels: IntArray, output: IntArray, low: Int, high: Int) {
+        val range = high - low
+        val rgbByTone = IntArray(256) { tone ->
+            val mapped = ((tone - low).coerceIn(0, range) * 255 + range / 2) / range
+            mapped * 0x010101
+        }
+        for (i in pixels.indices) {
+            val pixel = pixels[i]
+            val coverage = pixel and -0x1000000
+            output[i] = if (coverage == 0) 0 else coverage or rgbByTone[luminance(pixel)]
+        }
     }
 
     /** Rec.709 weights on source sRGB channels; exact for neutral gray pixels. */

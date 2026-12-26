@@ -200,10 +200,12 @@ internal class ThemeArchiveStore(
         val record = Record(originalHash, before, desired, previous?.refresh == true, originalSetting, settingPending)
         // Theme Manager scans the live directory. Only the completed, labelled inode belongs
         // there. link/ATOMIC_MOVE fail without copying if the directories span mounts.
-        val stage = contents?.let { File.createTempFile("stage-", ".tmp", stateDir) }
+        // A merged ZIP is already a disposable, private file in stateDir. Only
+        // restoration needs a separate copy so publication never consumes the backup.
+        val stage = if (contents == original) File.createTempFile("stage-", ".tmp", stateDir) else contents
         try {
             if (stage != null) {
-                copySynced(checkNotNull(contents), stage)
+                if (contents == original) copySynced(original, stage)
                 preserveAttributes(attributes ?: (if (current.live == ABSENT) parent else target), stage)
                 FileOutputStream(stage, true).use { it.fd.sync() }
             }

@@ -17,9 +17,34 @@ internal object MaskBitmapIO {
         return bitmap
     }
 
+    /** [pixels] is caller-owned scratch and may be rewritten before copying to the bitmap. */
+    fun createGeneratedArtwork(pixels: IntArray, width: Int, height: Int): Bitmap {
+        if (GeneratedMaskProcessor.mapMultiToneInPlace(pixels)) {
+            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        }
+        return create(ByteArray(pixels.size) { (pixels[it] ushr 24).toByte() }, width, height)
+    }
+
     fun read(bitmap: Bitmap): ByteArray {
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        return ByteArray(pixels.size) { (pixels[it] ushr 24).toByte() }
+        val width = bitmap.width
+        val height = bitmap.height
+        val alpha = ByteArray(width * height)
+        if (bitmap.config == Bitmap.Config.ALPHA_8 && bitmap.rowBytes == width) {
+            bitmap.copyPixelsToBuffer(ByteBuffer.wrap(alpha))
+            return alpha
+        }
+        // getPixels handles color conversion and row padding. Bound the scratch
+        // space for large APK resources instead of allocating a second full image.
+        val rows = (16384 / width).coerceIn(1, height)
+        val pixels = IntArray(width * rows)
+        var y = 0
+        while (y < height) {
+            val count = minOf(rows, height - y)
+            bitmap.getPixels(pixels, 0, width, 0, y, width, count)
+            val offset = y * width
+            for (i in 0 until width * count) alpha[offset + i] = (pixels[i] ushr 24).toByte()
+            y += count
+        }
+        return alpha
     }
 }

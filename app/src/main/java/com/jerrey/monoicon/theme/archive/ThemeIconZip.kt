@@ -1,10 +1,12 @@
 package com.jerrey.monoicon.theme.archive
 
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -27,7 +29,9 @@ internal object ThemeIconZip {
     private val pngHeader = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
 
     private data class Resource(val pkg: String, val name: String)
-    private data class Index(val packages: Set<String>, val hashes: Map<Resource, String>)
+    private data class Index(val packages: Set<String>, val hashes: Map<Resource, String>) {
+        val names by lazy(LazyThreadSafetyMode.NONE) { storageNames(hashes.keys) }
+    }
 
     // HyperOS has one visible filename for an activity com.a.b and the package com.a.b.
     // Prefer the most specific package and retain the other PNG so uninstall can reveal it.
@@ -47,15 +51,25 @@ internal object ThemeIconZip {
         if (!file.isFile || file.length() !in 57..MAX_PNG) return false
         return try {
             RandomAccessFile(file, "r").use { input ->
-                val signature = ByteArray(pngHeader.size).also(input::readFully)
-                if (!signature.contentEquals(pngHeader) || input.readInt() != 13 || input.readInt() != 0x49484452 ||
-                    input.readInt() !in 1..4096 || input.readInt() !in 1..4096) return@use false
+                // Bulk reads avoid a native read per byte on some RandomAccessFile implementations.
+                val edges = ByteArray(36)
+                input.readFully(edges, 0, 24)
                 input.seek(input.length() - 12)
-                input.readInt() == 0 && input.readInt() == 0x49454e44 && input.readInt() == 0xae426082.toInt()
+                input.readFully(edges, 24, 12)
+                validEdges(edges, edges.size)
             }
         } catch (_: IOException) {
             false
         }
+    }
+
+    private fun validEdges(bytes: ByteArray, length: Int): Boolean {
+        val data = ByteBuffer.wrap(bytes)
+        return pngHeader.indices.all { bytes[it] == pngHeader[it] } &&
+            data.getInt(8) == 13 && data.getInt(12) == 0x49484452 &&
+            data.getInt(16) in 1..4096 && data.getInt(20) in 1..4096 &&
+            data.getInt(length - 12) == 0 && data.getInt(length - 8) == 0x49454e44 &&
+            data.getInt(length - 4) == 0xae426082.toInt()
     }
 
     fun writePatch(file: File, packages: Map<String, Map<String, File>>) {
@@ -72,20 +86,44 @@ internal object ThemeIconZip {
         val names = storageNames(files.keys)
         val entries = mutableMapOf<Resource, String>()
         var total = 0L
+        // The package fallback and its launcher alias usually share a staged file.
+        // Keep only the most recent small PNG. Larger images still stream under the same limits.
+        val buffer = ByteArray(64 * 1024)
+        val sha = MessageDigest.getInstance("SHA-256")
+        var lastFile: File? = null
+        var lastSize = 0
+        var lastHash = ""
         ZipOutputStream(file.outputStream().buffered()).use { zip ->
             zip.setLevel(1)
             for ((resource, image) in files) {
-                val size = image.length()
+                val size = if (image == lastFile) lastSize.toLong() else image.length()
+                require(size in 57..MAX_PNG) { "Invalid rendered PNG for ${resource.name}" }
                 total += size
                 require(total <= MAX_ARCHIVE) { "Rendered icons exceed the theme patch size limit" }
-                require(isRenderedPng(image)) { "Invalid rendered PNG for ${resource.name}" }
-                val sha = MessageDigest.getInstance("SHA-256")
-                image.inputStream().buffered().use { input ->
-                    zip.putNextEntry(ZipEntry(names.getValue(resource)))
-                    transfer(input, zip, size, sha = sha)
-                    zip.closeEntry()
+                zip.putNextEntry(ZipEntry(names.getValue(resource)))
+                if (size <= buffer.size) {
+                    if (image != lastFile) {
+                        require(image.isFile)
+                        DataInputStream(image.inputStream()).use { input ->
+                            input.readFully(buffer, 0, size.toInt())
+                            require(input.read() == -1 && validEdges(buffer, size.toInt())) {
+                                "Invalid rendered PNG for ${resource.name}"
+                            }
+                        }
+                        lastFile = image
+                        lastSize = size.toInt()
+                        sha.update(buffer, 0, lastSize)
+                        lastHash = hex(sha.digest())
+                    }
+                    zip.write(buffer, 0, lastSize)
+                    entries[resource] = lastHash
+                } else {
+                    lastFile = null
+                    require(isRenderedPng(image)) { "Invalid rendered PNG for ${resource.name}" }
+                    image.inputStream().use { input -> transfer(input, zip, size, buffer, sha = sha) }
+                    entries[resource] = hex(sha.digest())
                 }
-                entries[resource] = hex(sha.digest())
+                zip.closeEntry()
             }
             writeIndex(zip, Index(packages.keys, entries))
         }
@@ -99,17 +137,17 @@ internal object ThemeIconZip {
         ZipFile(patch).use { updates ->
             val incoming = readIndex(updates)
             active?.let(::ZipFile).use { previous ->
-                val old = previous?.let(::readIndex)?.hashes.orEmpty()
+                val oldIndex = previous?.let(::readIndex)
+                val old = oldIndex?.hashes.orEmpty()
                 val retained = if (full) emptyMap() else old.filterKeys { it.pkg !in incoming.packages }
                 val wanted = retained + incoming.hashes
                 when {
                     wanted == old -> Change.NONE
                     wanted.isEmpty() -> Change.RESTORE
                     else -> {
-                        val names = storageNames(wanted.keys)
+                        val names = if (retained.isEmpty()) incoming.names else storageNames(wanted.keys)
                         val covered = names.values.toSet()
-                        val incomingNames = storageNames(incoming.hashes.keys)
-                        val oldNames = storageNames(old.keys)
+                        val buffer = ByteArray(64 * 1024)
                         ZipOutputStream(output.outputStream().buffered()).use { zip ->
                             zip.setLevel(1)
                             original?.let(::ZipFile).use { base ->
@@ -117,7 +155,7 @@ internal object ThemeIconZip {
                                     validateBase(base)
                                     base.comment?.let(zip::setComment)
                                     for (entry in base.entries()) {
-                                        if (entry.name !in covered) copyEntry(base, entry, zip)
+                                        if (entry.name !in covered) copyEntry(base, entry, zip, buffer)
                                     }
                                 }
                                 if (base?.getEntry("transform_config.xml") == null) {
@@ -129,9 +167,9 @@ internal object ThemeIconZip {
                             for ((resource, hash) in wanted) {
                                 val isNew = resource in incoming.hashes
                                 val source = if (isNew) updates else checkNotNull(previous)
-                                val sourceName = (if (isNew) incomingNames else oldNames).getValue(resource)
+                                val sourceName = (if (isNew) incoming.names else checkNotNull(oldIndex).names).getValue(resource)
                                 val entry = requireNotNull(source.getEntry(sourceName)) { "Theme archive is missing $sourceName" }
-                                copyEntry(source, entry, zip, names.getValue(resource), hash)
+                                copyEntry(source, entry, zip, buffer, names.getValue(resource), hash)
                             }
                             writeIndex(zip, Index(wanted.keys.map { it.pkg }.toSet(), wanted))
                         }
@@ -187,8 +225,8 @@ internal object ThemeIconZip {
         require(index.size in 0..MAX_INDEX) { "MonoIcon theme metadata has an invalid size" }
         val packages = HashSet<String>()
         val entries = LinkedHashMap<Resource, String>()
-        val body = java.io.ByteArrayOutputStream()
-        zip.getInputStream(index).use { transfer(it, body, index.size) }
+        val body = java.io.ByteArrayOutputStream(index.size.toInt())
+        zip.getInputStream(index).use { transfer(it, body, index.size, ByteArray(16 * 1024)) }
         for (line in body.toString(Charsets.UTF_8.name()).lineSequence().filter(String::isNotEmpty)) {
             val fields = line.split('\t')
             val pkg = fields.first()
@@ -206,12 +244,13 @@ internal object ThemeIconZip {
                 }
             }
         }
-        for (name in storageNames(entries.keys).values) {
+        val result = Index(packages, entries)
+        for (name in result.names.values) {
             require(zip.getEntry(name)?.size in pngHeader.size.toLong()..MAX_PNG) {
                 "MonoIcon theme archive contains a missing or invalid icon file"
             }
         }
-        return Index(packages, entries)
+        return result
     }
 
     private fun validatePackage(pkg: String) {
@@ -236,23 +275,22 @@ internal object ThemeIconZip {
             Charsets.UTF_8.newEncoder().canEncode(component)
     }
 
-    private fun copyEntry(from: ZipFile, entry: ZipEntry, to: ZipOutputStream, name: String = entry.name,
+    private fun copyEntry(from: ZipFile, entry: ZipEntry, to: ZipOutputStream, buffer: ByteArray, name: String = entry.name,
                           expectedHash: String? = null) {
         val copy = if (name == entry.name) ZipEntry(entry) else ZipEntry(name)
         if (copy.method == ZipEntry.DEFLATED) copy.compressedSize = -1
         to.putNextEntry(copy)
         val crc = CRC32()
         val sha = expectedHash?.let { MessageDigest.getInstance("SHA-256") }
-        from.getInputStream(entry).use { transfer(it, to, entry.size, crc, sha) }
+        from.getInputStream(entry).use { transfer(it, to, entry.size, buffer, crc, sha) }
         if (crc.value != entry.crc || (sha != null && hex(sha.digest()) != expectedHash)) {
             throw IOException("Theme entry checksum mismatch")
         }
         to.closeEntry()
     }
 
-    private fun transfer(input: InputStream, output: OutputStream, size: Long, crc: CRC32? = null,
+    private fun transfer(input: InputStream, output: OutputStream, size: Long, buffer: ByteArray, crc: CRC32? = null,
                          sha: MessageDigest? = null) {
-        val buffer = ByteArray(16 * 1024)
         var remaining = size
         while (remaining > 0) {
             val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())

@@ -67,11 +67,13 @@ object BuiltinThemes {
             context: IconContext,
         ): GenerateResult {
             val strategy = when (context) {
-                IconContext.DESKTOP -> def.desktopMask
+                IconContext.CAPTURED_DESKTOP, IconContext.DESKTOP -> def.desktopMask
                 IconContext.FOLDER_PREVIEW -> def.folderMask
             }
-            return strategy.generate(drawable, identity)
-                ?: GenerateResult(null, 3, false, false)
+            val result = if (context == IconContext.CAPTURED_DESKTOP && strategy is AospMonochromeMaskStrategy) {
+                strategy.generate(drawable, identity, packageDefault = null, captured = true)
+            } else strategy.generate(drawable, identity)
+            return result ?: GenerateResult(null, 3, false, false)
             // SOURCE_LUMINANCE = 3
         }
 

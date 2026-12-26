@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -39,14 +40,20 @@ import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import com.jerrey.monoicon.ui.liquid.LiquidTextButton
 import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private class AppDetailResources {
+    var loaded: LawniconsApp? = null
+}
 
 /** An app's draft uses the same wallpaper, mask renderer and pinned host as global controls. */
 @Composable
@@ -63,6 +70,7 @@ fun AppIconSettingsScreen(
     val strings = LocalStrings.current
     val words = rememberIconPreferencesStrings()
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     var overrides by remember(app.packageName) { mutableStateOf(ConfigManager.getAppIconOverridesFromUi(app.packageName)) }
@@ -75,7 +83,8 @@ fun AppIconSettingsScreen(
     val effective = overrides.resolve(defaults)
     // A -> B -> A is a new load, even if A had previously supported a border.
     // Geometry changes retain the capability already confirmed by the real mask.
-    var sourceResult by remember(app.identity, effective.sourceChain, revision) {
+    val resources = remember(context, configuration, app, revision) { AppDetailResources() }
+    var sourceResult by remember(resources, effective.sourceChain) {
         mutableStateOf<List<IconStyleExample>?>(null)
     }
     val currentSource = sourceResult?.firstOrNull()
@@ -154,8 +163,14 @@ fun AppIconSettingsScreen(
                 generatedArtworkRadiusFraction = effective.generatedArtworkRadiusFraction,
                 loadExamples = { context, chain ->
                     sourceResult = null
-                    val refreshed = try {
-                        loadAppResources(context, app)
+                    val refreshed = resources.loaded ?: try {
+                        if (revision != 0) withContext(Dispatchers.Default) {
+                            IconStylePreviewRepository.invalidateExamples()
+                        }
+                        loadAppResources(context, app).also {
+                            currentCoroutineContext().ensureActive()
+                            resources.loaded = it
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

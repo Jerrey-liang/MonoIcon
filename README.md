@@ -6,7 +6,7 @@
 - [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
 - [English](#english)
 
-2.7.0 新增 Perfect Icons、可自定义的图标来源优先级和日语界面。HyperOS 4 支持切换深浅色时自动刷新桌面图标，也可手动刷新。感谢 @fitudao3788 提供日语翻译。 [PR #5](https://github.com/Jerrey-liang/MonoIcon/pull/5)
+2.8.0 为开关、滑块和菜单加入液态玻璃效果。Perfect Icons 已内置，首次使用无需联网。HyperOS 4 切换深浅色后，桌面图标会更及时地更新配色。
 
 ## 功能
 
@@ -35,7 +35,7 @@ Perfect Icons 已内置在 APK 中，首次使用也能离线加载。各应用�
 
 在「模块设置」打开「隐藏桌面图标」即可隐藏 MonoIcon 自己的图标。要恢复图标，从 LSPosed 的模块列表打开 MonoIcon，再关闭开关。首次安装时若桌面还没有图标，可从 LSPosed 打开一次。
 
-要切换到日语界面，可在「模块设置」的「语言」中选择「日本語」。
+要切换到日语界面，可在「模块设置」的「语言」中选择「日本語」。感谢 @fitudao3788 提供[日语翻译](https://github.com/Jerrey-liang/MonoIcon/pull/5)。
 
 如果 HyperOS 要求授权读取已安装应用列表，请在「图标样式」中授权后使用「应用图标定制」。
 
@@ -73,7 +73,7 @@ MonoIcon gives HyperOS apps monochrome icons that match your wallpaper.
 - [Download](https://github.com/Jerrey-liang/MonoIcon/releases/latest)
 - [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
 
-Version 2.7.0 adds Perfect Icons, configurable icon source priority and a Japanese interface. On HyperOS 4, you can refresh launcher icons manually, and they refresh automatically when you switch between light and dark modes. Thanks to @fitudao3788 for the Japanese translation. [PR #5](https://github.com/Jerrey-liang/MonoIcon/pull/5)
+Version 2.8.0 brings Liquid Glass effects to switches, sliders and menus. Perfect Icons now works offline from the first launch. On HyperOS 4, launcher icons update their colors more promptly when you switch between light and dark modes.
 
 ### Features
 
@@ -102,7 +102,7 @@ Under **Icon style**, open **Wallpaper color source** to choose **System only** 
 
 To hide MonoIcon's own icon, turn on **Hide launcher icon** in **Module settings**. To restore it, open MonoIcon from the LSPosed module list and turn the switch off. If the icon is absent after a fresh install, open MonoIcon once from LSPosed.
 
-To switch to Japanese, choose **日本語** in the **Language** section of **Module settings**.
+To switch to Japanese, choose **日本語** in the **Language** section of **Module settings**. Thanks to @fitudao3788 for the [Japanese translation](https://github.com/Jerrey-liang/MonoIcon/pull/5).
 
 If HyperOS requires permission to read installed apps, grant it from **Icon style** to use **App icon customization**.
 

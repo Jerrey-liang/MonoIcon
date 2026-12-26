@@ -20,6 +20,7 @@ import com.jerrey.monoicon.theme.archive.ThemeArchiveInstaller
 import com.jerrey.monoicon.theme.archive.ThemeArchiveResult
 import com.jerrey.monoicon.theme.archive.ThemeArchiveStatus
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
+import com.jerrey.monoicon.theme.nightMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
@@ -286,7 +287,9 @@ internal object HyperOs4ThemeSync {
             logd(TAG) { "Batch begin items=${intents.size} reasons=${intents.map { it.action }}" }
             var done = false
             try {
-                done = runBatch(context, intents, active)
+                done = runWithModeRetry(active, { nightMode(context.resources.configuration.uiMode) }) { modeCurrent ->
+                    runBatch(context, intents, active, modeCurrent)
+                }
                 done
             } finally {
                 logd(TAG) {
@@ -298,7 +301,9 @@ internal object HyperOs4ThemeSync {
         }
     }
 
-    private fun runBatch(context: Context, intents: List<Intent>, active: () -> Boolean): Boolean {
+    private fun runBatch(
+        context: Context, intents: List<Intent>, active: () -> Boolean, modeCurrent: () -> Boolean,
+    ): Boolean {
         var stage = ThemeSyncStage.CHECK_ARCHIVE
         var pendingRefresh: String? = null
         fun <T> at(nextStage: ThemeSyncStage, action: () -> T): T {
@@ -426,6 +431,7 @@ internal object HyperOs4ThemeSync {
                 return true
             }
             at(ThemeSyncStage.READ_WALLPAPER) { WallpaperSourceRepository.refreshAndAwait(context, force = WALLPAPER in requests) }
+            if (!modeCurrent()) return interrupted("Display mode changed during preparation")
             val signature = at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }
             val packages = intents.asSequence().filter { it.action == PACKAGE }
                 .mapNotNull { it.getStringExtra("package") }.toSet()
@@ -441,6 +447,7 @@ internal object HyperOs4ThemeSync {
                     "signatureChanged=${prefs.getString("signature", null) != signature} " +
                     "needsScan=${needsReconcile(context)} updateArchive=$updateArchive largeRequested=${LARGE in requests}"
             }
+            if (!modeCurrent()) return interrupted("Display mode changed during render planning")
             if (!updateArchive && LARGE !in requests) {
                 logd(TAG) { "No render needed, checking icon mode if requested" }
                 if (shouldReconcileIconMode() && !reconcileIconMode()) return false
@@ -453,20 +460,22 @@ internal object HyperOs4ThemeSync {
                 at(ThemeSyncStage.PREPARE_RENDER) {
                     check(directory.mkdir()) { "Could not create the icon rendering workspace in the app cache" }
                 }
-                fun current() = active() && ConfigManager.isEnabledFromUi()
+                fun current() = active() && modeCurrent() && ConfigManager.isEnabledFromUi()
                 var archiveRefreshed = false
                 if (updateArchive) {
                     val icons = at(ThemeSyncStage.RENDER_ICONS) {
                         HyperOs4ThemeRenderer.render(context, directory, plan, ::current)
                     } ?: return interrupted("Stopped during icon rendering")
                     if (!current()) return interrupted("Job stopped or module disabled before installation")
-                    if (signature != at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }) {
+                    val latest = at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }
+                    if (!current() || signature != latest) {
                         return interrupted("Icon settings or environment changed during rendering")
                     }
                     val applied = at(ThemeSyncStage.INSTALL_ICONS) { ThemeArchiveInstaller.apply(context, icons, plan.full) }
                     if (!reportRefresh(context, applied, null, request = pendingRefresh)) return false
                     archiveRefreshed = applied.refreshSent
                 }
+                if (!current()) return interrupted("Render superseded before large icon lookup")
                 val catalog = at(ThemeSyncStage.READ_LARGE_ICON_CATALOG) { ThemeArchiveInstaller.largeIconCatalog(context) }
                 logd(TAG) { "Large icon assets=${catalog.size}" }
                 val patch = at(ThemeSyncStage.RENDER_LARGE_ICONS) {
@@ -475,6 +484,7 @@ internal object HyperOs4ThemeSync {
                 if (!current()) return interrupted("Job stopped or module disabled before large icon installation")
                 val large = at(ThemeSyncStage.INSTALL_LARGE_ICONS) { ThemeArchiveInstaller.applyLargeIcons(context, patch) }
                 if (!reportRefresh(context, null, large, request = pendingRefresh)) return false
+                if (!current()) return interrupted("Render superseded before saving sync state")
                 if (forceRefresh && !archiveRefreshed && !large.refreshSent && !reconcileIconMode()) return false
                 at(ThemeSyncStage.SAVE_SYNC_STATE) {
                     prefs.save {
@@ -504,4 +514,28 @@ internal object HyperOs4ThemeSync {
     private fun describeValidationFailure(result: String?): String = if (result.isNullOrBlank()) {
         "HyperOS did not authorize the installed icon archive"
     } else "HyperOS DRM rejected the installed icon archive ($result)"
+}
+
+/**
+ * Superseded renders need fresh colors immediately, without JobScheduler backoff.
+ * Only a failed mode check opts into one retry. Root, validation and other failures
+ * retain normal delivery semantics, and cancelled jobs cannot restart themselves.
+ */
+internal fun runWithModeRetry(
+    active: () -> Boolean,
+    readMode: () -> Boolean?,
+    run: (modeCurrent: () -> Boolean) -> Boolean,
+): Boolean {
+    repeat(2) {
+        if (!active()) return false
+        val initial = readMode()
+        var superseded = false
+        val done = run {
+            val now = readMode()
+            if (now != null && now != initial) superseded = true
+            !superseded
+        }
+        if (done || !superseded) return done
+    }
+    return false
 }

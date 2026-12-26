@@ -68,8 +68,8 @@ object IconDrawableCache {
      */
     fun removeByPrefix(prefix: String) {
         synchronized(lock) {
-            val stale = store.keys.filter { it.startsWith(prefix) }
-            stale.forEach { store.remove(it) }
+            val pkg = prefix.removeSuffix("/")
+            store.keys.removeAll { it == pkg || it.startsWith(prefix) }
         }
     }
 

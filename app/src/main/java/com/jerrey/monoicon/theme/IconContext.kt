@@ -11,6 +11,9 @@ enum class IconContext(val label: String) {
     /** Desktop / workspace icons (ShortcutIcon.setIconDrawable). */
     DESKTOP("desktop"),
 
+    /** Exact profile-aware APK drawable. The launcher caches the resulting recipe. */
+    CAPTURED_DESKTOP("desktop"),
+
     /** Folder preview icons (FolderPreviewIconView.refreshIconDrawable). */
     FOLDER_PREVIEW("folder"),
 }

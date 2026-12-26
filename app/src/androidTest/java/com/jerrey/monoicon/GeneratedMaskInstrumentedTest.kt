@@ -16,6 +16,10 @@ import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.theme.mask.AospMonochromeFactory
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LabMonochromeExtractor
+import com.jerrey.monoicon.theme.mask.MaskBitmapIO
+import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceChain
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -128,4 +132,66 @@ class GeneratedMaskInstrumentedTest {
         assertEquals(oldBackground, background.bounds)
     }
 
+
+    @Test fun alphaReadbackPreservesPaddingAndLastPartialBatch() {
+        for (width in listOf(256, 257)) {
+            val height = 135
+            val alpha = ByteArray(width * height) { (it * 29).toByte() }
+            val mask = MaskBitmapIO.create(alpha, width, height)
+            try {
+                assertArrayEquals(alpha, MaskBitmapIO.read(mask))
+            } finally {
+                mask.recycle()
+            }
+            val tonal = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                tonal.eraseColor(Color.BLACK)
+                assertTrue(!AospMonochromeMaskStrategy.hasUsableGlyph(tonal, tonal = true))
+                tonal.setPixel(width - 1, height - 1, Color.WHITE)
+                assertTrue(AospMonochromeMaskStrategy.hasUsableGlyph(tonal, tonal = true))
+                assertTrue(!AospMonochromeMaskStrategy.hasUsableGlyph(tonal))
+            } finally {
+                tonal.recycle()
+            }
+        }
+    }
+
+    @Test fun oversizedMaskDoesNotEvictSmallerEntries() {
+        val small = Bitmap.createBitmap(8, 8, Bitmap.Config.ALPHA_8)
+        val large = Bitmap.createBitmap(32, 32, Bitmap.Config.ALPHA_8)
+        try {
+            val cache = MonochromeCache(small.byteCount)
+            cache.put("small", small)
+            cache.put("large", large)
+            assertTrue(cache.get("small") === small)
+            assertEquals(null, cache.get("large"))
+        } finally {
+            small.recycle()
+            large.recycle()
+        }
+    }
+
+    @Test fun exactCaptureIgnoresOtherProfilesRawDrawableAndPostRenderCache() {
+        val identity = "com.example.profile/Main"
+        val raw = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
+        val other = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val strategy = AospMonochromeMaskStrategy(1f, IconSourceChain(listOf(IconSource.GENERATED)))
+        try {
+            raw.eraseColor(Color.BLUE)
+            Canvas(raw).drawRect(22f, 22f, 50f, 50f, Paint().apply { color = Color.WHITE })
+            IconDrawableCache.put(identity, BitmapDrawable(Resources.getSystem(), other))
+            val source = BitmapDrawable(Resources.getSystem(), raw)
+            repeat(2) {
+                val result = requireNotNull(strategy.generate(source, identity, null, captured = true))
+                val mask = requireNotNull(result.mask)
+                assertEquals(raw.width, mask.width)
+                assertTrue(!result.cacheHit)
+                mask.recycle()
+            }
+        } finally {
+            IconDrawableCache.remove(identity)
+            raw.recycle()
+            other.recycle()
+        }
+    }
 }

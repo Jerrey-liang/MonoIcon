@@ -3,7 +3,7 @@ package com.jerrey.monoicon.theme.render
 import android.app.Activity
 import android.app.Application
 import android.content.BroadcastReceiver
-import android.content.ComponentCallbacks
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -13,13 +13,16 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.logw
+import com.jerrey.monoicon.theme.NightModeWatch
+import com.jerrey.monoicon.theme.nightMode
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import java.util.WeakHashMap
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -29,21 +32,19 @@ object LauncherPaletteSnapshot {
     private const val OVERLAY_CHANGED = "android.intent.action.OVERLAY_CHANGED"
     private val lock = Any()
     private val drawables = WeakHashMap<Drawable, Unit>()
-    private val firstRead = CountDownLatch(1)
     private val invalidationPosted = AtomicBoolean(false)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
-    @Volatile private var workerThread: Thread? = null
     private val executor by lazy {
         Executors.newSingleThreadExecutor { task ->
             Thread(task, "MonoIcon-Palette").apply {
                 isDaemon = true
-                workerThread = this
             }
         }
     }
 
     @Volatile private var applicationContext: Context? = null
     @Volatile private var palette: IconThemeColors? = null
+    @Volatile private var publishedDark: Boolean? = null
     private var requestedPrefs: SharedPreferences? = null
     private var scheduled = false
     private var dirty = false
@@ -58,8 +59,9 @@ object LauncherPaletteSnapshot {
     fun currentOrNull(): IconThemeColors? = palette
 
     /**
-     * A loader-thread call waits for the first original-engine result. A main-thread
-     * call never waits; drawables retain the original read path until it is ready.
+     * Never wait here: the provider can hold the same initialization lock needed
+     * by the first workspace bind. Drawables use the engine until the worker
+     * publishes its first snapshot and invalidates observed views.
      */
     fun initialize(context: Context, prefs: SharedPreferences?) {
         val app = context.applicationContext ?: return
@@ -69,13 +71,6 @@ object LauncherPaletteSnapshot {
             val changedPrefs = prefs != null && requestedPrefs !== prefs
             if (changedPrefs) requestedPrefs = prefs
             if (firstInitialization || changedPrefs || palette == null) scheduleLocked()
-        }
-        if (Looper.myLooper() != Looper.getMainLooper() && Thread.currentThread() !== workerThread) {
-            try {
-                firstRead.await()
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
         }
     }
 
@@ -117,9 +112,11 @@ object LauncherPaletteSnapshot {
                     PixelMonetColorEngine.init(context)
                     engineInitialized = true
                 }
-                val updated = PixelMonetColorEngine.getIconColors()
+                val resolved = PixelMonetColorEngine.getResolvedIconColors()
+                val updated = resolved.colors
                 val previous = palette
                 palette = updated
+                publishedDark = resolved.request.dark
                 if (previous == null || previous.foreground != updated.foreground || previous.background != updated.background) {
                     invalidateObservedDrawables()
                 }
@@ -127,15 +124,28 @@ object LauncherPaletteSnapshot {
                 // A transient read failure keeps the previous result, or the original
                 // drawable fallback if no read has succeeded yet.
                 logw(TAG, "palette refresh failed", failure)
-            } finally {
-                firstRead.countDown()
             }
         }
     }
 
-    private val configurationListener = object : ComponentCallbacks {
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    private val configurationListener = object : ComponentCallbacks2 {
         override fun onConfigurationChanged(newConfig: Configuration) = refresh()
-        override fun onLowMemory() = Unit
+        override fun onLowMemory() = releaseRenderCaches()
+        override fun onTrimMemory(level: Int) {
+            // UI_HIDDEN is normal on every app launch. Keep the warm desktop there.
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) releaseRenderCaches()
+        }
+
+        private fun releaseRenderCaches() {
+            // Drop references only. Active views may still draw these bitmaps.
+            runCatching {
+                LauncherIconRenderer.clear()
+                MonochromeCache.shared.clear()
+                PerfectIcons.clearDecoded()
+            }
+        }
     }
     private val overlayReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -170,6 +180,14 @@ object LauncherPaletteSnapshot {
         WallpaperSourceRepository.addListener {
             LauncherIconRenderer.clear()
             refresh()
+        }
+        registerSafely("night mode fallback") {
+            NightModeWatch.start(context) { uiMode ->
+                // Compare with the published colors, not just the last event.
+                // A failed or early refresh is retried on the next check.
+                val dark = nightMode(uiMode)
+                if (dark != null && dark != publishedDark) refresh()
+            }
         }
         registerSafely("configuration") { context.registerComponentCallbacks(configurationListener) }
         if (context is Application) {

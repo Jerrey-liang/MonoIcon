@@ -37,8 +37,8 @@ object IconColorCache {
      * (e.g. `"com.pkg/"` invalidates all `com.pkg/`-prefixed identities).
      */
     fun removeByPrefix(prefix: String) {
-        val stale = store.keys.filter { it.startsWith(prefix) }
-        stale.forEach { store.remove(it) }
+        store.remove(prefix.removeSuffix("/"))
+        for (key in store.keys) if (key.startsWith(prefix)) store.remove(key)
     }
 
     /** Removes all entries. */

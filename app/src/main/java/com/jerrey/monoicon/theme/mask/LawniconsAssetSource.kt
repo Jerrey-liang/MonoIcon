@@ -44,7 +44,12 @@ interface LawniconsBundle {
 }
 
 /** 读取模块 APK 内 `assets/lawnicons/` 的实现。 */
-internal class ApkAssetBundle(private val apkPath: String) : LawniconsBundle {
+internal class ApkAssetBundle(
+    private val apkPath: String,
+    private val assets: android.content.res.AssetManager? = null,
+) : LawniconsBundle {
+
+    val packages: Set<String>
 
     private val versionValue: String
     private val indexMap: Map<String, String>
@@ -57,11 +62,6 @@ internal class ApkAssetBundle(private val apkPath: String) : LawniconsBundle {
         val parsedAliases = HashMap<String, String>(16)
         val parsedAssets = HashSet<String>()
         ZipFile(apkPath).use { zip ->
-            zip.entries().asSequence().forEach { entry ->
-                if (!entry.isDirectory && entry.name.startsWith(MASKS_ENTRY_PREFIX) && entry.name.endsWith(".png")) {
-                    parsedAssets += entry.name.removePrefix(MASKS_ENTRY_PREFIX).removeSuffix(".png")
-                }
-            }
             zip.getEntry(INDEX_ENTRY)?.let { entry ->
                 zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).useLines { lines ->
                     lines.forEachIndexed { lineIndex, raw ->
@@ -93,10 +93,16 @@ internal class ApkAssetBundle(private val apkPath: String) : LawniconsBundle {
                     }
                 }
             }
+            // Perfect Icons and the rest of the APK can contain thousands of
+            // unrelated entries. Check only distinct names used by this index.
+            parsedAssets.addAll(parsedIndex.values)
+            parsedAssets.addAll(parsedAliases.values)
+            parsedAssets.removeAll { zip.getEntry(MASKS_ENTRY_PREFIX + it + ".png") == null }
         }
         versionValue = parsedVersion
         availableAssets = parsedAssets
         val resources = LawniconsResourceIndex(parsedIndex, parsedAliases, availableAssets)
+        packages = java.util.Collections.unmodifiableSet(resources.packages)
         indexMap = resources.index
         aliasMap = resources.aliases
     }
@@ -110,13 +116,23 @@ internal class ApkAssetBundle(private val apkPath: String) : LawniconsBundle {
     override fun containsAsset(asset: String): Boolean = asset in availableAssets
 
     override fun open(asset: String): InputStream? {
-        val zip = ZipFile(apkPath)
-        val entry = zip.getEntry(MASKS_ENTRY_PREFIX + asset + ".png")
-        if (entry == null) {
-            zip.close()
-            return null
+        // Reuse the module's AssetManager when accessible in the host process.
+        // Keep the ZIP path for ROMs that restrict cross-package resources.
+        assets?.let { manager ->
+            runCatching { manager.open("lawnicons/masks/$asset.png") }.getOrNull()?.let { return it }
         }
-        val stream = zip.getInputStream(entry)
+        val zip = ZipFile(apkPath)
+        val stream = try {
+            val entry = zip.getEntry(MASKS_ENTRY_PREFIX + asset + ".png")
+            if (entry == null) {
+                zip.close()
+                return null
+            }
+            zip.getInputStream(entry)
+        } catch (failure: Throwable) {
+            zip.close()
+            throw failure
+        }
         // 包装成关流时同步关闭 ZipFile，避免文件句柄泄漏。
         return object : InputStream() {
             override fun read(): Int = stream.read()
@@ -183,15 +199,13 @@ object LawniconsAssetSource {
     @Volatile
     private var unavailable = false
 
-    @Volatile
-    private var initialized = false
-
     /** bundle 版本（未初始化/不可用时为 "none"）。 */
     fun version(): String = bundle?.version() ?: "none"
 
     /** Packages whose mapped PNG actually exists; call [init] first. Never renders icons. */
     fun availablePackages(): Set<String> {
         val loaded = bundle ?: return emptySet()
+        if (loaded is ApkAssetBundle) return loaded.packages
         return (loaded.index().entries + loaded.aliases().entries)
             .filter { loaded.containsAsset(it.value) }
             .mapTo(linkedSetOf()) { it.key.substringBefore('/') }
@@ -210,13 +224,12 @@ object LawniconsAssetSource {
      * 多次调用幂等；失败只记一次日志并永久禁用该层。
      */
     fun init(context: Context?) {
-        if (initialized || unavailable) return
+        if (bundle != null || unavailable) return
         // A null context must not permanently disable the tier: the first
         // View-based hook may run before any context is reachable.
         if (context == null) return
         synchronized(this) {
-            if (initialized || unavailable) return
-            initialized = true
+            if (bundle != null || unavailable) return
             try {
                 val apkPath = resolveModuleApkPath(context)
                 if (apkPath == null) {
@@ -224,7 +237,12 @@ object LawniconsAssetSource {
                     logd(TAG, "module apk path unavailable → tier disabled")
                     return
                 }
-                val loaded = ApkAssetBundle(apkPath)
+                val assets = runCatching {
+                    val module = if (context.packageName == BuildConfig.APPLICATION_ID) context
+                        else context.createPackageContext(BuildConfig.APPLICATION_ID, 0)
+                    module.assets.takeIf { module.applicationInfo.sourceDir == apkPath }
+                }.getOrNull()
+                val loaded = ApkAssetBundle(apkPath, assets)
                 val entries = loaded.index().size
                 if (entries == 0 && loaded.aliases().isEmpty()) {
                     unavailable = true

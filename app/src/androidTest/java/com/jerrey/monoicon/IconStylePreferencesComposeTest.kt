@@ -341,6 +341,7 @@ class IconStylePreferencesComposeTest {
     @Test
     fun styleTabKeepsItsPreviewAboveTheScrollingSettings() {
         composeRule.setContent { MonoIconApp() }
+        composeRule.onNodeWithTag("icon-style-preview").assertDoesNotExist()
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
         composeRule.onNodeWithTag("icon-color-style").performScrollTo()

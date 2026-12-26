@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.blur.sensor.DeviceTilt
 import top.yukonga.miuix.kmp.blur.sensor.rememberDeviceTilt
 import kotlin.math.round
 
@@ -42,6 +43,9 @@ val LocalLiquidAccessibility = staticCompositionLocalOf { LiquidAccessibility() 
 
 private val restingLight = Offset(-0.55f, -0.83f)
 private val fixedLight: State<Offset> = mutableStateOf(restingLight)
+// Both the navigation highlight and the glass controls derive their own quantized values
+// from a single lifecycle-aware subscription. The provider never reads sensor values.
+internal val LocalLiquidTilt = staticCompositionLocalOf<State<DeviceTilt>?> { null }
 internal val LocalLiquidLight = staticCompositionLocalOf { fixedLight }
 
 private const val DISABLE_WINDOW_BLURS = "disable_window_blurs"
@@ -75,13 +79,11 @@ internal fun ProvideLiquidEnvironment(content: @Composable () -> Unit) {
         }
     }
 
-    val accessibility = LiquidAccessibility(
-        reduceMotion = system.reduceMotion,
-        reduceTransparency = system.reduceTransparency,
-        highContrast = system.highContrast,
-    )
-    val light = if (accessibility.reduceMotion || accessibility.reduceTransparency || !liquidOpticsAvailable()) fixedLight else {
-        val tilt = rememberDeviceTilt()
+    val accessibility = system
+    val tilt = if (accessibility.reduceMotion || accessibility.reduceTransparency || !liquidOpticsAvailable()) {
+        null
+    } else rememberDeviceTilt()
+    val light = if (tilt == null) fixedLight else {
         remember(tilt) {
             derivedStateOf(structuralEqualityPolicy()) {
                 val gravity = tilt.value
@@ -94,6 +96,7 @@ internal fun ProvideLiquidEnvironment(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(
         LocalLiquidAccessibility provides accessibility,
+        LocalLiquidTilt provides tilt,
         LocalLiquidLight provides light,
         content = content,
     )

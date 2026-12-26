@@ -47,11 +47,17 @@ object PerfectIcons {
         }
     }
 
-    internal fun mask(context: Context, packageName: String, size: Int): Bitmap? {
+    internal fun clearDecoded() = memory.evictAll()
+
+    internal fun mask(
+        context: Context, packageName: String, size: Int, eligible: () -> Boolean = { true },
+    ): Bitmap? {
         if (!PerfectIconStore.validPackage(packageName)) return null
         return try {
             val bundle = bundle(context)
             val entry = bundle.entries[packageName] ?: return null
+            // Only query the package manager for packages present in the catalog.
+            if (!eligible()) return null
             val cached = memory.get(entry.foreground)
             val artwork = cached ?: decodeForeground(PerfectIconStore.read(entry) { path ->
                 bundle.assets.open(path, AssetManager.ACCESS_STREAMING)

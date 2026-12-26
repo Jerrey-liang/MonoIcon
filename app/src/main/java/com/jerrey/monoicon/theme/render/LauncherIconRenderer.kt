@@ -3,8 +3,9 @@ package com.jerrey.monoicon.theme.render
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.cache.BoundedSingleFlightCache
-import com.jerrey.monoicon.color.IconDrawableCache
-import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.theme.IconContext
+import com.jerrey.monoicon.theme.ThemeManager
+import com.jerrey.monoicon.theme.mask.MaskStrategy
 
 /**
  * Draw-time cache for launcher icon generation.
@@ -49,7 +50,6 @@ object LauncherIconRenderer {
         val boundsWidth: Int,
         val boundsHeight: Int,
         val sourceSize: Int,
-        /** Lets a later bind use Perfect Icons after a background load completes. */
     )
 
     /**
@@ -66,15 +66,7 @@ object LauncherIconRenderer {
         weigher = { recipe -> maskBytes(recipe.mask) },
     )
 
-    /**
-     * Raw APK drawables captured by Hook 7 during icon load.
-     *
-     * These are only present so that a burst of `getActivityIcon` calls for the
-     * same component performs the capture — and therefore `extractEarlyIconColor`'s
-     * bitmap render — once instead of once per call. Entries are counted, not
-     * sized: the drawables themselves stay owned by
-     * [IconDrawableCache], which is what the mask pipeline reads.
-     */
+    /** Isolated APK drawables, keyed by component, profile, density and configuration. */
     private val captures = BoundedSingleFlightCache<LauncherIconRequest, Drawable>(
         maxEntries = MAX_ENTRIES,
         maxWeight = MAX_ENTRIES.toLong(),
@@ -82,29 +74,17 @@ object LauncherIconRenderer {
     )
 
     /**
-     * Returns the themed icon for [request], generating it once per identity.
-     *
-     * [source] is the drawable HyperOS handed the display hook. It is only used
-     * to render entries that are not identity-stable:
-     *
-     * - With a Hook 7 capture present, the mask derives from the isolated raw
-     *   APK drawable, so it depends on [LauncherIconRequest.identity] alone and
-     *   the result is reusable across binds.
-     * - Without one, the mask would be derived from the passed-in drawable,
-     *   which is a different object on each bind. That path is rendered
-     *   uncached so its output stays byte-identical to the previous behavior.
-     *
-     * @return the themed icon, or null when no mask could be generated — the
-     *  caller must then keep the original drawable (fail-open).
+     * Called after the hook has refreshed preferences and captured this exact
+     * profile/configuration. Never substitute a component-only cached drawable.
      */
-    fun build(request: LauncherIconRequest, source: Drawable): ThemedIconBuilder.Result? {
-        // Refresh before a recipe hit can bypass the mask/color strategies.
-        ConfigManager.refreshIconPreferences()
-        if (IconDrawableCache.get(request.identity) == null) {
-            return ThemedIconBuilder.build(source, request.identity)
-        }
+    internal fun buildCaptured(request: LauncherIconRequest, source: Drawable): ThemedIconBuilder.Result? {
         val recipe = results.getOrCreate(keyOf(request, source)) {
-            ThemedIconBuilder.recipe(source, request.identity)
+            val icon = ThemeManager.currentTheme.generateIcon(source, request.identity, IconContext.CAPTURED_DESKTOP)
+            val mask = icon.mask ?: return@getOrCreate null
+            // Only Lawnicons returns a shared asset. All other captured masks
+            // were just rasterized for this request, so transfer ownership.
+            if (icon.source == MaskStrategy.SOURCE_LAWNICONS) ThemedIconBuilder.recipe(icon, request.identity)
+            else ThemedIconBuilder.Recipe(mask, icon.color, icon.plate, icon.source, icon.tonal, request.identity)
         } ?: return null
         return ThemedIconBuilder.drawable(recipe)
     }
