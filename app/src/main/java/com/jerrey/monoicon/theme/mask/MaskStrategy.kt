@@ -5,25 +5,7 @@ import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.mask.GenerateResult
 
-/**
- * Pluggable mask generation strategy (Phase 5).
- *
- * Implementations define how a monochrome alpha mask is produced from
- * a raw drawable. [GenerateResult] carries the mask bitmap plus metadata
- * (source category, raw usage flag, cache hit) consumed by the hook layer
- * for logging and diagnostics.
- *
- * Phase 7: the mask pipeline follows AOSP android15-release —
- * [AospMonochromeMaskStrategy] implements this interface; native monochrome
- * layers and AOSP mask branches go through [AospMonochromeFactory], and the
- * HyperOS compatibility fallback uses [LabMonochromeExtractor].
- *
- * ## Cache contract
- * Strategies own their cache lookup/put — the [GenerateResult]
- * includes a [cacheHit] flag. The [MonochromeCache] key format must
- * include the theme ID and icon context to prevent cross-theme
- * collisions.
- */
+/** Resolves a drawable to a mask and reports its source and cache status. */
 interface MaskStrategy {
 
     /**
@@ -35,25 +17,16 @@ interface MaskStrategy {
      */
     fun generate(d: Drawable, identity: String?): GenerateResult?
 
-    /**
-     * Configures the shared [MonochromeCache] and theme-scoped key prefix.
-     *
-     * Called once by [com.jerrey.monoicon.theme.ThemeManager] after theme
-     * selection. The [themeId] and [context] are prepended to every cache
-     * key produced by this strategy.
-     */
+    /** Scope [MonochromeCache] keys to the theme and icon context. */
     fun configureCache(themeId: String, context: String)
 
     companion object {
-        // ── Source constants (synced with MonochromeCache / IconThemeHook) ──
         const val SOURCE_NATIVE = 1
         const val SOURCE_FOREGROUND = 2
         const val SOURCE_LUMINANCE = 3
         const val SOURCE_AOSP_ADAPTIVE = 4
         const val SOURCE_AOSP_LEGACY = 5
         const val SOURCE_AOSP_ADAPTIVE_SILHOUETTE = 6
-
-        /** Lawnicons 内置 bundle（作者绘制掩码，Phase 8）。 */
         const val SOURCE_LAWNICONS = 7
         const val SOURCE_PERFECT_ICONS = 8
 

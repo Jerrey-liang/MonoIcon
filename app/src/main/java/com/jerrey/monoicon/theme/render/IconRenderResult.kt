@@ -3,7 +3,7 @@ package com.jerrey.monoicon.theme.render
 import com.jerrey.monoicon.mask.GenerateResult
 
 /**
- * Combined mask + color render result (Phase 6.0, 6.6).
+ * Combined mask + color render result.
  *
  * Packs the mask generation outcome together with the Pixel Launcher
  * color pair so the hook layer can construct the tinted drawable in
@@ -30,7 +30,5 @@ data class IconRenderResult(
     /** Convenience: whether the raw APK drawable was used. */
     val rawUsed: Boolean get() = maskResult.rawUsed
 
-    /** Convenience: whether the cache was hit. */
-    val cacheHit: Boolean get() = maskResult.cacheHit
     val tonal: Boolean get() = maskResult.tonal
 }

@@ -8,19 +8,7 @@ import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
 import com.jerrey.monoicon.theme.mask.MaskBitmapIO
 
-/**
- * The single place where a themed icon drawable is produced (Phase 10).
- *
- * Desktop icons (Hook 5) and HyperOS recents task icons (Hook 11) both call
- * [build], so both surfaces share the mask/colour caches and render
- * identically — including the shared corner-radius and whole-icon size controls.
- *
- * Generation is split in two so callers that see the same component
- * repeatedly (the launcher rebinds every icon on each drawer scroll) can cache
- * [Recipe] — the expensive, identity-stable part — while still handing each
- * bind its own [ColoredMonochromeDrawable]. Drawables carry mutable bounds,
- * callback and alpha, so they are never shared between views.
- */
+/** Shares immutable recipes across bindings. Each view needs its own bounds, callback and alpha. */
 object ThemedIconBuilder {
 
     internal fun generatedFootprint(source: Int?, mask: Bitmap): Lazy<GeneratedIconBorder?>? =
@@ -43,7 +31,7 @@ object ThemedIconBuilder {
      *
      * [mask] is already the private copy described in [recipe], so it is
      * safe to draw from more than one [ColoredMonochromeDrawable].
-     * The Phase 9 shape is deliberately *not* baked in — [drawable] reads it
+     * The icon shape is deliberately *not* baked in — [drawable] reads it
      * fresh, so changing the shape setting does not require invalidation.
      */
     class Recipe(
@@ -83,7 +71,7 @@ object ThemedIconBuilder {
 
     internal fun recipe(iconResult: IconRenderResult, identity: String?): Recipe? {
         val mask = iconResult.mask ?: return null
-        // Phase 3.18-D: hand the launcher a private copy (cache bitmap never shared)
+        // Give the launcher a private bitmap so it cannot recycle the cached mask.
         // High-resolution Lawnicons masks only contain alpha. Keep their one
         // byte/pixel storage in the per-bind recipe instead of quadrupling the
         // cache cost; the renderer supplies the glyph colour in either format.

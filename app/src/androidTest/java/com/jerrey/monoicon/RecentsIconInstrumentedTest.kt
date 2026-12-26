@@ -27,7 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Recents task icon tests (Phase 10).
+ * Recents task icon tests.
  *
  * The real `IconLoader` / `Task$TaskKey` live in the launcher APK and do not
  * exist in the module's test process, so the two extracted helpers
@@ -45,8 +45,6 @@ class RecentsIconInstrumentedTest {
         MonochromeCache.shared.clear()
         PixelMonetColorEngine.invalidate()
     }
-
-    // ── Identity ──────────────────────────────────────────────────────
 
     @Test
     fun recentsIdentityBuildsPkgSlashClsFromTaskKey() {
@@ -79,8 +77,6 @@ class RecentsIconInstrumentedTest {
         assertNull(RecentsIconCompat.identity(null))
         assertNull(RecentsIconCompat.identity("not a task key"))
     }
-
-    // ── Raw drawable cache ────────────────────────────────────────────
 
     @Test
     fun iconDrawableCacheGetByPackageFindsPackageEntries() {
@@ -118,8 +114,6 @@ class RecentsIconInstrumentedTest {
         // unknown identity (null) → fallback
         assertSame(fallback, RecentsIconCompat.sourceDrawable(null, fallback))
     }
-
-    // ── Themed drawable builder (what the recents hook returns) ───────
 
     @Test
     fun themedIconBuilderProducesDrawableForAdaptiveIcon() {

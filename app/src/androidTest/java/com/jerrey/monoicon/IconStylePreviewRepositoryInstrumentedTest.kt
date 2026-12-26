@@ -14,9 +14,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
-import com.jerrey.monoicon.theme.color.dynamic.MonetPalette
-import com.jerrey.monoicon.theme.mask.MaskStrategy
+import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
 import com.jerrey.monoicon.theme.mask.MaskBitmapIO
+import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
 import com.jerrey.monoicon.ui.screens.IconStyleExample
@@ -48,7 +48,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
             IconStyleExample("native", null, mask, MaskStrategy.SOURCE_NATIVE),
             IconStyleExample("generated", null, mask, MaskStrategy.SOURCE_AOSP_LEGACY),
         )
-        val colors = IconThemeColors(Color.BLACK, Color.WHITE, MonetPalette.generate(Color.BLUE))
+        val colors = IconThemeColors(Color.BLACK, Color.WHITE, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val renderer = IconStylePreviewRepository.FrameRenderer(examples)
         val first = renderer.render(colors, 50, 100, 1f, 0f)
         val border = renderer.render(colors, 50, 100, 0.5f, 0.2f)
@@ -157,7 +157,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
         val examples = IconStylePreviewRepository.loadAppExample(context, app, disabled)
         val original = examples.single()
         assertEquals(null, original.source)
-        val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
+        val colors = IconThemeColors(Color.BLUE, Color.RED, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val preview = IconStylePreviewRepository.renderExamples(examples, colors, 100, 0, 0f, 0.5f).single()
         try {
             assertTrue(original.bitmap.sameAs(preview))
@@ -177,7 +177,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
             IconStyleExample("lawnicons", null, mask, MaskStrategy.SOURCE_LAWNICONS),
             IconStyleExample("perfect-icons", null, mask, MaskStrategy.SOURCE_PERFECT_ICONS),
         )
-        val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
+        val colors = IconThemeColors(Color.BLUE, Color.RED, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val frames = mutableListOf<List<Bitmap>>()
         try {
             for (radius in listOf(0f, 0.25f, 0.5f)) {
@@ -215,7 +215,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
             IconStyleExample("lawnicons", null, mask, MaskStrategy.SOURCE_LAWNICONS),
             IconStyleExample("perfect-icons", null, mask, MaskStrategy.SOURCE_PERFECT_ICONS),
         )
-        val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
+        val colors = IconThemeColors(Color.BLUE, Color.RED, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val full = IconStylePreviewRepository.renderExamples(examples, colors, 100, 100, 1f)
         val reduced = IconStylePreviewRepository.renderExamples(examples, colors, 100, 100, 0.5f)
         val none = IconStylePreviewRepository.renderExamples(examples, colors, 100, 100, 0f)
@@ -258,7 +258,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
             }
         }
         val mask = MaskBitmapIO.create(alpha, 100, 100)
-        val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
+        val colors = IconThemeColors(Color.BLUE, Color.RED, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val sources = listOf(MaskStrategy.SOURCE_AOSP_ADAPTIVE_SILHOUETTE,
             MaskStrategy.SOURCE_FOREGROUND, MaskStrategy.SOURCE_LUMINANCE)
         try {
@@ -293,7 +293,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
     fun realAppDetailPreviewsReuseOneGeneratedMaskWhileOnlyTheInteriorBorderChanges() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pm = context.packageManager
-        val colors = IconThemeColors(Color.BLUE, Color.RED, MonetPalette.generate(Color.BLUE))
+        val colors = IconThemeColors(Color.BLUE, Color.RED, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val normalizedDefaultFraction = 0.7f * kotlin.math.sqrt(375f / 576f)
         val defaultMetrics = mutableMapOf<String, Pair<Float, Float>>()
         fun bounds(bitmap: Bitmap, contains: (Int) -> Boolean): Rect {
@@ -473,3 +473,15 @@ class IconStylePreviewRepositoryInstrumentedTest {
         return pixels.count { Color.alpha(it) == 255 }
     }
 }
+
+/** Tests recycle their outputs, so each frame must own its bitmaps. */
+internal suspend fun IconStylePreviewRepository.renderExamples(
+    examples: List<IconStyleExample>,
+    colors: IconThemeColors,
+    roundnessPercent: Int,
+    sizePercent: Int,
+    generatedIconBorderRatio: Float = 1f,
+    generatedArtworkRadiusFraction: Float = 0f,
+): List<Bitmap> = IconStylePreviewRepository.FrameRenderer(examples).render(
+    colors, roundnessPercent, sizePercent, generatedIconBorderRatio, generatedArtworkRadiusFraction,
+).map { checkNotNull(it.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)) }

@@ -25,6 +25,7 @@ import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import com.jerrey.monoicon.theme.render.LauncherIconRenderer
@@ -41,28 +42,11 @@ private const val TAG_COLOR = "MonoIcon.Color"
 private const val TAG_MASK = "MonoIcon.Mask"
 private const val TAG_FOLDER = "MonoIcon.FolderLifecycle"
 
-/** Boot timestamp for relative timing logs (ms since boot approx). */
+/** Reference time for logs relative to module initialization. */
 private val bootTimeNs: Long = System.nanoTime()
 private fun relMs(): Long = (System.nanoTime() - bootTimeNs) / 1_000_000L
 
-/**
- * MonoIcon — Modern LSPosed API 101 module entry point.
- *
- * Hooks 6 icon-pipeline methods in HyperOS Launcher (com.miui.home) to
- * intercept the icon loading pipeline, plus 3 launch/back-home animation
- * hooks that keep the mono icons uniformly scaled during the window
- * animation (Phase 3.18-E: diagnostic MonochromeUtils hooks 1–4 live in
- * [DebugHooks], default off). All hooks use the official libxposed
- * interceptor-chain API.
- *
- * Pipeline (Phase 7): identity via [IdentityResolver], masks via the
- * unified [com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy]
- * (AOSP android15 monochrome pipeline), caches via IconDrawableCache /
- * IconColorCache / MonochromeCache.
- *
- * Single entry class. No legacy adapters. No IXposedHookLoadPackage.
- * Listed in [META-INF/xposed/java_init.list].
- */
+/** libxposed entry point for launcher and SystemUI icons. */
 class IconThemeHook : XposedModule() {
 
     private val stats = HookStats(TAG)
@@ -71,10 +55,8 @@ class IconThemeHook : XposedModule() {
     private var isLauncherMainProcess = false
     private var runtimeProcessName = ""
 
-    // Phase 3.11: Pixel-style icon color extraction（独立管线，不影响 mask 生成）
     private val colorExtractor = PixelStyleColorExtractor()
 
-    // Phase 3.18-B: cached reflection handles (per declaring class)
     @Volatile
     private var cachedItemIconsField: java.lang.reflect.Field? = null
 
@@ -101,9 +83,7 @@ class IconThemeHook : XposedModule() {
     @Volatile
     private var floatingLayerBackgroundField: java.lang.reflect.Field? = null
 
-    // ═══════════════════════════════════════════════════════════════
     // Bootstrap
-    // ═══════════════════════════════════════════════════════════════
 
     init {
         try {
@@ -112,9 +92,7 @@ class IconThemeHook : XposedModule() {
         } catch (_: Throwable) { /* never crash */ }
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // Lifecycle
-    // ═══════════════════════════════════════════════════════════════
 
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
         runtimeProcessName = param.processName
@@ -130,9 +108,6 @@ class IconThemeHook : XposedModule() {
 
     override fun onPackageLoaded(param: XposedModuleInterface.PackageLoadedParam) {
         val pkg = param.packageName
-        // Phase 11: the module now runs in two processes — the launcher (desktop /
-        // folders / recents) and SystemUI (notification app icons). Each gets its own
-        // hook set; neither installs the other's hooks.
         if (pkg != "com.miui.home" && pkg != "com.android.systemui") return
         if (pkg == "com.miui.home" && (!isLauncherMainProcess || !param.isFirstPackage)) return
 
@@ -142,8 +117,6 @@ class IconThemeHook : XposedModule() {
         ) return
 
         HookDiagnostics.start(this, pkg, runtimeProcessName)
-        // Phase 4.1: load configuration before installing hooks — a disabled
-        // module installs nothing and leaves the host process untouched.
         ConfigManager.initForHooks(this)
         if (pkg == "com.miui.home" && ConfigManager.isEnabled() &&
             !com.jerrey.monoicon.safety.LauncherSafetyNative.begin()) {
@@ -152,8 +125,7 @@ class IconThemeHook : XposedModule() {
             logw(TAG, "Startup safety blocked MonoIcon; launcher hooks will not be installed")
             return
         }
-        // Phase 5: initialize ThemeManager (reads theme_id from remote prefs)
-        ThemeManager.initForHooks(this)
+        ThemeManager.initForHooks()
         val enabled = ConfigManager.isEnabled()
         val cl = param.getDefaultClassLoader()
         logi(
@@ -184,10 +156,7 @@ class IconThemeHook : XposedModule() {
         installHooks(cl)
     }
 
-    /**
-     * SystemUI-only hook set (Phase 11): notification app icons + the guard that stops
-     * MIUI from re-styling our finished drawable. No launcher hook is installed here.
-     */
+    /** Protect themed notification icons from being styled a second time by MIUI. */
     private fun installSystemUiHooks(cl: ClassLoader) {
         HookRegistry.install("SystemUiNotificationIcons", required = false) {
             SystemUiIconHooks.install(this, cl)
@@ -200,17 +169,7 @@ class IconThemeHook : XposedModule() {
         logd(TAG) { HookRegistry.statusReport() }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook installation
-    // ═══════════════════════════════════════════════════════════════
-
     private fun installHooks(cl: ClassLoader) {
-        // Phase 3.18-E: diagnostic hooks 1–4 (MonochromeUtils) moved to
-        // DebugHooks — production default off.
-        DebugHooks.install(this, cl)
-
-        // Phase 4.0-C: HookRegistry — stable names, required/optional flags,
-        // availability reporting. Same protective install behavior as before.
         HookRegistry.install("DesktopIcon", required = true) { installSetIconDrawable(cl) }
         HookRegistry.install("LargeIconGeometry", required = false) {
             LauncherLargeIconHooks.install(this, cl)
@@ -221,47 +180,19 @@ class IconThemeHook : XposedModule() {
         HookRegistry.install("FolderIdentity", required = true) { installSetViewDrawable(cl) }
         // Kotlin synthetic lambda name — fragile across launcher builds → optional
         HookRegistry.install("FolderIdentity1x1", required = false) { installSetViewDrawable1x1(cl) }
-        // Fix: prevent resetBackAnim from reverting the desktop icon to the
-        // original colored icon (lambda$new$5 re-sets it from ShortcutInfo).
         HookRegistry.install("ResetBackAnim", required = true) { installResetBackAnim(cl) }
-        // Fix: mark bitmaps produced from our monochrome drawable so the
-        // launch-animation render paths can recognize them.
         HookRegistry.install("DrawableToBitmap", required = false) { installDrawableToBitmapHook(cl) }
-        // Fix: classic (non-SfAnim) launch path — force uniform scaling instead
-        // of the CLAMP shader branch when the animated icon is MonoIcon's.
         HookRegistry.install("DrawBackgroundUniform", required = false) { installDrawBackgroundHook(cl) }
-        // Fix: SfAnim layer launch path — disable HMatchVTopExtend (non-uniform
-        // vertical stretch) for MonoIcon layers. Core fix for folder-preview /
-        // desktop launches under the default icon theme.
         HookRegistry.install("LayerIconClamp", required = true) { installFloatingIconLayerClampHook(cl) }
-        // Fix: skip FloatingIconUtils.fillDrawable's bitmap + JNI preprocessing
-        // for MonoIcon drawables (root cause of the remaining stretch — see
-        // installFillDrawableSkipJniHook).
         HookRegistry.install("FillDrawableSkipJni", required = true) { installFillDrawableSkipJniHook(cl) }
-        // Phase 9: circle icon shape — hijack MIUI's icon config/mask so icons
-        // become circular without an MTZ theme (all hooks optional/pass-through
-        // while the circle_icons toggle is off).
         CircleIconHooks.install(this, cl)
-        // Phase 10: recents task icons — same themed drawable as the desktop.
         HookRegistry.install("RecentsIcon", required = false) { installRecentsIcon(cl) }
 
         logi(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
         logd(TAG) { HookRegistry.statusReport() }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 5: ShortcutIcon.setIconDrawable(Drawable, Bitmap)
-    //
-    // Phase 2 架构调整后的唯一主入口：getMonochrome() 在 HyperOS 桌面
-    // 图标加载中从不被调用（桌面图标是 FancyDrawable/BitmapDrawable，
-    // 不走 AdaptiveIconDrawable 分支）。setIconDrawable 是每个图标
-    // 显示时必定调用的方法，因此在拦截器中把 drawable 替换为生成的
-    // monochrome 版本。
-    //
-    // packageName 通过反射 ShortcutIcon.getShortcutInfo().getPackageName()
-    // 获取（链上已有：thisObject → getShortcutInfo → getPackageName）。
-    // ═══════════════════════════════════════════════════════════════
-
+    // The launcher binds non-adaptive icons here without calling getMonochrome().
     private fun installSetIconDrawable(cl: ClassLoader) {
         val method = cl.loadClass("com.miui.home.launcher.ShortcutIcon")
             .getDeclaredMethod("setIconDrawable", Drawable::class.java, Bitmap::class.java)
@@ -270,13 +201,10 @@ class IconThemeHook : XposedModule() {
         HookRegistry.intercept(this, method) { chain: Chain ->
                 val start = System.nanoTime()
 
-                // Phase 4.1: runtime switch — disabled = original launcher behavior
                 if (!ConfigManager.isEnabled()) return@intercept chain.proceed()
 
-                // Phase 4.0-B: lazy package-change receiver registration
                 ensurePackageChangeReceiver(chain.thisObject)
 
-                // Phase 2.7: 生成逻辑整体 try/catch，任何异常回落原始 drawable
                 val generated = try {
                     processIconReplacement(chain)
                 } catch (t: Throwable) {
@@ -298,19 +226,11 @@ class IconThemeHook : XposedModule() {
                     chain.proceed()
                 }
                 val elapsed = (System.nanoTime() - start) / 1_000_000L
-                // Phase 2.7: 降噪 — 仅记录替换与否，完整描述交给 HookStats 统计
                 logd(TAG) { "[setIconDrawable] replaced=${generated != null} cost=${elapsed}ms" }
                 stats.record("setIconDrawable", elapsed)
                 result
             }
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 6: FolderPreviewIconView.refreshIconDrawable(Drawable)
-    //
-    // Phase 3.10: 直接替换参数 → chain.proceed(replacement)
-    // ═══════════════════════════════════════════════════════════════
 
     private fun installFolderSetImageDrawable(cl: ClassLoader) {
         val method = cl.loadClass("com.miui.home.folder.FolderPreviewIconView")
@@ -321,13 +241,6 @@ class IconThemeHook : XposedModule() {
                 processFolderIcon(chain, "Folder6", "folderSetImageDrawable")
             }
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 8: FolderIconPreviewContainer1X1$PreviewIconView.refreshIconDrawable
-    //
-    // 小文件夹预览（1x1 容器内的 PreviewIconView）。
-    // 与 FolderPreviewIconView 共用相同的处理管线。
-    // ═══════════════════════════════════════════════════════════════
 
     private fun installFolderSmallIconDrawable(cl: ClassLoader) {
         val method = cl.loadClass(
@@ -340,7 +253,6 @@ class IconThemeHook : XposedModule() {
             }
     }
 
-    // Phase 4.0-B: package change receiver (lazy, one-time registration)
     private val packageReceiverLock = Any()
     @Volatile
     private var packageReceiverRegistered = false
@@ -349,7 +261,6 @@ class IconThemeHook : XposedModule() {
      * Lazily registers [PackageChangeReceiver] using the first available
      * view context. No context exists at onPackageLoaded time, so the
      * registration piggybacks on the first view-based hook invocation.
-     * Silent no-op when the hook target is not a View (e.g. Hook 7).
      */
     private fun ensurePackageChangeReceiver(view: Any?) {
         if (packageReceiverRegistered) return
@@ -404,43 +315,20 @@ class IconThemeHook : XposedModule() {
         }
     }
 
-    /**
-     * Shared folder preview processing for Hook 6 (FolderPreviewIconView)
-     * and Hook 8 (FolderIconPreviewContainer1X1$PreviewIconView).
-     *
-     * Phase 3.18-A: extracted from the two identical intercept bodies.
-     * - identity resolution order: mBuddyInfo → drawable constantState → viewIdentityMap.remove
-     * - Phase 6.5: the drawable arrives unchanged from Hooks 9/10
-     *   (LayerAdaptiveIconDrawable, same as the desktop path), so folder
-     *   masks now come from the SAME AospMonochromeMaskStrategy pipeline
-     *   as the MonoIcon-processed desktop icon.
-     * - already-mono inputs (recycled view re-binds) pass through untouched.
-     * - null-safe passthrough on failure.
-     *
-     * @param logPrefix Log tag prefix for debug output ("Folder6" / "Folder8").
-     * @param statsName HookStats entry name; null disables stats recording (Hook 8).
-     */
+    /** Both folder sizes share the desktop mask pipeline. A null [statsName] disables timing. */
     private fun processFolderIcon(chain: Chain, logPrefix: String, statsName: String?): Any? {
         val start = if (statsName != null) System.nanoTime() else 0L
         val tMs = relMs()
         val viewHash = System.identityHashCode(chain.thisObject)
 
-        // Phase 4.1: runtime switch — disabled = original launcher behavior
         if (!ConfigManager.isEnabled()) return chain.proceed()
 
-        // Phase 4.0-B: lazy package-change receiver registration
         ensurePackageChangeReceiver(chain.thisObject)
 
         try {
             val d = chain.getArg(0) as? Drawable
 
-            // Fix (Phase 3.17-class regression, Phase 6.5): recycled
-            // folder-preview views re-bind with the ColoredMonochromeDrawable
-            // we installed on the previous pass. Re-processing an
-            // already-monochrome icon collapses it (the luminance mask of a
-            // mono glyph is ~0 alpha → invisible folder icons, e.g.
-            // googlequicksearchbox / kernelsu). Keep the existing
-            // replacement unchanged — the view already shows the correct icon.
+            // Recycled views may already hold a themed icon. Extracting its mask again can erase the glyph.
             if (isMonoAnimationDrawable(d)) {
                 logd(TAG_FOLDER) {
                     "[${logPrefix}Keep] t=$tMs vh=@${Integer.toHexString(viewHash)} " +
@@ -449,7 +337,6 @@ class IconThemeHook : XposedModule() {
                 return chain.proceed()
             }
 
-            // Phase 3.17: try mBuddyInfo → drawable constantState → viewIdentityMap (from Hook 9/10)
             val identity = IdentityResolver.resolveView(chain.thisObject)
                 ?: d?.let { IdentityResolver.resolveDrawable(it) }
                 ?: IdentityResolver.consumeView(viewHash)
@@ -500,26 +387,7 @@ class IconThemeHook : XposedModule() {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 9: BaseFolderIconPreviewContainer2X2.setViewDrawable
-    //
-    // Phase 3.17: identity pre-resolution for the folder preview lifecycle.
-    // setViewDrawable receives IShortcutInfo BEFORE calling setImageDrawable,
-    // but the internal sequence is:
-    //   1. drawable.setColorFilter(iShortcutInfo.getColorFilter())
-    //   2. folderPreviewIconView.setImageDrawable(drawable)  ← our hook 6/8 fires
-    //   3. folderPreviewIconView.setMBuddyInfo(iShortcutInfo)
-    //
-    // Phase 6.5: this hook now ONLY binds view→identity (the timing bridge
-    // for Hook 6/8) and passes the drawable through unchanged. Previously it
-    // swapped in the raw APK AdaptiveIconDrawable, which made the folder mask
-    // pipeline diverge from the desktop one (native monochrome layers, no
-    // launcher icon mask → square / washed-out / inconsistent folder icons).
-    // With the pass-through, folder and desktop consume the SAME
-    // LayerAdaptiveIconDrawable through the SAME AospMonochromeMaskStrategy,
-    // so folder previews match the MonoIcon-processed desktop icon.
-    // ═══════════════════════════════════════════════════════════════
-
+    // setViewDrawable binds the drawable before setting mBuddyInfo. Save the identity for that first bind.
     private fun installSetViewDrawable(cl: ClassLoader) {
         val iShortcutInfoClass = cl.loadClass("com.miui.home.data.IShortcutInfo")
         val folderPreviewIconViewClass = cl.loadClass("com.miui.home.folder.FolderPreviewIconView")
@@ -533,19 +401,14 @@ class IconThemeHook : XposedModule() {
         HookRegistry.intercept(this, method) { chain: Chain ->
                 val tMs = relMs()
 
-                // Phase 4.1: runtime switch — disabled = original launcher behavior
                 if (!ConfigManager.isEnabled()) return@intercept chain.proceed()
 
                 try {
-                    // Phase 4.0-B: lazy package-change receiver registration
                     ensurePackageChangeReceiver(chain.thisObject)
 
                     val si = chain.getArg(0)  // IShortcutInfo
                     val identity = IdentityResolver.resolveShortcutInfo(si)
 
-                    // Phase 3.17: store identity for Hook 6/8 to find before
-                    // setMBuddyInfo runs. Drawable is passed through untouched
-                    // (Phase 6.5: unified desktop/folder mask pipeline).
                     val view = chain.getArg(1)
                     if (view != null && identity != null) {
                         IdentityResolver.bindView(System.identityHashCode(view), identity)
@@ -565,25 +428,7 @@ class IconThemeHook : XposedModule() {
             }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 10: FolderIconPreviewContainer1X1.loadItemIcons$lambda$0
-    //
-    // Phase 3.17: 1x1 (small folder) equivalent of Hook 9.
-    // The 1x1 container does NOT use setViewDrawable — it calls
-    // refreshIconDrawable directly on PreviewIconView items.
-    // loadItemIcons$lambda$0 is the Kotlin synthetic that receives
-    // IShortcutInfo (identity) + Drawable before refreshIconDrawable.
-    //
-    // Phase 6.5: identity binding only, drawable passes through unchanged —
-    // same unified desktop/folder pipeline as Hook 9.
-    //
-    // Signature: (IShortcutInfo, FolderIconPreviewContainer1X1, int, Drawable)
-    //   arg 0 = IShortcutInfo → identity source
-    //   arg 1 = container → to access mItemIcons[i]
-    //   arg 2 = index i
-    //   arg 3 = Drawable (passed through)
-    // ═══════════════════════════════════════════════════════════════
-
+    // Small folders bypass setViewDrawable. The synthetic callback exposes both the shortcut and its view index.
     private fun installSetViewDrawable1x1(cl: ClassLoader) {
         val iShortcutInfoClass = cl.loadClass("com.miui.home.data.IShortcutInfo")
         val containerClass = cl.loadClass("com.miui.home.folder.FolderIconPreviewContainer1X1")
@@ -596,11 +441,9 @@ class IconThemeHook : XposedModule() {
         HookRegistry.intercept(this, method) { chain: Chain ->
                 val tMs = relMs()
 
-                // Phase 4.1: runtime switch — disabled = original launcher behavior
                 if (!ConfigManager.isEnabled()) return@intercept chain.proceed()
 
                 try {
-                    // Phase 4.0-B: lazy package-change receiver registration
                     ensurePackageChangeReceiver(chain.thisObject)
 
                     val si = chain.getArg(0)  // IShortcutInfo
@@ -608,9 +451,6 @@ class IconThemeHook : XposedModule() {
                     val idx = chain.getArg(2) as? Int ?: 0
                     val identity = IdentityResolver.resolveShortcutInfo(si)
 
-                    // Phase 3.17: bind the target PreviewIconView's identity
-                    // for Hook 8; the drawable passes through unchanged
-                    // (Phase 6.5: unified desktop/folder mask pipeline).
                     try {
                         val itemIconsField = cachedItemIconsField ?: run {
                             containerClass.getDeclaredField("mItemIcons").also {
@@ -642,19 +482,7 @@ class IconThemeHook : XposedModule() {
             }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook: ShortcutIcon.resetBackAnim — prevent the "revert to colored"
-    //
-    // resetBackAnim's non-adaptive branch posts a runnable that re-sets the
-    // icon drawable from ShortcutInfo.getIconDrawable() — the ORIGINAL colored
-    // icon (see ShortcutIcon.lambda$new$5). It bypasses setIconDrawable (our
-    // Hook 5) via setOriginalDrawableAndRoundedDrawable when the icon is
-    // invisible. Skip resetBackAnim while our ColoredMonochromeDrawable is
-    // installed so the icon stays monochrome after the back-home animation.
-    // (Fixes: launching the same app repeatedly then exiting made the desktop
-    // icon revert to the app's original colored icon.)
-    // ═══════════════════════════════════════════════════════════════
-
+    // resetBackAnim can restore the original colored icon directly, bypassing setIconDrawable.
     private fun installResetBackAnim(cl: ClassLoader) {
         val method = cl.loadClass("com.miui.home.launcher.ShortcutIcon")
             .getDeclaredMethod("resetBackAnim")
@@ -674,47 +502,8 @@ class IconThemeHook : XposedModule() {
             }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Launch / back-home animation fixes (default-theme stretch)
-    //
-    // Root cause (verified against the decompiled launcher 7.00.00.2259,
-    // outer_res/res_apk_decoded/original):
-    //
-    // With the DEFAULT icon theme `DeviceConfigs.isDefaultMiuiIcon()` is
-    // true, so for non-adaptive drawables (our ColoredMonochromeDrawable)
-    // the launcher enables its "clamp/extend" branches:
-    //
-    // 1. SfAnim surface path — `FloatingIconLayer2.createLayerSurface()`
-    //    calls `getMIsClamp()`, which returns true under the default theme
-    //    (target.isCrop() defaults to true). `setupStretchType()` then
-    //    selects `StretchType.HMatchVTopExtend` for the BACKGROUND layer,
-    //    and `setMatrixAndClip()` scales the square icon surface
-    //    NON-uniformly into the tall app-window rect via
-    //    `Matrix.setRectToRect(..., Matrix.ScaleToFit.START)` — the mono
-    //    glyph is vertically stretched to the full window height during
-    //    the launch animation. Custom icon themes return false from
-    //    `getMIsClamp()` and take the uniform `VMatchHCenter` branch,
-    //    which is exactly why custom themes render correctly.
-    //
-    // 2. Classic view path — `FloatingIconView2` / `FloatingIconAnimHelper`
-    //    take the CLAMP `BitmapShader` branch (`extendImage`) under the
-    //    default theme instead of `cuttingImage` (uniform scale by width,
-    //    the branch custom-theme icons take via isCrop()==false). Note that
-    //    `centerImage` (uniform by height) would fill the whole tall window
-    //    rect and visually reads as a vertical stretch, so the hook below
-    //    forces mIsCutting=true instead.
-    //
-    // 3. Verified on device (bitmap dumps): the real corruption is earlier —
-    //    `FloatingIconUtils.fillDrawable` converts our drawable to a bitmap
-    //    and `JNIHelper.processBitmap` stretches the glyph vertically INSIDE
-    //    that bitmap under the default theme. `FillDrawableSkipJni` returns
-    //    our drawable directly so the conversion/JNI never runs (same path
-    //    custom themes take via isNotFill).
-    //
-    // The hooks below force the same branches that custom themes use,
-    // whenever the animated icon is a MonoIcon drawable/bitmap.
-    // ═══════════════════════════════════════════════════════════════
-
+    // For themed icons, skip fillDrawable preprocessing and the default theme’s stretch paths.
+    // Both the surface and the classic animation must scale the glyph uniformly.
     private fun installDrawableToBitmapHook(cl: ClassLoader) {
         val method = cl.loadClass("com.miui.home.launcher.anim.util.FloatingIconAnimHelper")
             .getDeclaredMethod("drawableToBitmap", Drawable::class.java, Integer.TYPE, Integer.TYPE)
@@ -871,12 +660,7 @@ class IconThemeHook : XposedModule() {
         return false
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 7: IconProvider.getActivityIcon(LauncherActivityInfo)
-    //
-    // Capture the activity's APK resource during icon loading. OEM icon
-    // getters can return a theme override even before this provider runs.
-    // ═══════════════════════════════════════════════════════════════
+    // OEM icon getters may already return theme overrides. Capture the activity’s APK resource here.
 
     private fun installGetActivityIcon(cl: ClassLoader) {
         val providerClass = cl.loadClass("com.miui.home.icon.IconProvider")
@@ -887,7 +671,6 @@ class IconThemeHook : XposedModule() {
         deoptimize(method)
 
         HookRegistry.intercept(this, method) { chain: Chain ->
-                // Phase 4.1: runtime switch — disabled = original launcher behavior
                 if (!ConfigManager.isEnabled()) return@intercept chain.proceed()
 
                 val info = chain.getArg(0) as? LauncherActivityInfo
@@ -917,10 +700,6 @@ class IconThemeHook : XposedModule() {
                 chain.proceed()
             }
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    // Phase 3.15: 早期颜色提取（IconProvider 加载阶段）
-    // ═══════════════════════════════════════════════════════════════
 
     /**
      * 从刚加载完成的图标 drawable 中提取代表色并存入 [IconColorCache]。
@@ -987,13 +766,9 @@ class IconThemeHook : XposedModule() {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Phase 3.16: Mask input diagnostics
-    // ═══════════════════════════════════════════════════════════════
-
     /** 记录生成的 mask bitmap 质量信息。 */
     private fun diagMaskRender(mask: Bitmap, identity: String, source: Int) {
-        // Phase 3.18-A: 诊断采样成本较高，日志关闭时整体跳过
+        // Avoid sampling pixels when diagnostics are disabled.
         if (!LogcatLogger.isDebugEnabled) return
         val w = mask.width
         val h = mask.height
@@ -1027,13 +802,13 @@ class IconThemeHook : XposedModule() {
         val center = mask.getPixel(w / 2, h / 2)
         val corner = mask.getPixel(0, 0)
         val srcLabel = when (source) {
-            SOURCE_NATIVE -> "NATIVE"
-            SOURCE_FOREGROUND -> "FOREGROUND"
-            SOURCE_AOSP_ADAPTIVE -> "AOSP_ADAPTIVE"
-            SOURCE_AOSP_ADAPTIVE_SILHOUETTE -> "AOSP_ADAPTIVE_SILHOUETTE"
-            SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
-            SOURCE_LAWNICONS -> "LAWNICONS"
-            com.jerrey.monoicon.theme.mask.MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
+            MaskStrategy.SOURCE_NATIVE -> "NATIVE"
+            MaskStrategy.SOURCE_FOREGROUND -> "FOREGROUND"
+            MaskStrategy.SOURCE_AOSP_ADAPTIVE -> "AOSP_ADAPTIVE"
+            MaskStrategy.SOURCE_AOSP_ADAPTIVE_SILHOUETTE -> "AOSP_ADAPTIVE_SILHOUETTE"
+            MaskStrategy.SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
+            MaskStrategy.SOURCE_LAWNICONS -> "LAWNICONS"
+            MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
             else -> "LUMA"
         }
         logd(TAG_MASK,
@@ -1047,7 +822,7 @@ class IconThemeHook : XposedModule() {
 
     /** 记录进入 mask 生成管线的 drawable 结构信息。 */
     private fun diagMaskInput(drawable: Drawable, identity: String) {
-        // Phase 3.18-A: 诊断反射成本较高，日志关闭时整体跳过
+        // Avoid reflective lookups when diagnostics are disabled.
         if (!LogcatLogger.isDebugEnabled) return
         try {
             val cls = drawable.javaClass.name
@@ -1095,10 +870,7 @@ class IconThemeHook : XposedModule() {
     private fun processIconReplacement(chain: Chain): Drawable? {
         val d = chain.getArg(0) as? Drawable ?: return null
 
-        // Fix (Phase 6.5): some launcher re-set flows pass back the
-        // ColoredMonochromeDrawable we installed earlier. Re-generating a
-        // mask from a finished drawable or its marked bitmap degrades it;
-        // keep the existing replacement unchanged (same as the folder path).
+        // A rebind can pass back our finished drawable or its bitmap. Reuse it to preserve the mask.
         if (isMonoAnimationDrawable(d)) {
             logd(TAG, "[setIconDrawable] already mono → keep existing replacement")
             return null
@@ -1122,46 +894,20 @@ class IconThemeHook : XposedModule() {
             return LauncherIconRenderer.buildCaptured(request, raw)?.drawable
         }
 
-        // Phase 3.16: Mask quality diagnostics — log drawable structure before conversion
         diagMaskInput(d, identity)
 
         // Layer color extraction is diagnostic only, just like the raw capture above.
         if (LogcatLogger.isDebugEnabled) extractOriginalIconColor(d, identity)
 
         // Generate the mask and wallpaper-derived colors together.
-        // Phase 10: shared builder — recents (Hook 11) renders identically.
         val themed = ThemedIconBuilder.build(d, identity) ?: return null
 
-        // Phase 3.16: log mask bitmap quality
         diagMaskRender(themed.mask, identity, themed.source)
         return themed.drawable
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Hook 11: recents task icons (Phase 10)
-    //
-    // HyperOS recents loads its per-task icons through
-    // `com.android.systemui.shared.recents.model.IconLoader` (packaged inside
-    // the launcher APK), which composes MIUI icons via IconCustomizer — the
-    // reason the task switcher showed raw app icons that were merely clipped
-    // round by the Phase 9 shape hijack.
-    //
-    // Three points are needed, because MIUI has *two* ways to obtain an icon:
-    //  1. `IconLoader.getAndInvalidateIfModified()` / `getIcon()` return value —
-    //     consumed by `Task.setIconForTask()` (icon / cti1Icon / cti2Icon).
-    //  2. `TaskKeyLruCache.put()` — MIUI stores its *own* drawable inside those
-    //     methods (via `mTempCachingList` → `updateTempToCache()`), and
-    //     `RecentsTaskLoader.loadTaskData()` binds `task.icon` straight from the
-    //     cache (`mIconCache.getAndInvalidateIfModified(task.key)`, L266).
-    //     Without theming the write, that path kept showing the raw app icon.
-    // The cache is shared with thumbnails / labels / content descriptions, so
-    // only `Drawable` values are rewritten.
-    //
-    // Badge policy (Phase 10 decision C): the drawable is replaced
-    // unconditionally, so work-profile / dual-app badges are dropped — the same
-    // trade-off the desktop hook already makes.
-    // ═══════════════════════════════════════════════════════════════
-
+    // Recents reads icons from both IconLoader and the task cache. Theme both paths,
+    // restricting cache writes to drawables because the cache also stores labels and thumbnails.
     private fun installRecentsIcon(cl: ClassLoader) {
         val loaderClass = cl.loadClass("com.android.systemui.shared.recents.model.IconLoader")
         val cacheClass = cl.loadClass("com.android.systemui.shared.recents.model.TaskKeyLruCache")
@@ -1252,7 +998,6 @@ class IconThemeHook : XposedModule() {
         deoptimize(method)
 
         HookRegistry.intercept(this, method) { chain: Chain ->
-                // Phase 4.1: master switch — disabled = untouched recents
                 if (!ConfigManager.isEnabled()) return@intercept chain.proceed()
 
                 val start = System.nanoTime()
@@ -1281,11 +1026,6 @@ class IconThemeHook : XposedModule() {
                 themed.drawable
             }
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    // ═══════════════════════════════════════════════════════════════
-    // Phase 3.14: 从 LayerAdaptiveIconDrawable 背景层提取原始色彩
-    // ═══════════════════════════════════════════════════════════════
 
     /**
      * 当背景层为透明 ColorDrawable（monochrome 模式覆盖）时，
@@ -1414,7 +1154,6 @@ class IconThemeHook : XposedModule() {
      */
     private fun extractOriginalIconColor(drawable: Drawable, identity: String) {
         try {
-            // Phase 3.15 优先: 检查早期提取缓存
             val cachedColor = IconColorCache.get(identity)
             if (cachedColor != null) {
                 logd(TAG_COLOR,
@@ -1423,7 +1162,6 @@ class IconThemeHook : XposedModule() {
                 return
             }
 
-            // Phase 3.14: 从 LayerAdaptiveIconDrawable 背景层提取
             val layerColor = extractLayerAdaptiveColor(drawable, identity)
             if (layerColor != null) return
 
@@ -1470,21 +1208,7 @@ class IconThemeHook : XposedModule() {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // Utility
-    // ═══════════════════════════════════════════════════════════════
-
     companion object {
-        // Phase 3 source constants (synced with MaskStrategy / MonochromeCache)
-        const val SOURCE_NATIVE = 1
-        const val SOURCE_FOREGROUND = 2
-        const val SOURCE_LUMINANCE = 3
-        const val SOURCE_AOSP_ADAPTIVE = 4
-        const val SOURCE_AOSP_LEGACY = 5
-        const val SOURCE_AOSP_ADAPTIVE_SILHOUETTE = 6
-        const val SOURCE_LAWNICONS = 7
-
-        // Phase 3.14: HyperOS LayerAdaptiveIconDrawable 全限定类名
         const val LAYER_ADAPTIVE_CLASS = "com.miui.home.common.drawable.LayerAdaptiveIconDrawable"
     }
 }

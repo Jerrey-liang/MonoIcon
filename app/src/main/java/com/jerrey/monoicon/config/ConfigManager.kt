@@ -26,8 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /**
- * Runtime configuration bridge between the settings UI and the hook runtime
- * (Phase 4.1).
+ * Shares runtime configuration between the settings UI and the hook processes.
  *
  * ## Process model
  * The settings UI runs in the module's own process; the hooks run inside the
@@ -89,8 +88,6 @@ object ConfigManager {
 
     /** Launcher-side refresh cadence (ms). */
     private const val REFRESH_INTERVAL_MS = 1_000L
-
-    // ── UI process side (module's own process) ────────────────────────
 
     private val mutableServiceState = MutableStateFlow<XposedService?>(null)
     @Volatile private var uiWallpaperColorSettings = WallpaperColorSettings()
@@ -375,8 +372,6 @@ object ConfigManager {
             else -> this
         }
 
-    // ── UI language (Phase 13) ────────────────────────────────────────
-
     /**
      * Reads the UI language **directly from the module shared preferences**.
      *
@@ -418,8 +413,6 @@ object ConfigManager {
     /** Writes the toggle via the framework remote preferences. Falls back to module shared prefs. */
     fun setEnabled(enabled: Boolean) = writeUiPreference(KEY_ENABLED, enabled)
 
-    // ── Launcher (hook) process side ──────────────────────────────────
-
     @Volatile
     private var remotePrefsProvider: (() -> SharedPreferences?)? = null
     private val cachedEnabled = AtomicBoolean(true)
@@ -439,7 +432,6 @@ object ConfigManager {
     @Volatile private var cachedIconSourceSettings = IconSourceSettings()
     private val lastIconOverridesRefreshMs = AtomicLong(0L)
 
-    // ── Circle icon shape toggle (Phase 9) ─────────────────────────────
     // Default OFF: the shape feature changes the desktop look globally, so it
     // stays opt-in and the code is a no-op until the user enables it.
     private val cachedCircleIconsEnabled = AtomicBoolean(false)
@@ -528,8 +520,6 @@ object ConfigManager {
         cachedEnabled.get()
     }
 
-    // ── Theme ID (Phase 5) ─────────────────────────────────────────────
-
     /** Launcher side: reads the persisted theme ID (defaults to pixel_default). */
     fun getThemeId(): String = try {
         val provider = remotePrefsProvider
@@ -544,8 +534,6 @@ object ConfigManager {
 
     /** Writes the theme ID via the framework remote preferences. */
     fun setThemeId(themeId: String) = writeUiPreference(KEY_THEME_ID, themeId)
-
-    // ── Material Dynamic Color Variant ────────────────────────────────
 
     /** Launcher side: reads the selected Google 2025 Variant. */
     fun getVariantId(): String = try {
@@ -732,8 +720,6 @@ object ConfigManager {
         }
     }
 
-    // ── Circle icon shape toggle (Phase 9) ────────────────────────────
-
     /**
      * Launcher side: whether icons are rendered with the circular silhouette
      * (MIUI `IconCustomizer` config hijack + MonoIcon drawable clip), without
@@ -881,16 +867,11 @@ object ConfigManager {
         cachedIconRoundness.get() to cachedIconSize.get()
     }
 
-    /** UI side: reads the circle-icon toggle (falls back to shared prefs). */
-    fun isCircleIconsEnabledFromUi(): Boolean = getIconRoundnessPercentFromUi() == 100
-
     /** Persists the circle-icon toggle via the framework remote preferences. */
     fun setCircleIconsEnabled(enabled: Boolean) {
         writeUiPreference(KEY_CIRCLE_ICONS, enabled)
         if (readUiInt(KEY_ICON_ROUNDNESS, -1) >= 0) setIconRoundnessPercent(if (enabled) 100 else 0)
     }
-
-    // ── Notification app icons (always enabled with the module) ─────
 
     /**
      * Notification app icons always use MonoIcon while the module is enabled.

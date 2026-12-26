@@ -32,27 +32,24 @@ class GeneratedMaskInstrumentedTest {
     fun artworkInBackgroundLayerKeepsWhiteMotifWithEmptyOrMissingForeground() {
         val resources = Resources.getSystem()
         val original = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
-            // Bright colored surroundings and dark ink trigger the old edge
-            // inversion, even though the opaque white center is real artwork.
+            // White pixels inside the dark outline are opaque artwork.
             eraseColor(Color.rgb(128, 200, 255))
             Canvas(this).drawRect(22f, 22f, 42f, 42f, Paint().apply { color = Color.BLACK })
             Canvas(this).drawRect(25f, 25f, 39f, 39f, Paint().apply { color = Color.WHITE })
         }
         try {
             for (foreground in listOf<Drawable?>(null, ColorDrawable(Color.TRANSPARENT))) {
-                for (ratio in listOf(0f, 1f)) {
-                    val adaptive = AdaptiveIconDrawable(BitmapDrawable(resources, original), foreground)
-                    val mask = AospMonochromeFactory.wrap(adaptive, 64, borderRatio = ratio)
-                    assertNotNull(mask)
-                    try {
-                        assertEquals(Bitmap.Config.ARGB_8888, mask!!.config)
-                        assertTrue("white artwork in the background must stay opaque", Color.alpha(mask.getPixel(32, 32)) > 220)
-                        assertTrue("ink surrounding white artwork retains coverage", Color.alpha(mask.getPixel(19, 32)) > 220)
-                        assertTrue("white and ink differ in tone, not coverage",
-                            Color.red(mask.getPixel(32, 32)) - Color.red(mask.getPixel(19, 32)) > 180)
-                    } finally {
-                        mask?.recycle()
-                    }
+                val adaptive = AdaptiveIconDrawable(BitmapDrawable(resources, original), foreground)
+                val mask = AospMonochromeFactory.wrap(adaptive, 64)
+                assertNotNull(mask)
+                try {
+                    assertEquals(Bitmap.Config.ARGB_8888, mask!!.config)
+                    assertTrue("white artwork in the background must stay opaque", Color.alpha(mask.getPixel(32, 32)) > 220)
+                    assertTrue("ink surrounding white artwork retains coverage", Color.alpha(mask.getPixel(19, 32)) > 220)
+                    assertTrue("white and ink differ in tone, not coverage",
+                        Color.red(mask.getPixel(32, 32)) - Color.red(mask.getPixel(19, 32)) > 180)
+                } finally {
+                    mask?.recycle()
                 }
             }
         } finally {
@@ -99,7 +96,7 @@ class GeneratedMaskInstrumentedTest {
             setPixel(0, 0, Color.TRANSPARENT)
             for (y in 1 until height) setPixel(1, y, Color.argb(y * 8, 128, 128, 128))
         }
-        val mask = LabMonochromeExtractor.extractFromBitmap(original, -0.5, borderRatio = 0f)
+        val mask = LabMonochromeExtractor.extractFromBitmap(original)
         assertNotNull(mask)
         try {
             assertEquals(31, mask!!.width)
@@ -127,7 +124,7 @@ class GeneratedMaskInstrumentedTest {
         val adaptive = AdaptiveIconDrawable(background, foreground)
         val oldForeground = Rect(foreground.bounds)
         val oldBackground = Rect(background.bounds)
-        AospMonochromeFactory.wrap(adaptive, 63, borderRatio = 0.5f)?.recycle()
+        AospMonochromeFactory.wrap(adaptive, 63)?.recycle()
         assertEquals(oldForeground, foreground.bounds)
         assertEquals(oldBackground, background.bounds)
     }

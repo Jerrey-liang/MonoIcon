@@ -25,7 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Circle icon shape tests (Phase 9).
+ * Circle icon shape tests.
  *
  * Covers the two halves of the feature:
  * - geometry — the MIUI-facing mask path must stay full-bleed (it keeps
@@ -48,8 +48,6 @@ class CircleIconShapeInstrumentedTest {
         )
         assertFalse(MiuiIconShapeCompat.isBypassed())
     }
-
-    // ── Geometry ───────────────────────────────────────────────────────
 
     @Test
     fun circleMaskPathIsFullBleed() {
@@ -84,8 +82,6 @@ class CircleIconShapeInstrumentedTest {
         assertNull(CircleIconShape.clipPath(IconShape.CIRCLE, Rect(0, 0, 0, 0)))
     }
 
-    // ── MIUI config bridge ────────────────────────────────────────────
-
     @Test
     fun injectMaskWritesFieldOnStub() {
         val stub = StubIconConfig()
@@ -107,8 +103,8 @@ class CircleIconShapeInstrumentedTest {
 
     @Test
     fun circleMaskCopyIsCircularAndFresh() {
-        val first = MiuiIconShapeCompat.circleMaskCopy(192)
-        val second = MiuiIconShapeCompat.circleMaskCopy(192)
+        val first = MiuiIconShapeCompat.maskCopy(192, 100)
+        val second = MiuiIconShapeCompat.maskCopy(192, 100)
         assertTrue("bitmap available", first != null && second != null)
         assertNotSame("each caller gets its own copy", first, second)
 
@@ -156,8 +152,6 @@ class CircleIconShapeInstrumentedTest {
             .apply { isAccessible = true }
         assertEquals(CircleIconShape.MASK_PATH_DATA, field.get(config))
     }
-
-    // ── Renderer ──────────────────────────────────────────────────────
 
     @Test
     fun aospNormalizationScaleMatchesIconNormalizer() {

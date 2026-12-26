@@ -6,26 +6,7 @@ import android.os.UserHandle
 import com.jerrey.monoicon.logging.loge
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Unified identity resolution for the MonoIcon hook pipeline (Phase 3.18-B).
- *
- * Replaces the four ad-hoc resolvers previously embedded in IconThemeHook
- * (resolveIdentity / resolveIdentityFromShortcutInfo / resolveFolderIconIdentity /
- * extractIdentityFromDrawable) plus the viewIdentityMap timing bridge.
- *
- * ## Behavior contract (preserved from Phase 3.17)
- * - Identity string format: `"pkg/cls"` (package + full class name),
- *   falling back to `"pkg"` where the class is unavailable.
- * - [resolve] never returns null — unresolvable targets resolve to the
- *   literal `"unknown"` (icons with unknown identity are still replaced and
- *   cached under `"unknown|WxH@fp|src"`, matching Phase 3.17 exactly).
- * - [consumeView] removes the mapping on read — one-shot timing bridge
- *   (was `viewIdentityMap.remove(viewHash)`).
- * - All reflection Method/Field handles are resolved once per class and
- *   cached; no per-call getMethod/getDeclaredField/getDeclaredFields.
- *
- * Reflection caches are concurrent. FolderViewBindings serializes its own updates.
- */
+/** Resolves launcher identities as package/class, package alone, or "unknown" when unavailable. */
 object IdentityResolver {
 
     private const val TAG = "MonoIcon.Identity"
@@ -35,7 +16,6 @@ object IdentityResolver {
 
     data class LauncherIdentity(val component: String, val user: UserHandle)
 
-    // ── Launcher bind accessors (Hook 5 hot path) ─────────────────────
     //
     // ShortcutIcon.setIconDrawable runs for every icon on every bind. The
     // [methodOf] cache removes the reflective getMethod call, but each lookup
@@ -93,14 +73,7 @@ object IdentityResolver {
         }
     }
 
-    // ── Timing bridge (was viewIdentityMap in IconThemeHook) ──────────
-    //
-    // Phase 4.0-A hardening: entries are consumed one-shot by Hooks 6/8,
-    // but views can be recycled without a consume (folder close, container
-    // recreation). Bounded capacity + TTL cleanup prevent unbounded growth
-    // and stale entries; the timing bridge no longer relies solely on
-    // Hook 6/8 consumption.
-
+    // Folder views can be recycled without consuming their bindings, so entries expire.
     private val views = FolderViewBindings(android.os.SystemClock::elapsedRealtime)
 
     fun bindView(viewHash: Int, identity: String) = views.bind(viewHash, identity)
@@ -108,10 +81,6 @@ object IdentityResolver {
     fun consumeView(viewHash: Int): String? = views.consume(viewHash)
 
     fun clearViews() = views.clear()
-
-    fun viewCount(): Int = views.size()
-
-    // ── Reflection handle caches (per declaring class) ────────────────
 
     /** Method handle cache keyed by `"ClassName#methodName"`. */
     private val methodCache = ConcurrentHashMap<String, java.lang.reflect.Method>()
@@ -158,7 +127,6 @@ object IdentityResolver {
 
     /**
      * Extracts `"pkg/cls"` from a ConstantState holding a ComponentName.
-     * Mirrors the Phase 3.17 fallback (extractIdentityFromDrawable) exactly.
      */
     private fun scanComponentField(cs: Any?): String? {
         if (cs == null) return null
@@ -172,12 +140,10 @@ object IdentityResolver {
         }
     }
 
-    // ── Public API ────────────────────────────────────────────────────
-
     /**
      * Resolves a hook target object (e.g. ShortcutIcon) to `"pkg/cls"`.
      *
-     * Priority (preserved from Phase 3.17):
+     * Priority:
      * 1. getShortcutInfo() → getComponentName() → `"pkg/cls"`
      * 2. getShortcutInfo() → getClassName() → class name
      * 3. getShortcutInfo() → getPackageName() → `"pkg"`
@@ -216,9 +182,9 @@ object IdentityResolver {
     }
 
     /**
-     * Resolves identity from an IShortcutInfo argument (Hooks 9/10).
+     * Resolves identity from an IShortcutInfo argument.
      *
-     * Priority (preserved from Phase 3.17):
+     * Priority:
      * 1. getPackageName() + getComponentName().getClassName() → `"pkg/cls"`
      * 2. getPackageName() only → `"pkg"`
      * 3. null if even the package name is unavailable
@@ -245,14 +211,13 @@ object IdentityResolver {
     }
 
     /**
-     * Resolves identity from a folder preview view (Hooks 6/8).
+     * Resolves identity from a folder preview view.
      *
-     * Priority (preserved from Phase 3.17):
+     * Priority:
      * 1. getMBuddyInfo() → getPackageName() + getIntent().getComponent().getClassName()
      * 2. getDrawable() → LayerAdaptiveIconDrawable constantState ComponentName
      *
-     * Returns null when neither tier succeeds (caller falls through to
-     * [consumeView] via the Hook 9/10 timing bridge).
+     * Returns null when the caller needs the pending [consumeView] binding.
      */
     fun resolveView(view: Any?): String? {
         if (view == null) return null
@@ -264,7 +229,7 @@ object IdentityResolver {
                 val pkg = methodOf(buddy.javaClass, "getPackageName")
                     ?.invoke(buddy) as? String
                 if (pkg != null) {
-                    // intent/component may be null → fall back to "pkg" (Phase 3.17)
+                    // intent/component may be null → fall back to "pkg"
                     val intent = methodOf(buddy.javaClass, "getIntent")?.invoke(buddy)
                     val component = intent?.let { methodOf(it.javaClass, "getComponent")?.invoke(it) }
                     val cls = component?.let {
@@ -287,11 +252,7 @@ object IdentityResolver {
         return null
     }
 
-    /**
-     * Extracts identity from a drawable's constantState (Phase 3.17
-     * extractIdentityFromDrawable — fallback tier 2b for the drawable
-     * argument passed to refreshIconDrawable).
-     */
+    /** Uses the drawable’s constant state when its view has no usable identity. */
     fun resolveDrawable(d: Drawable?): String? {
         if (d == null) return null
         return try {

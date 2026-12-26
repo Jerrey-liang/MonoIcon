@@ -50,7 +50,7 @@ class ModuleSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logi(TAG, "ModuleSettingsActivity onCreate (recreated=${savedInstanceState != null})")
-        // Phase 4.1: bind the module-process SharedPreferences so the UI
+        // Bind the module-process SharedPreferences so the UI
         // switch writes the same file the launcher hook process reads.
         ConfigManager.init(applicationContext)
         // The settings theme derives its seed from this engine, and the engine

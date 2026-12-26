@@ -14,18 +14,8 @@ import com.jerrey.monoicon.theme.render.IconAppearance
 import androidx.core.graphics.PathParser
 
 /**
- * MIUI `IconCustomizer` bridge for the circular icon shape (Phase 9).
- *
- * HyperOS derives the icon silhouette from
- * `ThemeResources.getSystem().getIconStream("transform_config.xml")`, parsed
- * by `IconCustomizer.loadIconConfig()` into `IconConfig.mConfigIconMask`, and
- * finally applied by `composeIconForDefaultIcon()`. Installing an MTZ theme is
- * therefore **not** required to change the shape: mutating the parsed config
- * in-process is enough (see [injectMask]).
- *
- * Every entry point here is failure-tolerant: a missing/renamed MIUI member,
- * an unexpected type or any other `Throwable` degrades to "no shape change"
- * and never propagates into MIUI's icon pipeline.
+ * Updates the icon mask parsed by HyperOS IconCustomizer. Missing or renamed
+ * framework members leave the system shape unchanged.
  */
 object MiuiIconShapeCompat {
 
@@ -37,9 +27,6 @@ object MiuiIconShapeCompat {
 
     /** Theme/mod-icon asset name whose bitmap is used as a `DST_IN` mask. */
     private const val NAME_THEME_MASK_PNG = "icon_mask.png"
-
-    /** Fallback mask edge when the replaced bitmap size is unknown. */
-    private const val FALLBACK_MASK_SIZE = 192
 
     private const val MIN_MASK_SIZE = 32
     private const val MAX_MASK_SIZE = 512
@@ -141,16 +128,7 @@ object MiuiIconShapeCompat {
     /** True for the theme/mod-icon mask asset used by `composeIcon()`. */
     fun isThemeMaskName(name: String?): Boolean = name == NAME_THEME_MASK_PNG
 
-    /**
-     * A fresh circular mask bitmap of [size] px (ARGB_8888, white inside /
-     * transparent outside), or null when the shape is bypassed.
-     *
-     * A copy is returned on purpose: MIUI may recycle or re-densify the bitmap
-     * it receives, so the cached source is never handed out directly.
-     */
-    fun circleMaskCopy(size: Int): Bitmap? = maskCopy(size, 100)
-
-    /** Copies a continuous rounded mask, with both size and radius in the cache identity. */
+    /** MIUI may recycle or change the density of its copy, so keep the cached bitmap private. */
     fun maskCopy(size: Int, roundnessPercent: Int): Bitmap? {
         if (bypassed) return null
         val edge = size.coerceIn(MIN_MASK_SIZE, MAX_MASK_SIZE)

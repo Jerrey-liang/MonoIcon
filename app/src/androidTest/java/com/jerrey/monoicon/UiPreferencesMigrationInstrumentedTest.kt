@@ -102,7 +102,6 @@ class UiPreferencesMigrationInstrumentedTest {
     }
 
     private fun assertAlwaysEnabled(settings: UiSettings) {
-        assertTrue(settings.checkUpdate)
         assertTrue(settings.monet)
         assertTrue(settings.enableBlur)
         assertTrue(settings.floatingBottomBar)

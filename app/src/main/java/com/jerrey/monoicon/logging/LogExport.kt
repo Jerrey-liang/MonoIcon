@@ -8,7 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Writes the runtime log to a user-chosen document (Phase 14).
+ * Writes the runtime log to a user-chosen document.
  *
  * The whole point of using the Storage Access Framework is that it needs no
  * permission at all: the user picks the destination in the system picker and

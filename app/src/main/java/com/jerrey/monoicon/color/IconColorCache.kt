@@ -16,9 +16,6 @@ object IconColorCache {
 
     private val store = ConcurrentHashMap<String, Int>()
 
-    /** Number of cached entries. */
-    val size: Int get() = store.size
-
     /**
      * Stores the extracted color for [component].
      * Replaces any existing entry for the same component.
@@ -33,7 +30,7 @@ object IconColorCache {
     fun get(component: String): Int? = store[component]
 
     /**
-     * Phase 4.0-A: removes every entry whose key starts with [prefix]
+     * Removes every entry whose key starts with [prefix]
      * (e.g. `"com.pkg/"` invalidates all `com.pkg/`-prefixed identities).
      */
     fun removeByPrefix(prefix: String) {

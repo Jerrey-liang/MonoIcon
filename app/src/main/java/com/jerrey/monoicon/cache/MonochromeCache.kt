@@ -7,37 +7,11 @@ import com.jerrey.monoicon.theme.mask.MaskStrategy
 
 private const val TAG = "MonoIcon.MonoCache"
 
-/**
- * In-memory LRU cache for generated monochrome mask [Bitmap]s.
- *
- * Key format (Phase 2.9):
- * `identity + "|" + width + "x" + height + "@" + fingerprint`
- * Example: `com.pkg/.MainActivity|108x108@A3F29E4D`
- *
- * **Stores raw [Bitmap] masks**, not [android.graphics.drawable.Drawable]
- * instances. Drawable objects may carry state and should not be blindly
- * shared; the caller wraps the cached bitmap each time.
- *
- * Identity resolution (package/component name) is done in the identity
- * layer ([com.jerrey.monoicon.identity.IdentityResolver]) and passed in
- * as [identity].
- *
- * Fingerprint is computed from the **key bitmap** via **FNV-1a 32-bit** —
- * the source render (or the generated mask itself) that drives generation.
- * This distinguishes different visuals from the same component and makes
- * the cache lookup meaningful before re-running the mask pipeline.
- *
- * Phase 3.18-D: byte-based budgeting — [LruCache.sizeOf] returns
- * [Bitmap.byteCount], so [maxBytes] bounds total bitmap memory instead of
- * entry count (a 284x284 folder mask is ~323 KB vs ~47 KB desktop mask).
- *
- * @param maxBytes Maximum total bitmap bytes to retain (default: maxMemory/16).
- */
+/** Byte-bounded mask cache. Each view wraps the shared bitmap in its own stateful drawable. */
 class MonochromeCache(
     private val maxBytes: Int = (Runtime.getRuntime().maxMemory() / 16).toInt()
 ) {
 
-    /** Stores [Bitmap] masks, keyed by identity + size + fingerprint. */
     private val cache = object : LruCache<String, Bitmap>(maxBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
@@ -45,38 +19,7 @@ class MonochromeCache(
     /** Current total bytes retained (LruCache byte budget). */
     val size: Int get() = cache.size()
 
-    // ── Key construction ──────────────────────────────────────────────
-
-    /**
-     * Builds a stable cache key from component identity and bitmap content.
-     *
-     * Format: `"$identity|${width}x${height}@$fingerprint"`
-     *
-     * @param identity Resolved component identity (e.g. "com.pkg/.MainActivity"
-     *                 or a fallback such as "com.pkg").
-     * @param bitmap The monochrome mask bitmap whose content fingerprint
-     *               is used to distinguish different visual states of the
-     *               same component.
-     * @return Cache key, or `null` if [identity] is blank or [bitmap] is recycled.
-     */
-    /**
-     * Builds a stable cache key from theme ID, context, component identity,
-     * bitmap content, and icon source type (Phase 5).
-     *
-     * Format: `"$themeId|$context|$identity|${w}x${h}@$fp|$src"`
-     *
-     * Theme ID and context prefix prevent cache collisions between different
-     * themes applied to the same component (e.g. Pixel Default vs Pure Mono
-     * produce different masks for the same icon).
-     *
-     * @param themeId  Theme identifier (e.g. "pixel_default").
-     * @param context  Rendering context ("desktop" / "folder").
-     * @param identity Resolved component identity.
-     * @param bitmap   The key bitmap for the fingerprint — the source render
-     *                 for NATIVE/RAW paths, the generated mask for FG/LUMA paths.
-     * @param source   Source type: SOURCE_NATIVE, SOURCE_FOREGROUND or SOURCE_LUMINANCE.
-     * @return Cache key, or `null` if identity/bitmap invalid.
-     */
+    /** Include the rendering context and sampled pixels so a component can have distinct masks. */
     fun buildKey(themeId: String, context: String,
                  identity: String?, bitmap: Bitmap?, source: Int): String? {
         if (identity.isNullOrBlank()) return null
@@ -85,40 +28,22 @@ class MonochromeCache(
         val h = bitmap.height
         val fp = computeFingerprint(bitmap)
         val src = when (source) {
-            SOURCE_NATIVE -> "NATIVE"
-            SOURCE_FOREGROUND -> "FG"
-            SOURCE_AOSP_ADAPTIVE -> "AOSP_ADAPTIVE"
-            SOURCE_AOSP_ADAPTIVE_SILHOUETTE -> "AOSP_ADAPTIVE_SILHOUETTE"
-            SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
-            SOURCE_LAWNICONS -> "LAWNICONS"
+            MaskStrategy.SOURCE_NATIVE -> "NATIVE"
+            MaskStrategy.SOURCE_FOREGROUND -> "FG"
+            MaskStrategy.SOURCE_AOSP_ADAPTIVE -> "AOSP_ADAPTIVE"
+            MaskStrategy.SOURCE_AOSP_ADAPTIVE_SILHOUETTE -> "AOSP_ADAPTIVE_SILHOUETTE"
+            MaskStrategy.SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
+            MaskStrategy.SOURCE_LAWNICONS -> "LAWNICONS"
             MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
             else -> "LUMA"
         }
         return "$themeId|$context|$identity|${w}x${h}@$fp|$src"
     }
 
-    // ── Source constants (synced with IconThemeHook / MaskStrategy) ────
     companion object {
-        const val SOURCE_NATIVE = 1
-        const val SOURCE_FOREGROUND = 2
-        const val SOURCE_LUMINANCE = 3
-        const val SOURCE_AOSP_ADAPTIVE = 4
-        const val SOURCE_AOSP_LEGACY = 5
-        const val SOURCE_AOSP_ADAPTIVE_SILHOUETTE = 6
-
-        /** Lawnicons 内置 bundle（与 MaskStrategy.SOURCE_LAWNICONS 同步）。 */
-        const val SOURCE_LAWNICONS = 7
-
-        /**
-         * Process-wide shared instance (Phase 4.0-A).
-         * Both the mask pipeline (AospMonochromeMaskStrategy) and lifecycle
-         * management (CacheManager) operate on this single instance so
-         * invalidation and statistics see the same data.
-         */
+        /** Generation and invalidation use the same process-local cache. */
         val shared: MonochromeCache by lazy { MonochromeCache() }
     }
-
-    // ── Cache operations ──────────────────────────────────────────────
 
     /**
      * Returns the cached monochrome mask [Bitmap] for [key], or `null`.
@@ -148,11 +73,7 @@ class MonochromeCache(
         logd(TAG, "Cache CLEARED")
     }
 
-    /**
-     * Phase 4.0-A: removes every entry whose key starts with [prefix].
-     * Mask keys are `"identity|WxH@fp|src"` — prefix `"com.pkg/"` matches
-     * all `com.pkg/`-prefixed identities (also removes bare-`pkg` keys).
-     */
+    /** Removes both bare package identities and component identities for the package. */
     fun removeByPrefix(prefix: String) {
         val packageName = prefix.removeSuffix("/")
         val stale = cache.snapshot().keys.filter { key ->
@@ -174,29 +95,7 @@ class MonochromeCache(
         }
     }
 
-    // ── Fingerprint ───────────────────────────────────────────────────
-
-    /**
-     * Computes a deterministic 32-bit content fingerprint of [bitmap]
-     * using the **FNV-1a** hash algorithm.
-     *
-     * ## Inclusion
-     * - Bitmap width and height
-     * - Sampled ARGB pixel values (step = max(1, min(w,h) / 16))
-     *
-     * ## Not included
-     * - [Bitmap.hashCode()] — object identity, not content
-     * - [android.graphics.drawable.Drawable.hashCode()] — same reason
-     *
-     * ## Collision resistance
-     * 32-bit space is sufficient for icon-scale datasets (hundreds of
-     * entries per process). The same visual input always produces the
-     * same hash; different inputs are very likely to produce different
-     * hashes.
-     *
-     * Internal operations use [Long] and an explicit 32-bit mask
-     * (`and 0xFFFFFFFFL`) to avoid Kotlin UInt dependency.
-     */
+    /** Samples dimensions and pixels with 32-bit FNV-1a so equivalent bitmap instances share a key. */
     fun computeFingerprint(bitmap: Bitmap): String {
         var hash = 0x811c9dc5L
 

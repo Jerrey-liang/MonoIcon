@@ -87,25 +87,29 @@ class MaterialIconColorEngineTest {
     @Test
     fun expressiveEngineSwitchChangesBothIconColors() {
         for (dark in listOf(false, true)) {
-            val material3 = Material3ColorEngine.iconColorsForSource(seed, dark, Variant.EXPRESSIVE)
-            val material2025 = Material2025ColorEngine.iconColorsForSource(seed, dark, Variant.EXPRESSIVE)
+            val material3 = MaterialIconColorEngine.iconColorsForSource(
+                seed, dark, Variant.EXPRESSIVE, IconColorEngineId.MATERIAL_3,
+            )
+            val material2025 = MaterialIconColorEngine.iconColorsForSource(
+                seed, dark, Variant.EXPRESSIVE, IconColorEngineId.MATERIAL_2025,
+            )
             assertNotEquals("foreground dark=$dark", material2025.foreground, material3.foreground)
             assertNotEquals("background dark=$dark", material2025.background, material3.background)
         }
     }
 
     @Test
-    fun defaultAndLegacyApiKeepMaterial2025IconTones() {
+    fun defaultEngineUsesMaterial2025IconTones() {
         for (dark in listOf(false, true)) {
             val reference = SchemeTonalSpot(
                 Hct.fromInt(seed), dark, 0.0, ColorSpec.SpecVersion.SPEC_2025, DynamicScheme.Platform.PHONE,
             )
             val actual = MaterialIconColorEngine.iconColorsForSource(seed, dark)
-            val legacy = Material2025ColorEngine.iconColorsForSource(seed, dark)
+            val explicit = MaterialIconColorEngine.iconColorsForSource(seed, dark, engine = IconColorEngineId.MATERIAL_2025)
             assertEquals(reference.primaryPalette.tone(if (dark) 80 else 30), actual.foreground)
             assertEquals(if (dark) reference.secondaryPalette.tone(20) else reference.primaryPalette.tone(90), actual.background)
-            assertEquals(actual.foreground, legacy.foreground)
-            assertEquals(actual.background, legacy.background)
+            assertEquals(actual.foreground, explicit.foreground)
+            assertEquals(actual.background, explicit.background)
         }
         assertEquals(Variant.TONAL_SPOT, Material2025ColorEngine.variantFromId(null))
         assertEquals(Variant.TONAL_SPOT, Material2025ColorEngine.variantFromId("future_variant"))

@@ -53,8 +53,6 @@ object LauncherPaletteSnapshot {
     private var systemListenersRegistered = false
     private var observedPrefs: SharedPreferences? = null
 
-    val isReady: Boolean get() = palette != null
-
     /** Null until this process explicitly initializes the Launcher bridge. */
     fun currentOrNull(): IconThemeColors? = palette
 

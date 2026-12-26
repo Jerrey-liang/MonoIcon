@@ -90,7 +90,7 @@ object HookRegistry {
 
     /** Shared static description only; reading this never touches the process-local installation map. */
     internal fun expectedPoints(packageName: String): List<HookEntry> = when (packageName) {
-        "com.miui.home" -> launcherPoints() + debugPoints()
+        "com.miui.home" -> launcherPoints()
         "com.android.systemui" -> systemUiPoints()
         else -> emptyList()
     }
@@ -198,15 +198,6 @@ object HookRegistry {
         point("SystemUiStyleDrawable", "miui.content.res.IconCustomizer#generateIconStyleDrawable(android.graphics.drawable.Drawable)", group = "SystemUiStyledIconGuard"),
         point("SystemUiStyleDrawableBoolean", "miui.content.res.IconCustomizer#generateIconStyleDrawable(android.graphics.drawable.Drawable,boolean)", group = "SystemUiStyledIconGuard"),
     )
-
-    private fun debugPoints(): List<HookEntry> = listOf(
-        point("Debug/getMonochrome", "com.miui.home.icon.MonochromeUtils#getMonochrome(android.graphics.drawable.AdaptiveIconDrawable)"),
-        point("Debug/isSupportMonochrome", "com.miui.home.icon.MonochromeUtils#isSupportMonochrome()"),
-        point("Debug/isMonoEnable", "com.miui.home.icon.MonochromeUtils#isMonoEnable()"),
-        point("Debug/getColor", "com.miui.home.icon.MonochromeUtils#getColor()"),
-    ).map { entry ->
-        if (DebugHooks.ENABLED) entry else entry.copy(status = Status.SKIPPED, detail = "Diagnostic hooks disabled in this build")
-    }
 
     private const val TAG = "MonoIcon.Hook"
 }

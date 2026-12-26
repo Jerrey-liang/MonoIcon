@@ -3,9 +3,7 @@
 //
 // Ported from the Miuix example's `component/liquid/Lens.kt`
 // (https://github.com/compose-miuix-ui/miuix), which is itself adapted from
-// Kyant0/AndroidLiquidGlass (Apache 2.0). `vibrancy()`/`lens()` are NOT part of
-// the published miuix-blur API — they are example-side code built on the public
-// `BackdropEffectScope.runtimeShaderEffect`, so they are vendored here.
+// Kyant0/AndroidLiquidGlass (Apache 2.0).
 //
 // The control material below is MonoIcon's Compose implementation of the
 // pane profiles and light response used in FlClash's Prism UI.
@@ -35,11 +33,7 @@ import kotlin.math.ceil
 /**
  * Rounded-rect refraction lens with optional chromatic dispersion.
  *
- * @param chromaticAberration Strength of the rim chromatic dispersion. `0`
- *  disables the effect (cheaper non-dispersion shader is used). Typical values:
- *  `0.1` for subtle, `0.2` for Apple-pill-like, `0.3+` for pronounced rainbow
- *  halo. The dispersion offset scales with the refraction depth so it
- *  concentrates at the rim band's outer edge.
+ * @param chromaticAberration Rim dispersion strength. Zero selects the cheaper shader.
  */
 fun BackdropEffectScope.lens(
     refractionHeight: Float,

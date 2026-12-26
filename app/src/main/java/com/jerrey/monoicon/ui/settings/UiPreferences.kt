@@ -24,7 +24,6 @@ data class UiSettings(
     val pageScale: Float = 1f,
 ) {
     // These manager features are always enabled, including for older installs.
-    val checkUpdate: Boolean get() = true
     val monet: Boolean get() = true
     val enableBlur: Boolean get() = true
     val floatingBottomBar: Boolean get() = true

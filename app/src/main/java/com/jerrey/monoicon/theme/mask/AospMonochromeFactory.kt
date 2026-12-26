@@ -15,37 +15,18 @@ import android.graphics.drawable.InsetDrawable
 import kotlin.math.round
 
 /**
- * AOSP android15 geometry and luminance baseline, followed by source-aware
- * finishing in [GeneratedMaskProcessor]. Layers are inspected separately so
- * uniform wrappers can be excluded without losing artwork in the background.
- *
- * 1. `MonochromeIconFactory` (iconloaderlib): the wrapped AdaptiveIcon is
- *    flattened into a square intermediate bitmap
- *    (`mBitmapSize = round(iconBitmapSize * 2 * viewportScale)`), starting
- *    from a BLACK canvas, then background and foreground are drawn on top.
- *    Equal-weight grayscale `(R+G+B)/3` is copied into an ALPHA_8 bitmap,
- *    contrast-stretched, and then POLARITY-FLIPPED when the average gray of
- *    the top+bottom edge strips (the overscan band that will be clipped
- *    away) maps above the mid-point of the stretched range:
- *    `flip = (edgeAverage - min) / range > 0.5` → `alpha = 255 - stretched`.
- *    There is NO mid-tone boost and NO luminance-delta step.
- *
- * 2. `BaseIconFactory.ClippedMonoDrawable` (iconloaderlib): the mono bitmap
- *    is drawn through `InsetDrawable(base, -extraInsetFraction)` into the
- *    output size, clipped to the platform adaptive-icon mask path (reflected
- *    `AdaptiveIconDrawable.getIconMask()`, with the documented cubic
- *    squircle as a fallback).
+ * Separates uniform backgrounds from artwork before clipping to the adaptive icon mask.
+ * Single-tone glyphs can use alpha alone. Tonal artwork keeps luminance in RGB.
  */
 object AospMonochromeFactory {
 
-    // Thresholds validated by the plan replay (plan_silhouette_b_replay).
     private const val SILHOUETTE_MIN_TRANSPARENT_FRACTION = 0.05f
     private const val SILHOUETTE_MAX_FG_GRAY_STD = 20f
     private const val HAZE_THRESHOLD = 64
     private const val MIN_VISIBLE_ALPHA = 32
 
     /** Intermediate square size for a requested output size (AOSP mBitmapSize). */
-    fun flatSize(targetSize: Int): Int {
+    internal fun flatSize(targetSize: Int): Int {
         val size = targetSize.coerceAtLeast(1)
         val extraInset = AdaptiveIconDrawable.getExtraInsetFraction()
         val viewportScale = 1.0 / ((extraInset * 2.0) + 1.0)
@@ -53,8 +34,7 @@ object AospMonochromeFactory {
     }
 
     /** Preserve source coverage and tone separately, then apply AOSP geometry. */
-    @Suppress("UNUSED_PARAMETER")
-    fun wrap(drawable: AdaptiveIconDrawable, targetSize: Int, borderRatio: Float = 1f): Bitmap? {
+    fun wrap(drawable: AdaptiveIconDrawable, targetSize: Int): Bitmap? {
         val flatSize = flatSize(targetSize)
         val backgroundArtwork = hasBackgroundArtwork(drawable, targetSize)
         val foreground = if (backgroundArtwork) null else foregroundPixels(drawable, flatSize)
@@ -157,7 +137,7 @@ object AospMonochromeFactory {
     }
 
     /** Flattens background + foreground (transparent prefill; alpha = coverage). */
-    fun renderFlat(drawable: AdaptiveIconDrawable, size: Int): Bitmap? {
+    private fun renderFlat(drawable: AdaptiveIconDrawable, size: Int): Bitmap? {
         return try {
             // A fresh ARGB_8888 bitmap is transparent black, so pixels not
             // covered by any layer keep RGB=0 (the same grayscale value as
@@ -177,7 +157,7 @@ object AospMonochromeFactory {
         }
     }
 
-    private fun renderLayer(drawable: Drawable, size: Int): Bitmap? {
+    internal fun renderLayer(drawable: Drawable, size: Int): Bitmap? {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         return try {
             drawLayer(drawable, Canvas(bitmap), size)
@@ -198,26 +178,8 @@ object AospMonochromeFactory {
         }
     }
 
-    /**
-     * AOSP `MonochromeIconFactory.generateMono()` with two robustness fixes
-     * validated by the plan replay:
-     * - prefill pixels (no layer coverage) are excluded from min/max and
-     *   forced to alpha 0;
-     * - the edge strip samples the OUTER RING OF THE VISIBLE VIEWPORT
-     *   instead of the clipped overscan band (an inset background layer
-     *   would otherwise pollute the band with prefill);
-     * - after a flip, mask values below [HAZE_THRESHOLD] are zeroed so the
-     *   bright plate-adjacent content does not haze over the whole icon.
-     */
-    fun generateMono(flat: Bitmap, targetSize: Int): Bitmap? {
-        val size = flat.width
-        val pixels = IntArray(size * size)
-        flat.getPixels(pixels, 0, size, 0, 0, size, size)
-
-        return MaskBitmapIO.create(generateMonoAlpha(pixels, size, targetSize), size, size)
-    }
-
-    internal fun generateMonoAlpha(pixels: IntArray, size: Int, targetSize: Int): ByteArray {
+    /** Stretch covered pixels and suppress pale background haze when the edge indicates inversion. */
+    private fun generateMonoAlpha(pixels: IntArray, size: Int, targetSize: Int): ByteArray {
         val gray = ByteArray(pixels.size)
         var min = 255
         var max = 0
@@ -316,11 +278,7 @@ object AospMonochromeFactory {
         }
     }
 
-    /**
-     * Foreground alpha-coverage silhouette (plan "silhouette" branch):
-     * render the foreground layer alone, keep alpha >= 32 as the glyph and
-     * rasterize with the ClippedMonoDrawable geometry.
-     */
+    /** Threshold foreground coverage before applying the adaptive icon clip. */
     fun renderForegroundSilhouette(drawable: Drawable, targetSize: Int): Bitmap? {
         val flatSize = flatSize(targetSize)
         val raw: Bitmap = try {
@@ -348,31 +306,9 @@ object AospMonochromeFactory {
     }
 
     /**
-     * Foreground-layer structure used by the silhouette/B decision:
-     * transparency fractions measured in flat space and inside the fg's own
-     * bounding box, plus the grayscale standard deviation of its opaque
-     * content. The tonal processor's single-tone check also protects distinct
-     * colors with equal average RGB and details too small to raise the std.
+     * Measure transparency in the full layer and the glyph bounds. A small colored
+     * detail can have low grayscale variance, so check the tone range separately.
      */
-    fun foregroundStructure(drawable: Drawable, targetSize: Int): ForegroundStructure? {
-        val flatSize = flatSize(targetSize)
-        val bmp: Bitmap = try {
-            val bitmap = Bitmap.createBitmap(flatSize, flatSize, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawLayer(drawable, canvas, flatSize)
-            bitmap
-        } catch (_: Throwable) {
-            null
-        } ?: return null
-        return try {
-            foregroundStructure(readColors(bmp), flatSize)
-        } catch (_: Throwable) {
-            null
-        } finally {
-            bmp.takeUnless { it.isRecycled }?.recycle()
-        }
-    }
-
     internal fun foregroundStructure(pixels: IntArray, size: Int): ForegroundStructure {
         var left = size
         var right = -1

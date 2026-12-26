@@ -1,4 +1,4 @@
-// Adapted from KernelSU (GPL-3.0-or-later), commit 2fe188310309bd7a7c9b5a80beed6f14469c6cd2.
+// Adapted from KernelSU (GPL-3.0-or-later).
 package com.jerrey.monoicon.ui.settings
 
 import androidx.compose.runtime.Composable

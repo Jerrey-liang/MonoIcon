@@ -53,11 +53,8 @@ class AospMonochromeMaskStrategy(
         val borderRatio = generatedBorderRatio ?: checkNotNull(preferences).generatedBorderRatio
         val chain = sourceChain ?: checkNotNull(preferences).sourceChain
 
-        // AOSP receives the raw APK AdaptiveIconDrawable before launcher
-        // theming. HyperOS hands the display hook a LayerAdaptiveIconDrawable,
-        // so Hook 7's isolated raw copy is the authoritative AOSP input when
-        // available.
-        // A concurrent bind for another profile may have replaced the component-only entry.
+        // HyperOS may already have themed the display drawable. Prefer the captured APK
+        // layers because another profile can overwrite the component-only cache entry.
         val rawCached = when {
             captured -> d
             apkRenderSize == null && identity != null -> IconDrawableCache.get(identity)
@@ -75,7 +72,7 @@ class AospMonochromeMaskStrategy(
                     IconSource.PERFECT_ICONS -> perfectMask(identity, packageDefault, size)
                     IconSource.LAWNICONS -> lawniconsMask(identity, size)
                     IconSource.GENERATED -> preferred?.let {
-                        generatedMask(it, d ?: it, size, borderRatio, rawCached != null)
+                        generatedMask(it, d ?: it, size, rawCached != null)
                     }
                 }
             }.onSuccess { result ->
@@ -146,7 +143,7 @@ class AospMonochromeMaskStrategy(
 
     /** All of these paths generate a mask from the same app-provided icon. */
     private fun generatedMask(
-        preferred: Drawable, display: Drawable, size: Int, borderRatio: Float, rawCached: Boolean,
+        preferred: Drawable, display: Drawable, size: Int, rawCached: Boolean,
     ): SourceMask? {
         val aosp = runCatching {
             if (preferred is AdaptiveIconDrawable) {
@@ -155,7 +152,7 @@ class AospMonochromeMaskStrategy(
                 }
             } else if (apkRenderSize != null || rawCached || display is BitmapDrawable || display is VectorDrawable) {
                 val wrapped = DrawableConverter.wrapAospLegacyIcon(preferred, size)
-                wrapped?.let { AospMonochromeFactory.wrap(it, size, borderRatio) }?.let { mask ->
+                wrapped?.let { AospMonochromeFactory.wrap(it, size) }?.let { mask ->
                     usableMask(mask, MaskStrategy.SOURCE_AOSP_LEGACY, keyBitmap = (preferred as? BitmapDrawable)?.bitmap ?: mask)
                 }
             } else {
@@ -170,9 +167,7 @@ class AospMonochromeMaskStrategy(
             display.bounds = bounds
         } ?: return null
         return try {
-            LabMonochromeExtractor.extractFromBitmap(
-                render, luminanceDelta = null, borderRatio = borderRatio,
-            )?.let { usableMask(it, MaskStrategy.SOURCE_LUMINANCE) }
+            LabMonochromeExtractor.extractFromBitmap(render)?.let { usableMask(it, MaskStrategy.SOURCE_LUMINANCE) }
         } finally {
             render.recycle()
         }

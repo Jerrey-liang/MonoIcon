@@ -40,16 +40,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** How often the page re-reads [LogStore] while it is on screen. */
 private const val POLL_INTERVAL_MS = 500L
 
-/**
- * Runtime log page (Phase 14).
- *
- * Shows what [LogStore] recorded in this process — the module's own view of what
- * it did — rather than the previous approach of shelling out to `su logcat`,
- * which needed root and displayed other processes' lines.
- *
- * Being backed by a process-wide store, the list survives leaving the page,
- * recomposition and Activity recreation: coming back simply re-reads it.
- */
+/** Collects host logs while the page is active and displays the shared [LogStore] snapshot. */
 @Composable
 fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
     val strings = LocalStrings.current
@@ -57,9 +48,7 @@ fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var lines by remember { mutableStateOf(LogStore.visibleLines()) }
 
-    // Poll the store's revision counter rather than subscribing to it, so the
-    // store stays free of any Compose dependency and can run in the launcher
-    // process too. Only a changed revision rebuilds the list.
+    // Polling the revision keeps Compose out of the launcher process and skips unchanged snapshots.
     LaunchedEffect(lifecycleOwner, isActive) {
         if (!isActive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -120,13 +109,7 @@ fun LogScreen(modifier: Modifier = Modifier, isActive: Boolean = true) {
 @Composable
 private fun LogLines(lines: List<String>, emptyText: String) {
     Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)) {
-        // No inner verticalScroll: this page already lives inside the host's
-        // scrolling column, and a nested same-axis scrollable would be measured
-        // with infinite height constraints (crash).
-        //
-        // Rendered as one Text rather than a LazyColumn: every entry is a
-        // single monospace line, so a list would add item overhead without
-        // changing what the user sees.
+        // The host already scrolls vertically, so a nested scrollable would receive unbounded height.
         Column(modifier = Modifier.padding(12.dp)) {
             if (lines.isEmpty()) {
                 Text(

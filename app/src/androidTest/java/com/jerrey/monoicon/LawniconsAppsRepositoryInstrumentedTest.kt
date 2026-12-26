@@ -1,5 +1,8 @@
 package com.jerrey.monoicon
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
+import com.jerrey.monoicon.ui.screens.IconStylePreviewRepository
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -45,7 +48,6 @@ class LawniconsAppsRepositoryInstrumentedTest {
         val launcherPackages = launchers.mapTo(mutableSetOf()) { it.activityInfo.packageName }
         val apps = LawniconsAppsRepository.loadLauncherApps(context)
         assertEquals(launcherPackages, apps.mapTo(mutableSetOf()) { it.packageName })
-        assertEquals(apps, LawniconsAppsRepository.loadInstalledApps(context))
         assertEquals(apps.size, apps.distinctBy { it.packageName }.size)
         assertTrue(apps.all { it.label.isNotBlank() })
         apps.forEach { app ->
@@ -149,15 +151,25 @@ class LawniconsAppsRepositoryInstrumentedTest {
         val before = ConfigManager.getAllAppIconOverridesFromUi()
         val globalBefore = ConfigManager.getEffectiveIconStyleFromUi(null)
         val draft = AppIconOverrides(IconSourceChain(enabled = setOf(IconSource.GENERATED)), 70, 65, 25)
-        val bitmap = LawniconsAppsRepository.renderPreview(context, app, draft)
+        val examples = IconStylePreviewRepository.loadAppExample(context, app, draft.resolve(globalBefore).sourceChain)
+        val renderer = IconStylePreviewRepository.FrameRenderer(examples)
+        suspend fun preview(overrides: AppIconOverrides): Bitmap? {
+            val settings = overrides.resolve(globalBefore)
+            return renderer.render(
+                MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false),
+                settings.roundnessPercent, settings.sizePercent, settings.generatedBorderRatio,
+                settings.generatedArtworkRadiusFraction,
+            ).singleOrNull()?.asAndroidBitmap()
+        }
+        val bitmap = preview(draft)
         assertNotNull(bitmap)
         assertEquals(192, bitmap!!.width)
         assertEquals(192, bitmap.height)
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         assertTrue("The preview must contain artwork", pixels.toSet().size > 1)
-        assertSame(bitmap, LawniconsAppsRepository.renderPreview(context, app, draft))
-        val differentSize = LawniconsAppsRepository.renderPreview(context, app, draft.copy(sizePercent = 15))
+        assertSame(bitmap, preview(draft))
+        val differentSize = preview(draft.copy(sizePercent = 15))
         assertNotSame(bitmap, differentSize)
         assertEquals(before, ConfigManager.getAllAppIconOverridesFromUi())
         assertEquals(globalBefore, ConfigManager.getEffectiveIconStyleFromUi(null))
@@ -167,10 +179,12 @@ class LawniconsAppsRepositoryInstrumentedTest {
     fun invalidationDoesNotReuseAnOldPreview() = runBlocking {
         val app = LawniconsApp(context.packageName, "MonoIcon", context.packageName)
         val draft = AppIconOverrides(sourceChain = IconSourceChain(enabled = setOf(IconSource.NATIVE)))
-        val first = LawniconsAppsRepository.renderPreview(context, app, draft)
-        assertNotNull(first)
+        suspend fun load() = IconStylePreviewRepository.loadAppExample(
+            context, app, draft.resolve(ConfigManager.getEffectiveIconStyleFromUi(null)).sourceChain,
+        ).single()
+        val first = load()
         LawniconsAppsRepository.invalidatePreviews()
-        assertNotSame(first, LawniconsAppsRepository.renderPreview(context, app, draft))
+        assertNotSame(first, load())
     }
 
     private fun originalDrawable(app: LawniconsApp) = context.packageManager.let { pm ->

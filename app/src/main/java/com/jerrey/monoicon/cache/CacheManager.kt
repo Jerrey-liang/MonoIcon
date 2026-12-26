@@ -8,37 +8,8 @@ import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.render.LauncherIconRenderer
 import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
 
-/**
- * Cache lifecycle management (Phase 4.0-A).
- *
- * Owns the invalidation policy for every in-process MonoIcon cache:
- * - [IconDrawableCache] — raw APK drawables, keyed `pkg/cls`
- * - [IconColorCache] — extracted ARGB colors, keyed `pkg/cls`
- * - [MonoMaskCache] — mask bitmaps, keyed `pkg/cls|WxH@fp|src`
- * - IdentityResolver view bridge — view-hash → identity timing map
- *
- * ## Lifecycle rules
- * - [invalidatePackage] drops all entries for one package (app update /
- *   uninstall / icon resource change). Prefix-based: `"com.pkg/"` covers
- *   both `pkg/cls` identities and bare-`pkg` fallbacks.
- * - [clearAll] drops everything (theme switch / launcher restart / disable).
- * - Every operation is idempotent, cheap, and never throws.
- *
- * Thread-safe: delegates to the underlying concurrent caches.
- */
+/** Invalidates cached icons and colors when packages or display settings change. */
 object CacheManager {
-
-    /** Snapshot of cache occupancy for diagnostics. */
-    data class CacheStats(
-        val drawableEntries: Int,
-        val colorEntries: Int,
-        val maskBytes: Int,
-        val viewIdentityEntries: Int,
-    ) {
-        override fun toString(): String =
-            "CacheStats(drawables=$drawableEntries colors=$colorEntries " +
-            "maskBytes=$maskBytes views=$viewIdentityEntries)"
-    }
 
     /**
      * Invalidates every cache entry belonging to [packageName].
@@ -68,7 +39,7 @@ object CacheManager {
     }
 
     /**
-     * Phase 6.1: forces the dynamic color provider to re-read the system
+     * Forces the dynamic color provider to re-read the system
      * palette on the next call. Called on theme switch or configuration
      * change (light/dark toggle) so the icon color updates immediately
      * without waiting for the internal 60s TTL.
@@ -77,12 +48,4 @@ object CacheManager {
         PixelMonetColorEngine.invalidate()
         LauncherPaletteSnapshot.refresh()
     }
-
-    /** Current cache occupancy. */
-    fun statistics(): CacheStats = CacheStats(
-        drawableEntries = IconDrawableCache.size,
-        colorEntries = IconColorCache.size,
-        maskBytes = MonochromeCache.shared.size,
-        viewIdentityEntries = IdentityResolver.viewCount(),
-    )
 }

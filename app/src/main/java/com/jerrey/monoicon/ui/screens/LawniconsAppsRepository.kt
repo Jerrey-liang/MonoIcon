@@ -12,11 +12,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
-import com.jerrey.monoicon.config.AppIconOverrides
-import com.jerrey.monoicon.config.ConfigManager
-import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.image.DrawableConverter
-import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LabMonochromeExtractor
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
@@ -54,25 +50,11 @@ object LawniconsAppsRepository {
     private val originalIcons = object : LruCache<OriginalIconKey, Bitmap>(4 * 1024 * 1024) {
         override fun sizeOf(key: OriginalIconKey, value: Bitmap): Int = value.allocationByteCount
     }
-    private val previews = object : LruCache<PreviewKey, Bitmap>(8 * 1024 * 1024) {
-        override fun sizeOf(key: PreviewKey, value: Bitmap): Int = value.allocationByteCount
-    }
-    @Volatile private var colorEngineInitialized = false
-
-    private data class PreviewKey(
-        val generation: Long,
-        val identity: String,
-        val configuration: Configuration,
-        val settings: EffectiveIconStyle,
-        val foreground: Int,
-        val background: Int,
-    )
 
     /** An old in-flight render cannot repopulate the current cache after a reload. */
     fun invalidatePreviews() {
         synchronized(cacheLock) {
             previewGeneration++
-            previews.evictAll()
             originalIcons.evictAll()
             IconStylePreviewRepository.invalidateExamples()
         }
@@ -103,9 +85,6 @@ object LawniconsAppsRepository {
             }
         }
     }
-
-    /** Compatibility for the existing navigation and injectable list loaders. */
-    suspend fun loadInstalledApps(context: Context): List<LawniconsApp> = loadLauncherApps(context)
 
     // Package overrides apply to every activity, so show one stable launcher entry per package.
     // The manifest's MAIN/LAUNCHER query exposes desktop apps without broad package visibility.
@@ -212,38 +191,6 @@ object LawniconsAppsRepository {
         if (source is AdaptiveIconDrawable) source
         else DrawableConverter.wrapAospLegacyIcon(source, size) ?: source
 
-    /** Only visible cards request previews; at most two expensive renders run together. */
-    suspend fun renderPreview(context: Context, app: LawniconsApp, overrides: AppIconOverrides): Bitmap? =
-        withContext(Dispatchers.Default) {
-            previewWorkers.withPermit {
-                currentCoroutineContext().ensureActive()
-                initializeColors(context.applicationContext)
-                val colors = PixelMonetColorEngine.getIconColors()
-                // Resolve drafts against global defaults, including individual resets.
-                val settings = overrides.resolve(ConfigManager.getEffectiveIconStyleFromUi(null))
-                val configuration = Configuration(context.resources.configuration)
-                val key = synchronized(cacheLock) {
-                    PreviewKey(previewGeneration, app.identity, configuration, settings,
-                        colors.foreground, colors.background).also {
-                        previews.get(it)?.let { cached -> return@withPermit cached }
-                    }
-                }
-                val examples = IconStylePreviewRepository.loadAppExample(context, app, settings.sourceChain)
-                val bitmap = IconStylePreviewRepository.renderExamples(
-                    examples, colors,
-                    roundnessPercent = settings.roundnessPercent,
-                    sizePercent = settings.sizePercent,
-                    generatedIconBorderRatio = settings.generatedBorderRatio,
-                    generatedArtworkRadiusFraction = settings.generatedArtworkRadiusFraction,
-                ).singleOrNull() ?: return@withPermit null
-                currentCoroutineContext().ensureActive()
-                synchronized(cacheLock) {
-                    if (key.generation == previewGeneration) previews.put(key, bitmap)
-                }
-                bitmap
-            }
-        }
-
     internal fun findActivityInfo(pm: PackageManager, identity: String): ActivityInfo? =
         ComponentName.unflattenFromString(identity)?.let {
             runCatching { pm.getActivityInfo(it, PackageManager.ComponentInfoFlags.of(0)) }.getOrNull()
@@ -259,14 +206,5 @@ object LawniconsAppsRepository {
         // Preserve the original AdaptiveIconDrawable layers, matching export.
         return if (iconId != 0) pm.getResourcesForApplication(info).getDrawable(iconId, null).mutate()
         else pm.defaultActivityIcon.mutate()
-    }
-
-    private fun initializeColors(context: Context) {
-        if (colorEngineInitialized) return
-        synchronized(this) {
-            if (colorEngineInitialized) return
-            PixelMonetColorEngine.init(context)
-            colorEngineInitialized = true
-        }
     }
 }

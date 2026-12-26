@@ -93,7 +93,7 @@ object PerfectIcons {
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             ?: throw IOException("Unreadable Perfect Icons foreground")
         val mask = try {
-            LabMonochromeExtractor.extractFromBitmap(bitmap, luminanceDelta = null)
+            LabMonochromeExtractor.extractFromBitmap(bitmap)
         } finally {
             bitmap.recycle()
         }

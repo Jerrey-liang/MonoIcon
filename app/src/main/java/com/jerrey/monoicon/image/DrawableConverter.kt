@@ -8,26 +8,15 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.VectorDrawable
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.loge
 
-/**
- * Renders [Drawable]s into raw ARGB_8888 [Bitmap]s and provides the Pixel
- * legacy-icon AdaptiveIcon wrapper. Mask generation itself lives in
- * [com.jerrey.monoicon.theme.mask.LabMonochromeExtractor].
- *
- * ## Supported render types
- * - [BitmapDrawable] — copies the inner bitmap directly.
- * - [VectorDrawable] — renders via a [Canvas].
- * - [AdaptiveIconDrawable] — renders the whole drawable.
- * - Any other [Drawable] — generic canvas render via [renderToBitmap].
- */
+/** Renders drawables and normalizes legacy icons for adaptive mask generation. */
 object DrawableConverter {
 
     private const val TAG = "MonoIcon.Convert"
 
-    // Phase 2.5 性能优化：复用绘制对象，避免每次分配 Canvas/Bitmap 位图分配
+    // Hold the canvas lock until the target bitmap is detached.
     private val reusableCanvas = Canvas()
 
     /**
@@ -126,28 +115,6 @@ object DrawableConverter {
     }
 
     /**
-     * Renders [drawable] to a raw ARGB_8888 [Bitmap] **without** any mask
-     * generation. The bitmap is then fed into
-     * [com.jerrey.monoicon.theme.mask.LabMonochromeExtractor.extractFromBitmap].
-     *
-     * @param drawable The drawable to render.
-     * @return A raw ARGB_8888 bitmap, or `null` on failure.
-     */
-    fun toRawBitmap(drawable: Drawable): Bitmap? {
-        try {
-            return when (drawable) {
-                is BitmapDrawable -> copyBitmapDrawable(drawable)
-                is VectorDrawable -> renderToBitmap(drawable)
-                is AdaptiveIconDrawable -> renderToBitmap(drawable)
-                else -> renderToBitmap(drawable)
-            }
-        } catch (e: Throwable) {
-            loge(TAG, "toRawBitmap failed: ${e.message}", e)
-            return null
-        }
-    }
-
-    /**
      * Generic canvas render of any [Drawable] to a square-normalized
      * ARGB_8888 bitmap. Never throws — failures return `null`.
      *
@@ -204,55 +171,5 @@ object DrawableConverter {
             logd(TAG, "getMonochromeLayer failed (no-op): ${t.javaClass.simpleName}")
             null
         }
-    }
-
-    /**
-     * Renders an APK-provided monochrome layer with Pixel Launcher's native
-     * inset compensation. AdaptiveIconDrawable expands its foreground by the
-     * extra-inset fraction; Pixel applies the inverse inset before caching the
-     * ALPHA_8 mask so the final glyph keeps the APK author's intended scale.
-     */
-    fun renderPixelNativeMonochrome(drawable: Drawable, size: Int): Bitmap? {
-        return try {
-            val targetSize = size.coerceAtLeast(1)
-            val inset = InsetDrawable(
-                drawable,
-                -AdaptiveIconDrawable.getExtraInsetFraction(),
-            )
-            // Pixel draws the native monochrome Drawable straight into an
-            // ALPHA_8 bitmap. This deliberately ignores the layer's RGB
-            // channels: a black, opaque monochrome glyph is still a valid
-            // mask and must not collapse to zero alpha.
-            val raw = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ALPHA_8)
-            synchronized(reusableCanvas) {
-                reusableCanvas.setBitmap(raw)
-                inset.setBounds(0, 0, targetSize, targetSize)
-                inset.draw(reusableCanvas)
-                reusableCanvas.setBitmap(null)
-            }
-            raw
-        } catch (e: Throwable) {
-            loge(TAG, "renderPixelNativeMonochrome failed: ${e.message}", e)
-            null
-        }
-    }
-
-    /**
-     * Copies the inner bitmap of a [BitmapDrawable].
-     *
-     * Returns a mutable ARGB_8888 copy so later stages never mutate the
-     * drawable's own bitmap. If the inner bitmap is null, returns null.
-     */
-    private fun copyBitmapDrawable(drawable: BitmapDrawable): Bitmap? {
-        val inner = drawable.bitmap ?: return null
-        // Copying into a fresh ARGB_8888 bitmap is safe even if `inner` is
-        // immutable or shared with other drawables.
-        val copy = Bitmap.createBitmap(inner.width, inner.height, Bitmap.Config.ARGB_8888)
-        synchronized(reusableCanvas) {
-            reusableCanvas.setBitmap(copy)
-            reusableCanvas.drawBitmap(inner, 0f, 0f, null)
-            reusableCanvas.setBitmap(null)
-        }
-        return copy
     }
 }

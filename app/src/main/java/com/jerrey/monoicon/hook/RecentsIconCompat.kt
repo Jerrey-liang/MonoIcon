@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.color.IconDrawableCache
 
 /**
- * Recents-icon helpers shared by the Phase 10 hook (Hook 11).
+ * Recents-icon helpers shared by the recents hook.
  *
  * HyperOS recents loads per-task icons through
  * `com.android.systemui.shared.recents.model.IconLoader`, which lives in the

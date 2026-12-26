@@ -19,51 +19,7 @@ import android.content.res.ColorStateList
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.MaskBitmapIO
 
-/**
- * A [Drawable] that renders an alpha-mask [Bitmap] with the AOSP
- * `ThemedIconDrawable` structure (Phase 7):
- *
- * - **Background plate** ([plateColor] = AOSP
- *   `themed_icon_background_color`): a solid AdaptiveIcon background
- *   filling the whole icon shape.
- * - **Glyph** ([color] = AOSP `themed_icon_color`): the monochrome mask
- *   drawn on top with `SRC_IN`, i.e. `fg·mask + bg·(1−mask)`. The mask is
- *   pre-scaled by `1/(1+2·extraInsetFraction)` around the center to cancel
- *   the AdaptiveIconDrawable foreground viewport expansion (AOSP's
- *   ThemedIconDrawable has no such expansion because it is a plain
- *   FastBitmapDrawable).
- *
- * AOSP draws the plate from a white shadow layer; this module has no
- * shadow generator, so a `ColorDrawable` is the equivalent flat plate.
- * The Pixel-style 2/3 `ScaledMonoDrawable` layers are intentionally gone.
- *
- * When [plateColor] is transparent (engine unavailable), only the glyph
- * is drawn at full bounds (the pre-6.6 behavior).
- *
- * Explicit appearance controls draw the plate and glyph independently so the
- * framework's own adaptive mask cannot override the requested corner radius.
- * This also preserves glyph proportions in rectangular tiles. The legacy
- * square-shape constructor retains its AdaptiveIconDrawable composite.
- *
- * ## [ConstantState] support
- * HyperOS [FolderPreviewIconView.refreshIconDrawable] copies the
- * drawable via [getConstantState] → [newDrawable]. This drawable
- * provides a full [ConstantState] so folder icon copies are
- * correctly cloned rather than producing null → invisible icons.
- *
- * ## Launcher tint resistance
- * [setTintList] is intentionally a no-op.
- *
- * ## Shape (Phase 9)
- * HyperOS ships a **square** framework `config_icon_mask`
- * (`M50,0L100,0 100,100 0,100 0,0z`), so the shape of our composite is not
- * decided by MIUI: with [IconShape.CIRCLE] the drawable clips itself to the
- * AOSP-equivalent circle ([CircleIconShape]) at draw time, **after** the AOSP
- * whole-icon normalization (scale ≈ 0.913 + transparent padding), matching
- * `BaseIconFactory.drawIconBitmap()` on a Pixel. The geometry is derived from
- * the current bounds, so it survives rescaling and the folder preview clones
- * created through [getConstantState].
- */
+/** Draws a plate and tinted mask. Folder previews clone the drawable through [getConstantState]. */
 class ColoredMonochromeDrawable private constructor(
     mask: Bitmap,
     color: Int,
@@ -389,7 +345,7 @@ class ColoredMonochromeDrawable private constructor(
      * silently ignore to preserve the app-specific color.
      */
     override fun setTintList(tint: ColorStateList?) {
-        // no-op — Phase 6.0: launcher tint resistance
+        // Ignore launcher tints to preserve the chosen icon colors.
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {

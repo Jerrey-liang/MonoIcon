@@ -35,7 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * SystemUI notification app-icon tests (Phase 11).
+ * SystemUI notification app-icon tests.
  *
  * The real `AppIconsManager` lives in the SystemUI APK and is absent from the module's
  * test process, so the extracted, testable pieces are covered here: the RemoteViews
@@ -126,10 +126,11 @@ class SystemUiIconInstrumentedTest {
             Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
         }, Color.WHITE, Color.BLACK)
 
-        assertTrue(SystemUiIconHooks.isOwnThemedDrawable(themed))
-        assertFalse(SystemUiIconHooks.isOwnThemedDrawable(ColorDrawable(Color.RED)))
-        assertFalse(SystemUiIconHooks.isOwnThemedDrawable(null))
-        assertFalse(SystemUiIconHooks.isOwnThemedDrawable("not a drawable"))
+        val type = android.graphics.drawable.Drawable::class.java
+        assertSame(themed, SystemUiIconHooks.styledIconResult(themed, type))
+        for (other in listOf(ColorDrawable(Color.RED), null, "not a drawable")) {
+            assertEquals(null, SystemUiIconHooks.styledIconResult(other, type))
+        }
     }
 
     @Test

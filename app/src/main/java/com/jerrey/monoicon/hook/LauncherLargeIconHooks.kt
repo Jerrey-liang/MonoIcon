@@ -81,9 +81,6 @@ internal object LauncherLargeIconHooks {
         }
     }
 
-    fun isLargeIcon(view: Any?): Boolean =
-        view != null && geometry?.bigIconClass?.isInstance(view) == true
-
     /** A fresh clone with the actual large-icon size, including square 2x2 tiles. */
     fun forView(view: Any?, drawable: Drawable): Drawable {
         if (drawable !is ColoredMonochromeDrawable || view == null) return drawable

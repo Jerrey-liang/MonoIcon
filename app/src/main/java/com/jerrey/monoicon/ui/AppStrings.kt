@@ -2,13 +2,7 @@ package com.jerrey.monoicon.ui
 
 import androidx.compose.runtime.compositionLocalOf
 
-/**
- * UI language (Phase 13).
- *
- * The selected value is persisted by [com.jerrey.monoicon.config.ConfigManager]
- * and applied to the Activity's configuration in `MainActivity.attachBaseContext`
- * (see [com.jerrey.monoicon.ui.wrapLocale]).
- */
+/** [wrapLocale] applies the saved language when the settings activity attaches its context. */
 enum class AppLanguage(val id: String) {
     SYSTEM("system"),
     CHINESE("zh"),
@@ -22,8 +16,7 @@ enum class AppLanguage(val id: String) {
 }
 
 /**
- * All user-visible strings of the settings UI, in one place so the language
- * switch can swap them without touching the screens.
+ * Shared settings strings for the selected language.
  */
 data class AppStrings(
     val overview: String,
@@ -259,7 +252,6 @@ internal val EN = AppStrings(
     back = "Back",
 )
 
-/** Japanese strings. Translated from [EN]; every field is set explicitly. */
 internal val JA: AppStrings = EN.copy(
     overview = "概要",
     moduleSettings = "設定",

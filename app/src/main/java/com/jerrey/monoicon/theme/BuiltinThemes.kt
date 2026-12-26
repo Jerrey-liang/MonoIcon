@@ -7,16 +7,8 @@ import com.jerrey.monoicon.theme.color.ThemeColors
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 
-/**
- * Built-in theme definitions (Phase 5, 7).
- *
- * Phase 7: the built-in theme follows AOSP android15-release — mask
- * generation is the AOSP monochrome pipeline ([AospMonochromeMaskStrategy]),
- * color is the AOSP themed-icon tone mapping ([PixelColorStrategy]).
- */
+/** Combines the configured mask source chain with wallpaper-derived colors. */
 object BuiltinThemes {
-
-    // ── Strategy instances ─────────────────────────────────────────────
 
     private val pixelColor = PixelColorStrategy()
 
@@ -38,28 +30,12 @@ object BuiltinThemes {
      */
     val PIXEL_DEFAULT = ThemeDefinition(
         id = "pixel_default",
-        name = "AOSP Default",
         desktopMask = pixelMonoDesktopMask,
         folderMask = pixelMonoFolderMask,
         color = pixelColor,
     )
 
-    // ── Registry ───────────────────────────────────────────────────────
-
-    /** All built-in themes in display order. */
-    val ALL: List<ThemeDefinition> = listOf(PIXEL_DEFAULT)
-
-    /** Lookup by ID (always resolves to the single Pixel Default theme). */
-    fun byId(id: String): ThemeDefinition = PIXEL_DEFAULT
-
-    /**
-     * Thin [IconTheme] wrapper that delegates to a [ThemeDefinition].
-     * The theme ID + display name come from the definition; mask and color
-     * are dispatched to the definition's strategies.
-     */
     private class DefinitionTheme(private val def: ThemeDefinition) : IconTheme {
-        override val id = def.id
-        override val displayName = def.name
 
         override fun generateMask(
             drawable: Drawable,
@@ -73,12 +49,10 @@ object BuiltinThemes {
             val result = if (context == IconContext.CAPTURED_DESKTOP && strategy is AospMonochromeMaskStrategy) {
                 strategy.generate(drawable, identity, packageDefault = null, captured = true)
             } else strategy.generate(drawable, identity)
-            return result ?: GenerateResult(null, 3, false, false)
-            // SOURCE_LUMINANCE = 3
+            return result ?: GenerateResult(null, MaskStrategy.SOURCE_LUMINANCE, false, false)
         }
 
-        override fun extractColors(drawable: Drawable, identity: String): ThemeColors =
-            def.color.extract(drawable, identity)
+        override fun extractColors(): ThemeColors = def.color.extract()
     }
 
     /** Creates an [IconTheme] from a [ThemeDefinition]. */

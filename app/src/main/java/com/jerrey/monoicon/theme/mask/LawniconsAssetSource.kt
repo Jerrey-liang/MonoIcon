@@ -14,7 +14,7 @@ import java.io.InputStream
 import java.util.zip.ZipFile
 
 /**
- * Lawnicons bundle 来源抽象（Phase 8）。
+ * Lawnicons bundle 来源抽象。
  *
  * 目前只有一个实现 [ApkAssetBundle]：读取模块自身 APK 内
  * `assets/lawnicons/`（index.tsv + masks 目录下的 PNG + aliases.tsv；

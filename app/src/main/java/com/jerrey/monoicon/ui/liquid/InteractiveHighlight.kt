@@ -1,8 +1,7 @@
 // Copyright 2026, compose-miuix-ui contributors
 // SPDX-License-Identifier: Apache-2.0
 //
-// Mirrored from KernelSU's component/miuix/animation/InteractiveHighlight.kt
-// at 08a3b087e49227c8a6731c5f1114998b5e25255b.
+// Mirrored from KernelSU's component/miuix/animation/InteractiveHighlight.kt.
 // Originally adapted from Kyant0/AndroidLiquidGlass (Apache 2.0).
 
 package com.jerrey.monoicon.ui.liquid

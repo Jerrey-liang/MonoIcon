@@ -9,42 +9,8 @@ import android.util.SparseArray
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logw
 
-/**
- * Extracts the dominant icon color using the exact algorithm found in
- * Google Pixel Launcher's [ColorExtractor.findDominantColorByHue].
- *
- * ## Algorithm (confirmed from decompiled Pixel Launcher source)
- *
- * 1. **Sparse sampling**: step = ⌊√(w × h / 20)⌋, minimum 1
- * 2. **Alpha filter**: skip pixels with alpha < 128
- * 3. **HSV hue histogram** (360 bins): weight = saturation × value
- *    - Black pixels (V ≈ 0) → contribution ≈ 0
- *    - White pixels (S ≈ 0) → contribution ≈ 0
- *    - Saturated colors → high contribution
- * 4. **Dominant hue**: index of maximum accumulated weight
- * 5. **Candidate scoring** (within dominant hue): score by S × V,
- *    grouped by `⌊100×S⌋ + ⌊10000×V⌋` key (Pixel Launcher grouping)
- * 6. **Return**: ARGB pixel with highest accumulated score, or [IconColorExtractor.FALLBACK_COLOR]
- *
- * ## AdaptiveIcon Handling
- *
- * For [AdaptiveIconDrawable], use [renderForColorExtraction] to obtain
- * a full-color rendering before calling [extractDominantColor].
- * This helper renders foreground over transparent background using
- * a temporary [AdaptiveIconDrawable] so the system manages coordinate layout
- * (inset, viewport, density scaling). The resulting bitmap preserves ALL
- * RGB color information — no alpha/luminance mask is applied.
- *
- * ## Thread Safety
- *
- * Stateless. A single instance can be shared across all threads.
- * All allocations are stack-local (primitive arrays).
- */
+/** Weights opaque samples by saturation and brightness, then scores colors within the dominant hue. */
 class PixelStyleColorExtractor : IconColorExtractor {
-
-    // ═══════════════════════════════════════════════════════════════
-    // Public API
-    // ═══════════════════════════════════════════════════════════════
 
     /**
      * Extracts the dominant color from [bitmap] using Pixel Launcher's
@@ -55,7 +21,6 @@ class PixelStyleColorExtractor : IconColorExtractor {
      * @return ARGB color int, or [IconColorExtractor.FALLBACK_COLOR] on failure.
      */
     override fun extractDominantColor(bitmap: Bitmap): Int {
-        // Step 1: validation
         if (bitmap.isRecycled) {
             logw(TAG, "extractDominantColor: bitmap recycled, returning fallback")
             return IconColorExtractor.FALLBACK_COLOR
@@ -67,10 +32,8 @@ class PixelStyleColorExtractor : IconColorExtractor {
             return IconColorExtractor.FALLBACK_COLOR
         }
 
-        // Step 2: compute sampling step (~20 effective samples)
         val step = maxOf(1, Math.sqrt((width * height).toDouble() / 20.0).toInt())
 
-        // Step 3: HSV hue histogram + candidate collection
         val hueHistogram = FloatArray(HUE_BINS)
         val topCandidates = IntArray(MAX_CANDIDATES)
         var candidateCount = 0
@@ -88,7 +51,6 @@ class PixelStyleColorExtractor : IconColorExtractor {
                 val pixel = bitmap.getPixel(x, y)
                 val alpha = (pixel shr 24) and 0xFF
 
-                // Step 3a: skip transparent pixels (Pixel Launcher threshold)
                 if (alpha < ALPHA_THRESHOLD) {
                     x += step
                     continue
@@ -116,7 +78,6 @@ class PixelStyleColorExtractor : IconColorExtractor {
                     }
                 }
 
-                // Step 4: collect up to MAX_CANDIDATES opaque pixels
                 if (candidateCount < MAX_CANDIDATES) {
                     topCandidates[candidateCount] = opaquePixel
                     candidateCount++
@@ -127,13 +88,11 @@ class PixelStyleColorExtractor : IconColorExtractor {
             y += step
         }
 
-        // Step 5: no dominant hue found → fallback
         if (dominantHue < 0 || candidateCount == 0) {
             logd(TAG) { "[extractDominantColor] no valid pixel found, fallback" }
             return IconColorExtractor.FALLBACK_COLOR
         }
 
-        // Step 6: score candidates within dominant hue
         // Pixel Launcher uses SparseArray<Float> with key = 100*s + 10000*v
         val scoreMap = SparseArray<Float>(MAX_CANDIDATES)
         var bestPixel = IconColorExtractor.FALLBACK_COLOR
@@ -175,9 +134,7 @@ class PixelStyleColorExtractor : IconColorExtractor {
         return bestPixel
     }
 
-    // ═══════════════════════════════════════════════════════════════
     // AdaptiveIcon Helper
-    // ═══════════════════════════════════════════════════════════════
 
     /**
      * Renders an [AdaptiveIconDrawable] foreground onto a transparent

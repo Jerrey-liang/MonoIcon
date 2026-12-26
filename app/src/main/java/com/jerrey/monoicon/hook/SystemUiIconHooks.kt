@@ -24,7 +24,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Notification app-icon hooks for the SystemUI process (Phase 11).
+ * Notification app-icon hooks for the SystemUI process.
  *
  * HyperOS draws a notification's **app icon** (not the small icon) through MIUI's
  * `com.miui.systemui.graphics.AppIconsManager`, which has two consumers:
@@ -140,9 +140,6 @@ internal object SystemUiIconHooks {
         logi(TAG, "  ✓ SystemUiStyledIconGuard methods=$installed")
     }
 
-    /** True when [value] is a MonoIcon drawable that must not be styled again. */
-    internal fun isOwnThemedDrawable(value: Any?): Boolean = value is ColoredMonochromeDrawable
-
     /** HyperOS 4's customizer declares BitmapDrawable, so its guard must honor that type. */
     internal fun styledIconResult(value: Any?, returnType: Class<*>): Drawable? {
         val drawable = value as? ColoredMonochromeDrawable ?: return null
@@ -158,8 +155,6 @@ internal object SystemUiIconHooks {
             drawable.bounds = bounds
         }
     }
-
-    // ── Hooks ─────────────────────────────────────────────────────────
 
     private fun installDrawableHook(api: XposedInterface, method: java.lang.reflect.Method) {
         api.deoptimize(method)
@@ -215,8 +210,6 @@ internal object SystemUiIconHooks {
     /** Notification icons follow the module's master switch; the feature stays enabled. */
     private fun active(): Boolean =
         ConfigManager.isEnabled() && ConfigManager.isNotificationIconsEnabled()
-
-    // ── Generation ────────────────────────────────────────────────────
 
     private fun themedDrawable(manager: Any?, pkg: String?, fallback: Drawable?): Drawable? {
         if (pkg.isNullOrEmpty()) return null

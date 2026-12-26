@@ -25,7 +25,7 @@ import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.material2025.hct.Hct
-import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
+import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeFactory
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
@@ -61,8 +61,6 @@ class PixelMaskPipelineInstrumentedTest {
         MonochromeCache.shared.clear()
         PixelMonetColorEngine.invalidate()
     }
-
-    // ── Native monochrome ──────────────────────────────────────────────
 
     @Test
     fun nativeMonochromePreservesAlphaShape() {
@@ -158,8 +156,6 @@ class PixelMaskPipelineInstrumentedTest {
             }
         } finally { artwork.recycle() }
     }
-
-    // ── AOSP adaptive (no mono) ────────────────────────────────────────
 
     @Test
     fun placeholderMonochromeFallsBackToRealForeground() {
@@ -353,8 +349,6 @@ class PixelMaskPipelineInstrumentedTest {
         IconDrawableCache.remove(identity)
     }
 
-    // ── AOSP edge-flip predicate ───────────────────────────────────────
-
     @Test
     fun aospEdgeFlipDecision() {
         // White edge over a black motif: edgeMapped = 1.0 → flip.
@@ -364,8 +358,6 @@ class PixelMaskPipelineInstrumentedTest {
         // Flat image never flips.
         assertEquals(0.0, AospMonochromeFactory.edgeMapped(100.0, 100, 100), 0.001)
     }
-
-    // ── AOSP IconNormalizer ────────────────────────────────────────────
 
     @Test
     fun aospNormalizerSquareOpaqueIcon() {
@@ -388,8 +380,6 @@ class PixelMaskPipelineInstrumentedTest {
         val scale = IconNormalizerCompat.getScale(DiamondDrawable(64, 64), 64)
         assertEquals(1f, scale, 0.001f)
     }
-
-    // ── AOSP legacy wrap + mask ────────────────────────────────────────
 
     @Test
     fun legacyWrapperPreservesWideAspectRatio() {
@@ -589,8 +579,6 @@ class PixelMaskPipelineInstrumentedTest {
         IconDrawableCache.remove(identity)
     }
 
-    // ── Compatibility fallback helpers ─────────────────────────────────
-
     private fun alphaAt(mask: Bitmap, x: Float, y: Float): Int = Color.alpha(
         mask.getPixel(
             (mask.width * x).toInt().coerceIn(0, mask.width - 1),
@@ -606,31 +594,18 @@ class PixelMaskPipelineInstrumentedTest {
     )
 
     @Test
-    fun midToneCurveMatchesPixelLauncher() {
-        assertEquals(0, LabMonochromeExtractor.midToneBoost(0))
-        assertEquals(32, LabMonochromeExtractor.midToneBoost(64))
-        assertEquals(128, LabMonochromeExtractor.midToneBoost(128))
-        assertEquals(223, LabMonochromeExtractor.midToneBoost(192))
-        assertEquals(255, LabMonochromeExtractor.midToneBoost(255))
-    }
-
-    // ── AOSP themed-icon color contract ────────────────────────────────
-
-    @Test
     fun aospIconColorsMatchTonedContract() {
         // iconloaderlib values-v31: fg=accent1_700(30)/bg=accent1_100(90);
         // values-night-v31: fg=accent1_200(80)/bg=accent2_800(20).
         val seed = 0xFFA592D3.toInt()
-        val light = Material2025ColorEngine.iconColorsForSource(seed, dark = false)
-        val dark = Material2025ColorEngine.iconColorsForSource(seed, dark = true)
+        val light = MaterialIconColorEngine.iconColorsForSource(seed, dark = false)
+        val dark = MaterialIconColorEngine.iconColorsForSource(seed, dark = true)
 
         assertEquals(30.0, Hct.fromInt(light.foreground).tone, 1.0)
         assertEquals(90.0, Hct.fromInt(light.background).tone, 1.0)
         assertEquals(80.0, Hct.fromInt(dark.foreground).tone, 1.0)
         assertEquals(20.0, Hct.fromInt(dark.background).tone, 1.0)
     }
-
-    // ── Phase 8: Lawnicons bundle tier ─────────────────────────────────
 
     @Test
     fun lawniconsPureLookupBuildsGlyphMask() {
@@ -748,8 +723,6 @@ class PixelMaskPipelineInstrumentedTest {
 
     @Test
     fun lawniconsRealBundleLookupHitsCoveredPackage() {
-        // This build always ships the bundle. Verify its real lookup and reader,
-        // not a coordinate left over from the old 192px runtime mask size.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         LawniconsAssetSource.init(context)
         val mask = LawniconsAssetSource.lookupMask(
@@ -850,8 +823,6 @@ class PixelMaskPipelineInstrumentedTest {
         assertTrue(result.source != 7) // never the Lawnicons tier for an uncovered package
         IconDrawableCache.remove(identity)
     }
-
-    // ── Helpers ────────────────────────────────────────────────────────
 
     private fun findBounds(bitmap: Bitmap, predicate: (Int) -> Boolean): Rect? {
         var left = bitmap.width

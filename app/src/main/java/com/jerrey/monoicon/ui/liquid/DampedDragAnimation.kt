@@ -2,11 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Mirrored from KernelSU's component/miuix/animation/DampedDragAnimation.kt and
-// component/miuix/modifier/DragGestureInspector.kt at 08a3b087e49227c8a6731c5f1114998b5e25255b.
+// component/miuix/modifier/DragGestureInspector.kt.
 // Originally adapted from Kyant0/AndroidLiquidGlass (Apache 2.0).
-//
-// Compose-internal helpers the original used (`fastFirstOrNull`) were replaced
-// with their public equivalents; the animation specs are unchanged.
 
 package com.jerrey.monoicon.ui.liquid
 

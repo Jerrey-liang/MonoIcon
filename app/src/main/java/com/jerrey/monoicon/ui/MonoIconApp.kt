@@ -27,7 +27,7 @@ import com.jerrey.monoicon.ui.theme.paletteStyleForVariant
  * Root composable for the MonoIcon configuration UI.
  *
  * Keeps icon rendering preferences in ConfigManager and observes the manager's
- * separate theme, scale and update preferences, as in KernelSU.
+ * separate theme, scale and update preferences.
  */
 @Composable
 fun MonoIconApp(

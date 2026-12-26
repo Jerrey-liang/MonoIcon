@@ -10,7 +10,7 @@ import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 
 /**
- * Package-change cache invalidation (Phase 4.0-B).
+ * Package-change cache invalidation.
  *
  * Registered dynamically inside the launcher process; on app update /
  * uninstall / icon resource change it drops the stale cache entries for

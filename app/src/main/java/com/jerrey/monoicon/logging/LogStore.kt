@@ -10,7 +10,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Central log sink for the process that owns the settings UI (Phase 14).
+ * Central log sink for the process that owns the settings UI.
  *
  * Before this, the "Logs" page read the module's hook output back out of
  * logcat through `su`. That is the wrong direction for a normal app: it needs
@@ -211,8 +211,6 @@ object LogStore {
             }
         }
     }
-
-    // ── Internal ──────────────────────────────────────────────────────
 
     /** Called with [lock] held. */
     private fun appendLocked(entry: Entry) {

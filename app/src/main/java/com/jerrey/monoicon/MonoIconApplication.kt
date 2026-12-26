@@ -11,7 +11,7 @@ import com.jerrey.monoicon.ui.settings.PredictiveBackPreference
 import com.jerrey.monoicon.ui.settings.UiPreferences
 
 /**
- * Process entry point for the MonoIcon settings UI (Phase 14).
+ * Process entry point for the MonoIcon settings UI.
  *
  * Exists so logging is running before any Activity, Service or Compose code
  * touches it. Without this the first entries a user would want — configuration

@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * `ConfigManager.init()` idempotency (Phase 12 cleanup).
+ * `ConfigManager.init()` idempotency.
  *
  * The UI entry point is `MainActivity.onCreate`, which runs again on every
  * configuration change; before the guard each run registered another

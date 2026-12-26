@@ -1,6 +1,6 @@
 // Search bar, fake bar and pager adapted from KernelSU SuperSearchBar.kt and SearchStatus.kt.
-// GPL-3.0-or-later; revision 2fe188310309bd7a7c9b5a80beed6f14469c6cd2.
-// See docs/THIRD_PARTY_NOTICES.md. Icons use the Miuix 0.9.4 weight-based API.
+// GPL-3.0-or-later.
+// See docs/THIRD_PARTY_NOTICES.md.
 package com.jerrey.monoicon.ui.screens
 
 import androidx.activity.compose.BackHandler

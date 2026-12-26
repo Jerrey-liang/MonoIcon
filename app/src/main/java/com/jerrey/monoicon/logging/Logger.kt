@@ -88,8 +88,6 @@ object LogcatLogger : Logger {
     }
 }
 
-// ── Top-level convenience functions ────────────────────────────────
-
 /** Log a debug message using the default [LogcatLogger]. */
 fun logd(tag: String, message: String) = LogcatLogger.d(tag, message)
 

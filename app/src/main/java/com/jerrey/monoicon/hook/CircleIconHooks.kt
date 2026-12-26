@@ -16,7 +16,7 @@ import io.github.libxposed.api.XposedInterface.Chain
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Circular icon shape hooks (Phase 9) — "circle without an MTZ theme".
+ * Circular icon shape hooks — "circle without an MTZ theme".
  *
  * HyperOS takes the icon silhouette from `IconCustomizer`'s parsed
  * `IconConfig.mConfigIconMask` (theme `transform_config.xml`, with a built-in
@@ -93,8 +93,6 @@ object CircleIconHooks {
         ConfigManager.getIconRoundnessPercent(), ConfigManager.getIconSizePercent(),
     )
 
-    // ── Hook 1: IconCustomizer.ensureIconConfigLoaded() ────────────────
-
     private fun installEnsureConfig(api: XposedInterface, cl: ClassLoader) {
         val method = cl.loadClass(CLASS_ICON_CUSTOMIZER)
             .getDeclaredMethod("ensureIconConfigLoaded")
@@ -122,8 +120,6 @@ object CircleIconHooks {
             }
     }
 
-    // ── Hook 2: IconCustomizer.getConfigIconMaskValue() ────────────────
-
     private fun installMaskValue(api: XposedInterface, cl: ClassLoader) {
         val method = cl.loadClass(CLASS_ICON_CUSTOMIZER)
             .getDeclaredMethod("getConfigIconMaskValue")
@@ -140,8 +136,6 @@ object CircleIconHooks {
                 }
             }
     }
-
-    // ── Hook 3: IconCustomizer.getRawIcon(String) ──────────────────────
 
     private fun installRawIconMask(api: XposedInterface, cl: ClassLoader) {
         val method = cl.loadClass(CLASS_ICON_CUSTOMIZER)
@@ -169,12 +163,10 @@ object CircleIconHooks {
             }
     }
 
-    // ── Hook 4: IconCustomizer.composeIconForDefaultIcon(IconConfig, Bitmap) ──
-
     /**
      * Applies the AOSP whole-icon normalization to MIUI's own composition.
      *
-     * Our injected mask (hook 1) only *clips* MIUI's composed icon, so without
+     * The injected mask only *clips* MIUI's composed icon, so without
      * this step MIUI-side icons would stay full-bleed while MonoIcon-rendered
      * icons are inset. `BaseIconFactory.drawIconBitmap()` shrinks the whole
      * icon by `IconNormalizer`'s scale and leaves the ring transparent; the

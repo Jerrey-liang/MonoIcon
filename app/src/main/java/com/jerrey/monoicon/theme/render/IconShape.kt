@@ -8,7 +8,7 @@ import android.graphics.Region
 import androidx.core.graphics.PathParser
 
 /**
- * Icon silhouette used by MonoIcon-rendered icons (Phase 9).
+ * Icon silhouette used by MonoIcon-rendered icons.
  *
  * - [SQUIRCLE]: the framework/launcher mask decides the ordinary icon shape
  *   (HyperOS ships a **square** `config_icon_mask`, so today's output is
@@ -20,7 +20,7 @@ import androidx.core.graphics.PathParser
 enum class IconShape { SQUIRCLE, CIRCLE }
 
 /**
- * The single source of truth for the circular icon geometry (Phase 9).
+ * The single source of truth for the circular icon geometry.
  *
  * [MASK_PATH_DATA] is an AOSP-style full-bleed circle in the 0..100 mask
  * space (four cubic arcs). The very same string is handed to MIUI's

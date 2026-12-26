@@ -28,7 +28,7 @@ class GeneratedTonalRenderingInstrumentedTest {
     @Test
     fun whiteArtworkStaysBrighterThanDarkInkAndDistinctFromATransparentHoleInBothPalettes() {
         val source = compactArtwork()
-        val artwork = requireNotNull(LabMonochromeExtractor.extractFromBitmap(source, -0.5))
+        val artwork = requireNotNull(LabMonochromeExtractor.extractFromBitmap(source))
         try {
             assertEquals(Bitmap.Config.ARGB_8888, artwork.config)
             assertEquals("black ink is opaque coverage", 255, Color.alpha(artwork.getPixel(34, 48)))
@@ -65,7 +65,7 @@ class GeneratedTonalRenderingInstrumentedTest {
                 setPixel(x, y, Color.argb(coverage, tone, tone, tone))
             }
         }
-        val artwork = requireNotNull(LabMonochromeExtractor.extractFromBitmap(source, null))
+        val artwork = requireNotNull(LabMonochromeExtractor.extractFromBitmap(source))
         try {
             for ((foreground, background) in palettes) {
                 val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -143,7 +143,7 @@ class GeneratedTonalRenderingInstrumentedTest {
     fun sparseSingleToneForegroundCannotHideStructuredBackgroundInStrategy() {
         val foreground = sparseGlyph()
         assertTrue("the fixture would otherwise enter the foreground-only silhouette path",
-            requireNotNull(AospMonochromeFactory.foregroundStructure(foreground, 96)).useSilhouette)
+            foregroundStructure(foreground, 96).useSilhouette)
         val adaptive = AdaptiveIconDrawable(
             paintedLayer { canvas, paint ->
                 paint.color = Color.WHITE
@@ -175,9 +175,9 @@ class GeneratedTonalRenderingInstrumentedTest {
     @Test
     fun equalAverageRgbColorsRetainDifferentTonesThroughStrategy() {
         val foreground = splitDisc(Color.RED, Color.GREEN)
-        val structure = requireNotNull(AospMonochromeFactory.foregroundStructure(foreground, 96))
+        val structure = foregroundStructure(foreground, 96)
         assertEquals("red and green have the same old average-RGB gray", 0f, structure.grayStd, 0.1f)
-        assertTrue("the old transparency gates accept this fixture",
+        assertTrue("the transparency thresholds accept this fixture",
             structure.flatTransparentFraction >= 0.05f && structure.bboxTransparentFraction >= 0.05f)
         val result = requireNotNull(AospMonochromeMaskStrategy(generatedBorderRatio = 1f).generate(
             AdaptiveIconDrawable(ColorDrawable(Color.WHITE), foreground), null,
@@ -204,13 +204,13 @@ class GeneratedTonalRenderingInstrumentedTest {
         val foreground = paintedLayer { canvas, paint ->
             paint.color = Color.rgb(64, 64, 64)
             canvas.drawCircle(48f, 48f, 30f, paint)
-            // Less than 1% of the opaque disc, so the old std stays below 20.
+            // Less than 1% of the opaque disc, so the grayscale standard deviation stays below 20.
             paint.color = Color.WHITE
             canvas.drawRect(46f, 46f, 50f, 50f, paint)
         }
-        val structure = requireNotNull(AospMonochromeFactory.foregroundStructure(foreground, 96))
-        assertTrue("a small but high-contrast detail passes the old std gate", structure.grayStd < 20f)
-        assertTrue("the old transparency gates accept this fixture",
+        val structure = foregroundStructure(foreground, 96)
+        assertTrue("a small but high-contrast detail passes the grayscale standard deviation gate", structure.grayStd < 20f)
+        assertTrue("the transparency thresholds accept this fixture",
             structure.flatTransparentFraction >= 0.05f && structure.bboxTransparentFraction >= 0.05f)
         val result = requireNotNull(AospMonochromeMaskStrategy(generatedBorderRatio = 1f).generate(
             AdaptiveIconDrawable(ColorDrawable(Color.WHITE), foreground), null,
@@ -239,7 +239,7 @@ class GeneratedTonalRenderingInstrumentedTest {
     @Test
     fun nearSingleToneNoiseRetainsTheExistingStrategySilhouette() {
         val foreground = splitDisc(Color.rgb(64, 64, 64), Color.rgb(69, 69, 69))
-        val structure = requireNotNull(AospMonochromeFactory.foregroundStructure(foreground, 96))
+        val structure = foregroundStructure(foreground, 96)
         assertTrue("small tone variation still qualifies for the established silhouette", structure.useSilhouette)
         val result = requireNotNull(AospMonochromeMaskStrategy(generatedBorderRatio = 1f).generate(
             AdaptiveIconDrawable(ColorDrawable(Color.WHITE), foreground), null,
@@ -496,4 +496,16 @@ class GeneratedTonalRenderingInstrumentedTest {
         Color.rgb(44, 32, 49) to Color.rgb(246, 218, 253),
         Color.rgb(236, 213, 242) to Color.rgb(53, 38, 60),
     )
+
+    private fun foregroundStructure(foreground: Drawable, targetSize: Int): AospMonochromeFactory.ForegroundStructure {
+        val size = AospMonochromeFactory.flatSize(targetSize)
+        val bitmap = requireNotNull(AospMonochromeFactory.renderLayer(foreground, size))
+        return try {
+            val pixels = IntArray(size * size)
+            bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+            AospMonochromeFactory.foregroundStructure(pixels, size)
+        } finally {
+            bitmap.recycle()
+        }
+    }
 }

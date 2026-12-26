@@ -17,8 +17,6 @@ class HookStats(
     private val printInterval: Long = 100
 ) {
 
-    // ── Per-method counters ──────────────────────────────────────
-
     private data class MethodStats(
         val count: AtomicLong = AtomicLong(0),
         val totalTimeNanos: AtomicLong = AtomicLong(0),
@@ -27,8 +25,6 @@ class HookStats(
     )
 
     private val statsMap = ConcurrentHashMap<String, MethodStats>()
-
-    // ── Public API ────────────────────────────────────────────────
 
     /**
      * Records one invocation of [methodName] with the given
@@ -49,8 +45,6 @@ class HookStats(
             printSummary(methodName, ms)
         }
     }
-
-    // ── Internal ──────────────────────────────────────────────────
 
     private fun updateMaximum(counter: AtomicLong, value: Long) {
         var previous = counter.get()

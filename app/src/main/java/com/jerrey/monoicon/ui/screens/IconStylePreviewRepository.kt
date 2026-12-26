@@ -167,24 +167,6 @@ object IconStylePreviewRepository {
         examples
     }
 
-    suspend fun renderExamples(
-        examples: List<IconStyleExample>,
-        colors: IconThemeColors,
-        roundnessPercent: Int,
-        sizePercent: Int,
-        generatedIconBorderRatio: Float = 1f,
-        generatedArtworkRadiusFraction: Float = 0f,
-    ): List<Bitmap> = withContext(Dispatchers.Default) {
-        examples.map { example ->
-            currentCoroutineContext().ensureActive()
-            val params = renderParams(example, colors, roundnessPercent, sizePercent,
-                generatedIconBorderRatio, generatedArtworkRadiusFraction)
-            // This API hands ownership of its output to callers, unlike the Compose renderer below.
-            if (params == null) checkNotNull(example.bitmap.copy(Bitmap.Config.ARGB_8888, false))
-            else drawExample(example, params)
-        }
-    }
-
     private data class RenderParams(
         val foreground: Int,
         val background: Int,
