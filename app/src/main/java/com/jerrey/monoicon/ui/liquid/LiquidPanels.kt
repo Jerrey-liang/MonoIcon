@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
@@ -74,8 +75,8 @@ import top.yukonga.miuix.kmp.icon.basic.Check
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class MenuOrigin(
-    val pivot: TransformOrigin = TransformOrigin.Center,
-    val startScale: Float = 0.89f,
+    val startWidth: Float = 1f,
+    val startHeight: Float = 1f,
     val offset: Offset = Offset.Zero,
 )
 
@@ -95,28 +96,29 @@ internal fun LiquidOptionsPopup(
         })
     }
     val expanded = show && items.isNotEmpty() && !anchor.isEmpty
-    LiquidOverlay(expanded, onDismissRequest, dim = 0.08f) { progress, dismissOverlay ->
+    LiquidOverlay(expanded, onDismissRequest, dim = 0.08f, profile = LiquidProfile.Menu) { progress, dismissOverlay ->
         var windowOrigin by remember { mutableStateOf(Offset.Zero) }
         var menuOrigin by remember { mutableStateOf(MenuOrigin()) }
         val reduced = LocalLiquidAccessibility.current.reduceMotion
         val scroll = rememberScrollState()
         val initialFocus = remember { FocusRequester() }
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)).padding(10.dp)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)).padding(16.dp)) {
             Layout(
                 modifier = Modifier.fillMaxSize().onGloballyPositioned { windowOrigin = it.positionInWindow() },
                 content = {
                     Column(
                         Modifier.widthIn(min = 168.dp, max = 320.dp).width(IntrinsicSize.Max)
                             .liquidGlass(
-                                RoundedCornerShape(32.dp),
+                                // Let the capsule travel first and settle its corners last.
+                                RoundedCornerShape(24.dp + 72.dp * (1.4f - progress.value * 1.4f).coerceIn(0f, 1f)),
+                                profile = LiquidProfile.Menu,
                                 motion = if (reduced) null else {
                                     {
                                         val amount = progress.value
                                         val origin = menuOrigin
                                         alpha = amount.coerceIn(0f, 1f)
-                                        transformOrigin = origin.pivot
-                                        scaleX = origin.startScale + (1f - origin.startScale) * amount
-                                        scaleY = scaleX
+                                        scaleX = origin.startWidth + (1f - origin.startWidth) * amount
+                                        scaleY = origin.startHeight + (1f - origin.startHeight) * amount
                                         translationX = origin.offset.x * (1f - amount)
                                         translationY = origin.offset.y * (1f - amount)
                                     }
@@ -130,7 +132,11 @@ internal fun LiquidOptionsPopup(
                                 dismiss(action = dismissOverlay)
                             }
                             .then(if (selectedIndex >= 0) Modifier.selectableGroup() else Modifier)
-                            .verticalScroll(scroll).padding(6.dp),
+                            .then(if (reduced) Modifier else Modifier.graphicsLayer {
+                                // Keep small type hidden while the glass is still near the trigger.
+                                alpha = ((progress.value - 0.36f) / 0.54f).coerceIn(0f, 1f)
+                            })
+                            .verticalScroll(scroll).padding(8.dp),
                     ) {
                         items.forEachIndexed { index, label ->
                             LiquidOptionRow(
@@ -148,7 +154,7 @@ internal fun LiquidOptionsPopup(
                 val width = limits.maxWidth
                 val height = limits.maxHeight
                 val local = anchor.translate(-windowOrigin)
-                val gap = 5.dp.roundToPx()
+                val gap = 8.dp.roundToPx()
                 val below = (height - local.bottom.roundToInt() - gap).coerceAtLeast(0)
                 val above = (local.top.roundToInt() - gap).coerceAtLeast(0)
                 val room = maxOf(below, above).coerceAtMost(height)
@@ -160,15 +166,14 @@ internal fun LiquidOptionsPopup(
                 val openBelow = panel.height <= below || below >= above
                 val y = (if (openBelow) local.bottom.roundToInt() + gap else local.top.roundToInt() - gap - panel.height)
                     .coerceIn(0, height - panel.height)
-                val pivotX = local.center.x.coerceIn(x.toFloat(), (x + panel.width).toFloat())
-                val pivotY = if (openBelow) y.toFloat() else (y + panel.height).toFloat()
+                // Preserve a wide dropdown's straight span, or start as a round drop for icons.
+                val diameter = local.minDimension * 0.41f
                 menuOrigin = MenuOrigin(
-                    pivot = TransformOrigin(
-                        (pivotX - x) / panel.width.coerceAtLeast(1),
-                        if (openBelow) 0f else 1f,
-                    ),
-                    startScale = (local.width / panel.width.coerceAtLeast(1)).coerceIn(0.28f, 0.89f),
-                    offset = local.center - Offset(pivotX, pivotY),
+                    startWidth = ((diameter + (local.width - local.height).coerceAtLeast(0f)) /
+                        panel.width.coerceAtLeast(1)).coerceIn(0.04f, 1f),
+                    startHeight = ((diameter + (local.height - local.width).coerceAtLeast(0f)) /
+                        panel.height.coerceAtLeast(1)).coerceIn(0.025f, 1f),
+                    offset = local.center - Offset(x + panel.width * 0.5f, y + panel.height * 0.5f),
                 )
                 layout(width, height) { panel.place(x, y) }
             }
@@ -191,11 +196,11 @@ private fun LiquidOptionRow(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
     val accent = if (accessibility.highContrast) colors.onSurface else colors.primary
     val fill = when {
-        pressed -> accent.copy(alpha = 0.22f)
-        selected -> accent.copy(alpha = 0.12f)
+        pressed -> colors.onSurface.copy(alpha = 0.14f)
+        selected && accessibility.highContrast -> accent.copy(alpha = 0.12f)
         else -> Color.Transparent
     }
     val action = if (choice) {
@@ -206,9 +211,9 @@ private fun LiquidOptionRow(
     Row(
         modifier.fillMaxWidth().clip(shape).background(fill)
             .then(if (focused) Modifier.border(2.dp, colors.onSurface, shape) else Modifier)
-            .then(action).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+            .then(action).heightIn(min = 48.dp).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             label,
@@ -217,7 +222,12 @@ private fun LiquidOptionRow(
             color = colors.onSurface,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         )
-        if (selected) Icon(MiuixIcons.Basic.Check, null, Modifier.size(19.dp), tint = accent)
+        if (choice) {
+            // Keep the text column and popup width stable when the check moves.
+            Box(Modifier.size(18.dp)) {
+                if (selected) Icon(MiuixIcons.Basic.Check, null, Modifier.fillMaxSize(), tint = accent)
+            }
+        }
     }
 }
 
@@ -231,7 +241,7 @@ internal fun LiquidDialog(
     actions: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    LiquidOverlay(show, onDismissRequest, dim = 0.24f) { progress, dismissOverlay ->
+    LiquidOverlay(show, onDismissRequest, dim = 0.24f, profile = LiquidProfile.Alert) { progress, dismissOverlay ->
         val reduced = LocalLiquidAccessibility.current.reduceMotion
         val colors = MiuixTheme.colorScheme
         BoxWithConstraints(
@@ -239,6 +249,8 @@ internal fun LiquidDialog(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             val centered = !actionSheet || maxWidth >= 570.dp
+            // Dismiss in place even when interrupted halfway through the entry spring.
+            val heldProgress = remember(show) { if (show) null else progress.value }
             val compact = maxHeight < 240.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val bodyScroll = rememberScrollState()
             Column(
@@ -246,12 +258,13 @@ internal fun LiquidDialog(
                     .widthIn(max = 456.dp).fillMaxWidth()
                     .liquidGlass(
                         RoundedCornerShape(32.dp),
+                        profile = LiquidProfile.Alert,
                         motion = if (reduced) null else {
                             {
                                 val amount = progress.value
                                 alpha = amount.coerceIn(0f, 1f)
                                 transformOrigin = TransformOrigin(0.5f, if (centered) 0.5f else 1f)
-                                scaleX = 0.96f + 0.04f * amount
+                                scaleX = if (centered) 1.2f - 0.2f * (heldProgress ?: amount) else 0.96f + 0.04f * amount
                                 scaleY = scaleX
                                 translationY = if (centered) 0f else 20.dp.toPx() * (1f - amount)
                             }

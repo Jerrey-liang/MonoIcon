@@ -74,7 +74,7 @@ internal fun LiquidArrowPreference(
         endActions = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 endActions?.invoke()
-                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(28.dp).elasticPress(interactions, enabled), contentAlignment = Alignment.Center) {
                     if (engaged) {
                         Box(
                             Modifier.matchParentSize()
@@ -85,6 +85,7 @@ internal fun LiquidArrowPreference(
                             Box(
                                 Modifier.matchParentSize().liquidGlass(
                                     CircleShape,
+                                    profile = LiquidProfile.Button,
                                     backdrop = track,
                                     engaged = true,
                                 ),

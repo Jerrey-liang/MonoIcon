@@ -1,7 +1,7 @@
 package com.jerrey.monoicon.ui.liquid
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -110,14 +110,19 @@ internal fun LiquidOverlay(
     show: Boolean,
     onDismissRequest: () -> Unit,
     dim: Float,
+    profile: LiquidProfile,
     content: @Composable (progress: State<Float>, dismiss: () -> Boolean) -> Unit,
 ) {
     val reduceMotion = LocalLiquidAccessibility.current.reduceMotion
     val progress = if (reduceMotion) rememberUpdatedState(if (show) 1f else 0f) else {
         animateFloatAsState(
             targetValue = if (show) 1f else 0f,
-            animationSpec = if (show) spring(dampingRatio = 0.84f, stiffness = 580f, visibilityThreshold = 0.001f)
-            else tween(durationMillis = 150, easing = FastOutLinearInEasing),
+            // FlClash uses a lightly bouncing menu, but a critically damped alert and scrim.
+            animationSpec = when {
+                profile == LiquidProfile.Alert -> spring(1f, 522f, 0.001f)
+                show -> spring(0.754f, 400f, 0.001f)
+                else -> tween(durationMillis = 200, easing = LinearOutSlowInEasing)
+            },
             label = "Overlay visibility",
         )
     }

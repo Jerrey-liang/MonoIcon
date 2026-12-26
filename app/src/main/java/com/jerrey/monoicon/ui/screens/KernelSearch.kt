@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,9 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.jerrey.monoicon.ui.liquid.LiquidVariant
+import com.jerrey.monoicon.ui.liquid.LiquidFieldSurface
 import com.jerrey.monoicon.ui.liquid.LocalBarBackdrop
-import com.jerrey.monoicon.ui.liquid.liquidGlass
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -113,15 +111,7 @@ internal fun KernelSearchBarFake(label: String, topPadding: Dp, modifier: Modifi
             .padding(top = topPadding, bottom = 6.dp).heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.matchParentSize().liquidGlass(
-                CircleShape,
-                variant = LiquidVariant.Regular,
-                interactive = true,
-                tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.06f),
-                backdrop = LocalBarBackdrop.current,
-            ),
-        )
+        LiquidFieldSurface(page = LocalBarBackdrop.current)
         Row(
             modifier = Modifier.matchParentSize().padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -213,15 +203,7 @@ private fun KernelSearchBar(
             .padding(top = topPadding, bottom = 6.dp).heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.matchParentSize().liquidGlass(
-                CircleShape,
-                variant = LiquidVariant.Regular,
-                interactive = true,
-                tint = MiuixTheme.colorScheme.primary.copy(alpha = 0.08f),
-                backdrop = LocalBarBackdrop.current,
-            ),
-        )
+        LiquidFieldSurface(focused = true)
         BasicTextField(
             value = value,
             onValueChange = { value = it; onStatusChange(status.copy(searchText = it.text)) },

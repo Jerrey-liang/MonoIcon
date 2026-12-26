@@ -7,12 +7,13 @@
 // the published miuix-blur API — they are example-side code built on the public
 // `BackdropEffectScope.runtimeShaderEffect`, so they are vendored here.
 //
-// Only the Compose-internal helpers the original used (`fastCoerceAtMost`) were
-// replaced with their public equivalents; the shaders are unchanged.
+// The control material below is MonoIcon's Compose implementation of the
+// pane profiles and light response used in FlClash's Prism UI.
 
 package com.jerrey.monoicon.ui.liquid
 
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -245,9 +246,22 @@ half4 main(float2 coord) {
 """
 
 
+internal fun BackdropEffectScope.raisedLens(lift: Float) {
+    if (!size.isSpecified || size.minDimension <= 0f || lift <= 0f || !isRuntimeShaderSupported()) return
+    val bevel = minOf(5.5.dp.toPx(), size.minDimension * 0.25f)
+    val amount = lift.coerceIn(0f, 1f)
+    val reach = minOf(4.3.dp.toPx(), bevel) * amount
+    padding = maxOf(padding, ceil(reach))
+    runtimeShaderEffect("MonoIconLiftedLens", INDICATOR_SHADER, "content") {
+        setGeometry(this, CircleShape, size, bevel, reach, 0f, false)
+    }
+}
+
 internal fun BackdropEffectScope.liquidOptics(
     glassShape: RoundedCornerShape,
     variant: LiquidVariant,
+    profile: LiquidProfile,
+    optics: GlassOptics,
     surface: Color,
     ink: Color,
     tint: Color,
@@ -269,21 +283,24 @@ internal fun BackdropEffectScope.liquidOptics(
     val glassSize = Size(width, height)
     val clear = variant == LiquidVariant.Clear
     val shortSide = glassSize.minDimension
-    val band = minOf(shortSide * 0.22f, 16.dp.toPx())
-    val reach = minOf(shortSide * 0.24f, 21.dp.toPx())
-    val sigma = if (clear) 0f else minOf(shortSide * 0.063f, 4.05.dp.toPx())
+    val band = minOf(shortSide * 0.25f, 20.dp.toPx())
+    val reach = minOf(shortSide * 0.5f, 60.dp.toPx())
+    val sigma = if (clear) 0f else profile.blurDp.dp.toPx()
     // Keep the silhouette at full resolution. Miuix's downsampled blur moves its output by a
     // fractional sample offset, which would also shift the rim and shadow attached to that layer.
-    padding = maxOf(padding, ceil(maxOf(reach * 1.38f, sigma * 3f)))
+    // Refraction bends inward. Only the Gaussian needs pixels outside the pane.
+    padding = maxOf(padding, ceil(sigma * 3f))
     diffusion.forSigma(sigma)?.let { effect(it) }
     runtimeShaderEffect("MonoIconLiquidMaterial", MATERIAL_SHADER, "content") {
         setGeometry(
             this, glassShape, glassSize, band,
-            reach = reach * (1f + 0.33f * press) * appearance,
-            dispersion = (0.105f + 0.055f * press) * appearance,
+            reach = reach * appearance,
+            dispersion = if (clear) 0.105f * appearance else 0f,
             depth = false,
         )
         setFloatUniform("unit", density)
+        setFloatUniform("optics", optics.cover, optics.contrast, optics.saturation, optics.brightness)
+        setFloatUniform("edgeLight", optics.rim, optics.hairline, if (profile == LiquidProfile.Button) 1f else 0f)
         setFloatUniform("clearGlass", if (clear) 1f else 0f)
         setFloatUniform("highContrast", if (highContrast) 1f else 0f)
         setFloatUniform("press", press)
@@ -390,13 +407,19 @@ $LENS_GEOMETRY
 half4 main(float2 xy) {
     float2 p = xy - center;
     float3 edge = edgeOf(p);
-    return transmit(xy, p, edge.xy, rimAt(edge.z));
+    // A lifted thumb reads outward. Leave both its silhouette and the centre fixed.
+    float inset = max(-edge.z, 0.0);
+    float amount = smoothstep(0.0, band, inset)
+        * (1.0 - smoothstep(band, min(halfSize.x, halfSize.y), inset));
+    return content.eval(xy + edge.xy * reach * amount);
 }
 """
 
 private const val MATERIAL_SHADER = """
 $LENS_GEOMETRY
 uniform float unit;
+uniform float4 optics;
+uniform float3 edgeLight;
 uniform float clearGlass;
 uniform float highContrast;
 uniform float press;
@@ -460,27 +483,17 @@ half4 main(float2 xy) {
     float rim = rimAt(edge.z);
     float3 rgb = overSurface(transmit(xy, p, edge.xy, rim));
     float brightness = luma(rgb);
-    float lightSurface = step(0.5, luma(surfaceColor.rgb));
     if (clearGlass > 0.5) {
         // Keep media at full resolution. Bright footage gains a graduated dark underlay beneath
         // the light controls; increased contrast deepens it independently of the display theme.
         float brightMedia = smoothstep(0.26, 0.94, brightness);
         rgb *= 1.0 - 0.35 * brightMedia;
     } else {
-        // An extra pair of nearby samples measures variation after the native Gaussian. Busy
-        // regions receive more diffusion; on a flat page the original hue carries through.
-        float radius = min(band * 0.7, 7.0 * unit);
-        float2 span = float2(0.86, 0.51) * radius;
-        float3 a = overSurface(content.eval(xy - span));
-        float3 b = overSurface(content.eval(xy + span));
-        float detail = smoothstep(0.04, 0.33, length(a - b));
-        rgb = mix(rgb, (rgb * 2.0 + a + b) * 0.25, detail * (1.0 - rim));
-        brightness = luma(rgb);
-        rgb = mix(float3(brightness), rgb, 1.22);
-        float conflict = mix(brightness, 1.0 - brightness, lightSurface);
-        float backing = 0.18 + 0.54 * smoothstep(0.10, 0.80, conflict) + 0.07 * detail;
-        backing = mix(backing, 0.88, highContrast);
-        rgb = mix(rgb, surfaceColor.rgb, backing);
+        float difference = sign(optics.y) * (luma(surfaceColor.rgb) - brightness);
+        float clash = clamp((difference - 0.3) * 2.0, 0.0, 1.0);
+        float cover = mix(optics.x, 1.0, abs(optics.y) * clash);
+        rgb = mix(float3(brightness), rgb, optics.z) * optics.w;
+        rgb = mix(rgb, surfaceColor.rgb, mix(cover, 0.9, highContrast));
     }
     rgb = mix(rgb, accentColor.rgb, accentAmount * mix(0.29, 0.21, highContrast));
 
@@ -488,12 +501,18 @@ half4 main(float2 xy) {
     // ratio, device light and point of contact. Foreground labels are composited after this pass.
     float2 incidence = lightDir - 0.48 * p / max(halfSize, float2(0.001)) + (pointer - 0.5) * press;
     float side = dot(edge.xy, incidence / max(length(incidence), 0.001));
-    float fresnel = rim * rim * rim * appearance;
-    float glint = 0.60 * pow(max(side, 0.0), 3.0) + 0.19 * pow(max(-side, 0.0), 6.0);
+    // Bright arcs sit just inside the hairline, fading around the rounded ends.
+    float inset = max(-edge.z, 0.0);
+    float vertical = edge.y * edge.y;
+    float facing = mix(vertical, vertical * vertical * vertical, edgeLight.z);
+    float line = 1.0 - smoothstep(0.0, max(1.0, unit * 0.55), inset);
+    float shine = 1.0 - smoothstep(0.0, 1.3 * unit, max(inset - 0.5 * unit, 0.0));
+    float tail = edgeLight.z * 0.17 * (1.0 - smoothstep(0.0, 5.0 * unit, inset));
+    float glint = (shine + tail) * (edgeLight.x * facing + 0.10 * max(side, 0.0));
     float spotSize = min(halfSize.x, halfSize.y) * 1.55;
     float spot = 1.0 - smoothstep(0.0, max(spotSize, 0.01), length(p - (pointer * 2.0 - 1.0) * halfSize));
-    rgb *= 1.0 - fresnel * (0.032 + 0.115 * max(-side, 0.0)) * (0.45 + brightness);
-    rgb = mix(rgb, float3(1.0), fresnel * (0.025 + glint) * (0.75 + 0.25 * press) + spot * press * appearance * 0.075);
+    rgb = mix(rgb, float3(1.0), appearance * (glint + spot * press * 0.075));
+    rgb *= 1.0 - appearance * line * mix(edgeLight.y, 0.48, edgeLight.z * abs(edge.x));
     rgb = mix(rgb, inkColor.rgb, flatPress * 0.075);
 
     // Protect the foreground after tint, illumination and contact, leaving the sheen at the

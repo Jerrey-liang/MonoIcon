@@ -61,11 +61,20 @@ fun Modifier.liquidGlass(
     engaged: Boolean = false,
     motion: (GraphicsLayerScope.() -> Unit)? = null,
     materialize: (() -> Float)? = null,
+    profile: LiquidProfile = LiquidProfile.Pill,
 ): Modifier {
     val accessibility = LocalLiquidAccessibility.current
     val light = LocalLiquidLight.current
     val colors = MiuixTheme.colorScheme
-    val surface = if (variant == LiquidVariant.Clear) mediaSurface else colors.surfaceContainer
+    val card = colors.surfaceContainer
+    val dark = card.luminance() < 0.18f
+    val surface = when {
+        variant == LiquidVariant.Clear -> mediaSurface
+        dark -> lerp(card, Color.White, 0.07f)
+        profile == LiquidProfile.Button -> Color(0xFFFDFDFD)
+        profile == LiquidProfile.Pill -> Color(0xFFF4F4F4)
+        else -> colors.surface
+    }
     val ink = if (variant == LiquidVariant.Clear) Color.White else colors.onSurface
     val accent = if (tint.isSpecified) tint else Color.Transparent
     val optical = backdrop != null && !accessibility.reduceTransparency && liquidOpticsAvailable()
@@ -92,12 +101,13 @@ fun Modifier.liquidGlass(
 
     val target = if (engaged || pressed) 1f else 0f
     val response = if (accessibility.reduceMotion) rememberUpdatedState(target) else {
-        animateFloatAsState(target, spring(0.62f, 430f, 0.001f), label = "Glass pressure")
+        animateFloatAsState(target, spring(0.593f, 311f, 0.001f), label = "Glass pressure")
     }
     val moving by remember(response) {
         derivedStateOf(structuralEqualityPolicy()) { response.value != 0f }
     }
-    val deformsOnPress = !accessibility.reduceMotion && (interactive || engaged || moving)
+    // Buttons move their label and fill together while their click bounds stay fixed.
+    val deformsOnPress = profile != LiquidProfile.Button && !accessibility.reduceMotion && (interactive || engaged || moving)
     val transform: (GraphicsLayerScope.() -> Unit)? = if (motion != null || deformsOnPress) {
         {
             motion?.invoke(this)
@@ -119,7 +129,8 @@ fun Modifier.liquidGlass(
     } else null
 
     if (!optical) {
-        val backing = remember(surface, accent) { lerp(surface, accent.copy(alpha = 1f), accent.alpha * 0.21f) }
+        val base = if (variant == LiquidVariant.Clear) mediaSurface else card
+        val backing = remember(base, accent) { lerp(base, accent.copy(alpha = 1f), accent.alpha * 0.21f) }
         val idle = remember(backing, contrastRange) { backing.protectForeground(contrastRange) }
         val active = remember(backing, contrastRange, ink) {
             lerp(backing, ink, 0.075f).protectForeground(contrastRange)
@@ -151,6 +162,8 @@ fun Modifier.liquidGlass(
                 liquidOptics(
                     glassShape = shape,
                     variant = variant,
+                    profile = profile,
+                    optics = profile.optics(dark),
                     surface = surface,
                     ink = ink,
                     tint = accent,

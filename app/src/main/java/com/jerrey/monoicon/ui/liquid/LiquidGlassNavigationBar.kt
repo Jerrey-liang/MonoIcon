@@ -84,12 +84,10 @@ import com.jerrey.monoicon.ui.liquid.InnerShadow
 import com.jerrey.monoicon.ui.liquid.innerShadow
 import com.jerrey.monoicon.ui.liquid.lens
 import com.jerrey.monoicon.ui.liquid.rememberCombinedBackdrop
-import com.jerrey.monoicon.ui.liquid.vibrancy
 import com.jerrey.monoicon.ui.liquid.DampedDragAnimation
 import com.jerrey.monoicon.ui.liquid.InteractiveHighlight
 import com.jerrey.monoicon.ui.settings.isManagerDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.highlight.BloomStroke
 import top.yukonga.miuix.kmp.blur.highlight.Highlight
@@ -234,7 +232,6 @@ fun FloatingBottomBar(
     val accentColor = MiuixTheme.colorScheme.primary
     val tabContentColor = MiuixTheme.colorScheme.onSurface
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
-    val containerColor = if (isBlurEnabled) surfaceContainer.copy(if (isInDark) 0.66f else 0.58f) else surfaceContainer
 
     val tabsBackdrop = rememberLayerBackdrop()
     val density = LocalDensity.current
@@ -276,7 +273,7 @@ fun FloatingBottomBar(
             valueRange = 0f..(tabsCount - 1).toFloat(),
             visibilityThreshold = 0.001f,
             initialScale = 1f,
-            pressedScale = 78f / 56f,
+            pressedScale = 64f / 56f,
             canDrag = { offset ->
                 offset.x in 0f..totalWidthPx
             },
@@ -343,7 +340,6 @@ fun FloatingBottomBar(
         )
     }
 
-    val baseHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, extraDegrees = -45f)
     val pillHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, extraDegrees = 90f)
 
     val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
@@ -361,39 +357,22 @@ fun FloatingBottomBar(
                 }
                 .selectableGroup()
                 .graphicsLayer { translationX = panelOffset }
-                .dropShadow(
-                    shape = pillShape,
-                    shadow = Shadow(
-                        radius = 10.dp,
-                        color = Color.Black,
-                        alpha = if (isInDark) 0.2f else 0.1f,
-                    ),
-                )
                 .then(
                     if (isBlurEnabled) {
-                        Modifier.drawBackdrop(
+                        Modifier.liquidGlass(
+                            shape = pillShape,
                             backdrop = backdrop,
-                            shape = { pillShape },
-                            effects = {
-                                padding = maxOf(padding, 40.dp.toPx())
-                                vibrancy()
-                                blur(7.dp.toPx())
-                                lens(
-                                    refractionHeight = 24.dp.toPx(),
-                                    refractionAmount = 24.dp.toPx(),
-                                )
+                            profile = LiquidProfile.Pill,
+                            motion = {
+                                val growth = pressGrowth(totalWidthPx, 16.dp.toPx())
+                                scaleX = 1f + growth * dampedDragAnimation.pressProgress
+                                scaleY = scaleX
                             },
-                            highlight = { baseHighlight.value.copy(alpha = 0.75f) },
-                            layerBlock = {
-                                val width = size.width.coerceAtLeast(1f)
-                                val s = lerp(1f, 1f + 16.dp.toPx() / width, dampedDragAnimation.pressProgress)
-                                scaleX = s
-                                scaleY = s
-                            },
-                            onDrawSurface = { drawRect(containerColor) },
                         )
                     } else {
-                        Modifier.background(containerColor, pillShape)
+                        Modifier.dropShadow(
+                            pillShape, Shadow(radius = 10.dp, color = Color.Black, alpha = if (isInDark) 0.2f else 0.1f),
+                        ).background(surfaceContainer, pillShape)
                     }
                 )
                 .then(
@@ -414,7 +393,7 @@ fun FloatingBottomBar(
         if (isBlurEnabled) {
             CompositionLocalProvider(
                 LocalFloatingBottomBarTabScale provides {
-                    lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                    lerp(1f, 1.16f, dampedDragAnimation.pressProgress)
                 },
                 LocalContentColor provides accentColor,
             ) {
@@ -424,19 +403,7 @@ fun FloatingBottomBar(
                         .alpha(0f)
                         .layerBackdrop(tabsBackdrop)
                         .graphicsLayer { translationX = panelOffset }
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { pillShape },
-                            effects = {
-                                vibrancy()
-                                blur(7.dp.toPx())
-                                lens(
-                                    refractionHeight = 24.dp.toPx(),
-                                    refractionAmount = 24.dp.toPx(),
-                                )
-                            },
-                            onDrawSurface = { drawRect(containerColor) },
-                        )
+                        .liquidGlass(shape = pillShape, backdrop = backdrop, profile = LiquidProfile.Pill)
                         .then(interactiveHighlight.modifier)
                         .height(56.dp)
                         .padding(horizontal = 4.dp),
@@ -570,7 +537,7 @@ fun LiquidGlassNavigationBar(
             onSelected = onItemClick,
             backdrop = backdrop,
             tabsCount = items.size,
-            isBlurEnabled = isBlurEnabled,
+            isBlurEnabled = isBlurEnabled && !LocalLiquidAccessibility.current.reduceTransparency && liquidOpticsAvailable(),
         ) { activateTab ->
             items.forEachIndexed { index, item ->
                 FloatingBottomBarItem(

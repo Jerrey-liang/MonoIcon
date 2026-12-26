@@ -58,6 +58,10 @@ The Material 2025 and Material Design 3 colour implementations derive from Googl
 
 ## Liquid Glass 控件（Liquid Glass controls）
 
+控件的按压回弹、开关透镜、菜单展开和玻璃材质参考了 [FlClash](https://github.com/concord-net/FlClash/tree/3bd22c49e67c1ae805a6278d102bd317435ad844) 使用的 [Prism UI](https://github.com/chen08209/prism_ui/tree/c661c8040033daac613f12e8bedae0f4d061e69f)。MonoIcon 使用 Compose 和 Android 着色器实现这些效果。
+
+MonoIcon implements the press response, switch lens, menu transitions and glass materials in Compose and Android shaders, following FlClash’s Prism UI controls.
+
 MonoIcon 的开关和滑块参考了 Kyant0 的 AndroidLiquidGlass 示例，使用 Miuix 的图层采样和 MonoIcon 现有的折射着色器绘制滑钮。
 
 MonoIcon’s switches and sliders use the track sampling approach demonstrated in Kyant0’s AndroidLiquidGlass [LiquidToggle](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidToggle.kt) and [LiquidSlider](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidSlider.kt) examples. [Apache-2.0 licence](licenses/Apache-2.0.txt)
@@ -66,11 +70,10 @@ MonoIcon’s switches and sliders use the track sampling approach demonstrated i
 
 LoveIwara’s floating tabs and edge fade informed the navigation layout. MonoIcon implements these visual ideas in Compose without bundling LoveIwara’s code or assets.
 
-MonoIcon 的下拉框、单选、分段选择、按钮、输入框和对话框参考了 mochi-compose 的液态玻璃控件尺寸、弹簧、按压形变和菜单材质参数。 [mochi-compose](https://github.com/feice11/mochi-compose/tree/b3dd732df88efa3c50ee420a329669eb7a5c3c9f) [Apache-2.0 licence](licenses/Apache-2.0.txt)
+早期版本的控件尺寸和交互动效参考了 [mochi-compose](https://github.com/feice11/mochi-compose/tree/b3dd732df88efa3c50ee420a329669eb7a5c3c9f)。[Apache-2.0 licence](licenses/Apache-2.0.txt)
 
-MonoIcon controls take sizing, spring, press deformation and menu material cues from mochi-compose.
+Earlier versions used mochi-compose as a reference for control sizing and motion.
 
 ## Miuix 与 Material 图标（Miuix and Material icons）
 
 Miuix libraries, adapted Miuix example liquid-glass helpers and Material icons are distributed under their upstream Apache-2.0 terms. The adapted source files retain their attributions. [Miuix](https://github.com/compose-miuix-ui/miuix) [Material icons](https://github.com/google/material-design-icons) [Apache-2.0 licence](licenses/Apache-2.0.txt)
-

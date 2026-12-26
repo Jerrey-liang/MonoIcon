@@ -3,11 +3,13 @@ package com.jerrey.monoicon
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -15,16 +17,25 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.jerrey.monoicon.ui.liquid.LiquidAccessibility
+import com.jerrey.monoicon.ui.liquid.LiquidDialog
 import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
 import com.jerrey.monoicon.ui.liquid.LiquidOverlayHost
 import com.jerrey.monoicon.ui.liquid.LiquidSegmentedPicker
+import com.jerrey.monoicon.ui.liquid.LiquidTextButton
+import com.jerrey.monoicon.ui.liquid.LocalLiquidAccessibility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -82,5 +93,84 @@ class LiquidPickersComposeTest {
         rule.onNodeWithText("Dark")
             .assert(expectValue(SemanticsProperties.Role, Role.Tab))
             .assertIsSelected()
+    }
+
+    @Test
+    fun dismissingTheMenuLeavesTheCurrentChoiceUnchanged() {
+        show {
+            LiquidOverlayHost {
+                LiquidDropdownPreference(
+                    title = "Appearance",
+                    items = listOf("System", "Dark"),
+                    selectedIndex = 0,
+                    onSelectedIndexChange = { error("Dismissal must not select an option") },
+                    modifier = Modifier.testTag("appearance"),
+                )
+            }
+        }
+        rule.onNodeWithTag("appearance").performClick()
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .performSemanticsAction(SemanticsActions.Dismiss) { assertTrue(it()) }
+        rule.onNodeWithText("Dark").assertDoesNotExist()
+        rule.onNodeWithTag("appearance").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+    }
+
+    @Test
+    fun tappingDialogActionOnceRestoresTheTrigger() {
+        var open by mutableStateOf(false)
+        var calls = 0
+        show {
+            LiquidOverlayHost {
+                LiquidTextButton("Open", onClick = { open = true })
+                LiquidDialog(
+                    show = open,
+                    title = "Choose a setting",
+                    onDismissRequest = { open = false },
+                    actions = {
+                        LiquidTextButton("Apply", primary = true, onClick = { calls++; open = false })
+                    },
+                ) {}
+            }
+        }
+        rule.onNodeWithText("Open").performTouchInput { click() }
+        rule.onNodeWithText("Apply").performTouchInput { click() }
+        rule.onNodeWithText("Apply").assertDoesNotExist()
+        rule.onNodeWithText("Open").assertExists()
+        rule.runOnIdle { assertEquals(1, calls) }
+    }
+
+    @Test
+    fun emptyDropdownHasNoExpandAction() {
+        show {
+            LiquidDropdownPreference(
+                title = "Source", items = emptyList(), selectedIndex = -1,
+                onSelectedIndexChange = { error("Empty dropdown must stay closed") },
+                modifier = Modifier.testTag("source"),
+            )
+        }
+        rule.onNodeWithTag("source").assertIsNotEnabled()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
+    }
+
+    @Test
+    fun rtlDragSelectsTheLastSegmentOnceWithMotionDisabled() {
+        var selected by mutableIntStateOf(0)
+        var calls = 0
+        show {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalLiquidAccessibility provides LiquidAccessibility(reduceMotion = true, reduceTransparency = true),
+            ) {
+                LiquidSegmentedPicker(
+                    tabs = listOf("Light", "Dark"),
+                    selectedTabIndex = selected,
+                    onTabSelected = { calls++; selected = it },
+                    modifier = Modifier.testTag("segments"),
+                )
+            }
+        }
+        rule.onNodeWithTag("segments").performTouchInput { swipeLeft() }
+        rule.onNodeWithText("Dark").assertIsSelected()
+        rule.runOnIdle { assertEquals(1, calls) }
     }
 }
