@@ -1,11 +1,7 @@
 # MonoIcon
 
 ![README 浏览次数](https://komarev.com/ghpvc/?username=Jerrey-liang-MonoIcon&label=++++浏览次数++++&color=007ec6)
-[![主仓库和 LSPosed 仓库的总下载次数](https://img.shields.io/badge/总下载次数-2288-brightgreen)](https://github.com/Jerrey-liang/MonoIcon/releases "主仓库和 LSPosed 仓库的发布附件下载次数合计，每日更新")
-
-<!-- traffic -->
-<!-- 由 traffic.yml 在配置 TRAFFIC_TOKEN 后替换为近 14 天独立访客数 -->
-<!-- /traffic -->
+[![主仓库和 LSPosed 仓库的总下载次数](https://raw.githubusercontent.com/Jerrey-liang/MonoIcon/stats/stats.svg)](https://github.com/Jerrey-liang/MonoIcon/tree/stats "主仓库和 LSPosed 仓库的发布附件下载次数合计，每 10 分钟统计一次")
 
 为 HyperOS 应用换上随壁纸配色的单色图标。
 

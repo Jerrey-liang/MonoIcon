@@ -2,54 +2,40 @@ name: Update README statistics
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 2 * * *'
+    - cron: '*/10 * * * *'
 
 permissions:
   contents: write
 
+concurrency: readme-statistics
+
 jobs:
   statistics:
-    if: github.repository == 'Jerrey-liang/MonoIcon'
+    if: github.repository == 'Jerrey-liang/MonoIcon' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Sum release downloads from MonoIcon and LSPosed
-        shell: bash
+        with:
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: stats
+          path: stats
+      - name: Calculate downloads and render the README badge
+        working-directory: stats
         env:
           GH_TOKEN: ${{ github.token }}
+          # Optional fine-grained PAT with Administration: read for this repo.
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: python3 ../tools/update_readme_stats.py
+      - name: Publish changed statistics to stats only
+        working-directory: stats
         run: |
-          downloads() {
-            gh api --paginate "repos/$1/releases?per_page=100" |
-              jq -se '[.[][] | select(.draft == false) | .assets[].download_count]
-                | if length > 0 and all(.[]; type == "number" and . >= 0)
-                  then add else error("Missing or invalid download counts") end'
-          }
-          main=$(downloads "$GITHUB_REPOSITORY")
-          lsposed=$(downloads Xposed-Modules-Repo/com.jerrey.monoicon)
-          total=$((main + lsposed))
-          echo "MonoIcon: $main + LSPosed: $lsposed = $total"
-          badge='https://img.shields.io/badge/总下载次数'
-          sed -Ei "s|$badge-[0-9]+-brightgreen|$badge-$total-brightgreen|" README.md
-          grep -Fq "$badge-$total-brightgreen" README.md
-
-      # Set TRAFFIC_TOKEN to a fine-grained PAT with Administration: read for this repo.
-      - name: Read unique visitors for the last 14 days
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "TRAFFIC_TOKEN unset, keeping the existing badge"
-            exit 0
-          fi
-          count=$(gh api "repos/$GITHUB_REPOSITORY/traffic/views" --jq '.uniques')
-          [[ "$count" =~ ^[0-9]+$ ]]
-          sed -i "/^<!-- traffic -->$/,+1c\\<!-- traffic -->\n![近14天独立访客](https://img.shields.io/badge/近14天独立访客-$count-007ec6)" README.md
-
-      - name: Commit changed statistics
-        run: |
-          git diff --quiet -- README.md && exit 0
+          git add stats.json stats.svg
+          git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update README statistics" -- README.md
-          git push
+          git commit -m "Update README statistics"
+          git push origin HEAD:refs/heads/stats
