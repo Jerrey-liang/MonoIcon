@@ -1,0 +1,40 @@
+name: Update unique visitors
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  visitors:
+    if: github.repository == 'Jerrey-liang/MonoIcon'
+    runs-on: ubuntu-latest
+    steps:
+      # Set TRAFFIC_TOKEN to a fine-grained PAT with Administration: read for this repo.
+      - name: Read unique visitors for the last 14 days
+        id: traffic
+        env:
+          GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "TRAFFIC_TOKEN unset, keeping the existing badge"
+            exit 0
+          fi
+          count=$(gh api "repos/$GITHUB_REPOSITORY/traffic/views" --jq '.uniques')
+          [[ "$count" =~ ^[0-9]+$ ]]
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.traffic.outputs.count != ''
+      - name: Refresh README
+        if: steps.traffic.outputs.count != ''
+        env:
+          COUNT: ${{ steps.traffic.outputs.count }}
+        run: |
+          sed -i "/^<!-- traffic -->$/,+1c\\<!-- traffic -->\n![近14天独立访客](https://img.shields.io/badge/近14天独立访客-$COUNT-007ec6)" README.md
+          git diff --quiet -- README.md && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update 14-day unique visitors" -- README.md
+          git push
