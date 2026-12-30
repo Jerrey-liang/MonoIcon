@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="107" height="20"
-     role="img" aria-label="总下载次数: 2558" fill="white" text-anchor="middle"
+     role="img" aria-label="总下载次数: 2569" fill="white" text-anchor="middle"
      font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
-  <title>总下载次数: 2558</title>
+  <title>总下载次数: 2569</title>
   <g transform="translate(0 0)">
     <rect width="107" height="20" rx="3" fill="#555"/>
     <rect x="67" width="40" height="20" rx="3" fill="#238636"/>
     <rect x="67" width="3" height="20" fill="#238636"/>
     <text x="33.5" y="14">总下载次数</text>
-    <text x="87.0" y="14">2558</text>
+    <text x="87.0" y="14">2569</text>
   </g>
 </svg>
