@@ -175,6 +175,14 @@ class IconThemeHook : XposedModule() {
         HookRegistry.install("FillDrawableSkipJni", required = true) { installFillDrawableSkipJniHook(cl) }
         CircleIconHooks.install(this, cl)
         HookRegistry.install("RecentsIcon", required = false) { installRecentsIcon(cl) }
+        if (ConfigManager.launcherExperiments.suggestions) {
+            HookRegistry.install("DrawerSearchSuggestions", required = false) {
+                DrawerIconHooks.installSuggestions(this, cl) { image, identity ->
+                    ensurePackageChangeReceiver(image)
+                    buildLauncherIcon(image, identity)
+                }
+            }
+        }
 
         logi(TAG, "Hooks installed: ${HookRegistry.installedCount}/${HookRegistry.size}")
         logd(TAG) { HookRegistry.statusReport() }
@@ -867,18 +875,7 @@ class IconThemeHook : XposedModule() {
         val identity = launcherIdentity?.component ?: IdentityResolver.resolve(chain.thisObject)
         val view = chain.thisObject as? android.view.View
         if (launcherIdentity != null && view != null) {
-            ConfigManager.refreshIconPreferences()
-            val request = LauncherIconRequest(
-                identity, launcherIdentity.user, view.resources.displayMetrics.densityDpi,
-                view.resources.configuration.hashCode(),
-            )
-            // A normal icon can bypass IconProvider too, and its display
-            // drawable may already be OEM-themed. Capture the APK source for
-            // every exact component/profile before trusting the raw cache.
-            val raw = LauncherLargeIconSource.capture(view.context, request) { info, raw ->
-                extractEarlyIconColor(info, raw, "RawAPKResource")
-            } ?: return null // Do not use a themed display or another profile's raw cache.
-            return LauncherIconRenderer.buildCaptured(request, raw)?.drawable
+            return buildLauncherIcon(view, launcherIdentity)
         }
 
         diagMaskInput(d, identity)
@@ -891,6 +888,20 @@ class IconThemeHook : XposedModule() {
 
         diagMaskRender(themed.mask, identity, themed.source)
         return themed.drawable
+    }
+
+    private fun buildLauncherIcon(view: android.view.View, identity: IdentityResolver.LauncherIdentity): Drawable? {
+        ConfigManager.refreshIconPreferences()
+        val request = LauncherIconRequest(
+            identity.component, identity.user, view.resources.displayMetrics.densityDpi,
+            view.resources.configuration.hashCode(),
+        )
+        // Capture the APK source for the exact component and profile. The display drawable
+        // may already be OEM-themed and a component-only cache can belong to another profile.
+        val raw = LauncherLargeIconSource.capture(view.context, request) { info, raw ->
+            extractEarlyIconColor(info, raw, "RawAPKResource")
+        } ?: return null
+        return LauncherIconRenderer.buildCaptured(request, raw)?.drawable
     }
 
     // Recents reads icons from both IconLoader and the task cache. Theme both paths,

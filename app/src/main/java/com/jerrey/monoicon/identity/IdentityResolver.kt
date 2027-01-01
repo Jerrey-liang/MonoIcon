@@ -51,6 +51,17 @@ object IdentityResolver {
         }
     }
 
+    /** Drawer search binds AppInfo directly, with no ShortcutIcon view to query. */
+    fun resolveLauncherInfo(info: Any?): LauncherIdentity? {
+        if (info == null) return null
+        return runCatching {
+            val component = methodOf(info.javaClass, "getComponentName")?.invoke(info) as? ComponentName
+                ?: return null
+            val user = methodOf(info.javaClass, "getUser")?.invoke(info) as? UserHandle ?: return null
+            LauncherIdentity(component.flattenToString(), user)
+        }.getOrNull()
+    }
+
     /**
      * Slow path: the ShortcutInfo class is only discoverable from a live
      * instance, so the plan is built on the first bind that reaches one.

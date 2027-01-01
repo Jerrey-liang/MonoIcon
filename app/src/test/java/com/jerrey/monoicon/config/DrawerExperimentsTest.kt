@@ -1,6 +1,7 @@
 package com.jerrey.monoicon.config
 
 import com.jerrey.monoicon.hook.HyperOs4Environment
+import com.jerrey.monoicon.hook.isStaleSuggestion
 import com.jerrey.monoicon.theme.render.LauncherPrewarmStart
 import java.util.concurrent.CompletableFuture
 import org.junit.Assert.assertEquals
@@ -68,5 +69,17 @@ class DrawerExperimentsTest {
         cached.palettePublished(CompletableFuture.completedFuture(Unit))
         cached.afterReady { starts++ }
         assertEquals(2, starts)
+    }
+
+    @Test fun onlyAConfirmedRebindSuppressesTheOldSuggestionCallback() {
+        data class AppInfo(val name: String)
+        val original = AppInfo("first")
+        fun stale(tag: Any?) = isStaleSuggestion(AppInfo::class.java, original, tag)
+        assertFalse(stale(original))
+        assertFalse(stale(null))
+        assertFalse(stale(Any()))
+        assertFalse(isStaleSuggestion(AppInfo::class.java, null, original))
+        assertTrue(stale(AppInfo("second")))
+        assertTrue(stale(original.copy()))
     }
 }

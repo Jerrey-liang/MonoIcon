@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.hook.LauncherLargeIconSource
+import com.jerrey.monoicon.identity.IdentityResolver
 import com.jerrey.monoicon.theme.render.LauncherIconRenderer
 import com.jerrey.monoicon.theme.render.LauncherIconRequest
 import org.junit.After
@@ -59,6 +60,21 @@ class LauncherLargeIconSourceInstrumentedTest {
         assertSame(previous, IconDrawableCache.get(request.identity))
         assertSame(captured, LauncherLargeIconSource.capture(context, request))
         assertSame(captured, IconDrawableCache.get(request.identity))
+    }
+
+    class SuggestionInfo(val componentName: ComponentName, val user: UserHandle?)
+
+    @Test
+    fun searchSuggestionsRequireAnExplicitComponentAndProfile() {
+        val component = ComponentName("example.app", "example.app.Main")
+        val profile = UserHandle.getUserHandleForUid(Int.MAX_VALUE)
+        assertEquals(
+            IdentityResolver.LauncherIdentity(component.flattenToString(), profile),
+            IdentityResolver.resolveLauncherInfo(SuggestionInfo(component, profile)),
+        )
+        assertNull(IdentityResolver.resolveLauncherInfo(SuggestionInfo(component, null)))
+        assertNull(IdentityResolver.resolveLauncherInfo(Any()))
+        assertNull(IdentityResolver.resolveLauncherInfo(null))
     }
 
     @Test

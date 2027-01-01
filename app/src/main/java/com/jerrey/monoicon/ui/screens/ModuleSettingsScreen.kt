@@ -10,6 +10,9 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
@@ -33,6 +37,7 @@ import com.jerrey.monoicon.ui.settings.LauncherIconPreference
 import com.jerrey.monoicon.ui.settings.SendLogDialog
 import com.jerrey.monoicon.ui.settings.settingsText
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import com.jerrey.monoicon.ui.liquid.LiquidArrowPreference
@@ -113,12 +118,48 @@ fun ModuleSettingsScreen(
                 onClick = onOpenAbout,
             )
         }
+        if (HyperOs4Environment.isVersion3()) DrawerExperimentSettings()
     }
     SendLogDialog(
         show = showSendLogDialog,
         onDismissRequest = { showSendLogDialog = false },
         onOpenLogs = onOpenLogs,
     )
+}
+
+@Composable
+private fun DrawerExperimentSettings() {
+    val service by ConfigManager.serviceState.collectAsStateWithLifecycle()
+    var experiments by remember(service) { mutableStateOf(ConfigManager.drawerExperimentsFromUi()) }
+    Card(modifier = Modifier.padding(bottom = 12.dp).fillMaxWidth().testTag("drawer-experiments")) {
+        BasicComponent(
+            title = settingsText("experiments"),
+            summary = settingsText("experiments_summary"),
+            startAction = { SettingsIcon(Icons.Rounded.Science) },
+        )
+        LiquidSwitchPreference(
+            title = settingsText("drawer_prewarm"),
+            summary = settingsText("drawer_prewarm_summary"),
+            startAction = { SettingsIcon(Icons.Rounded.Speed) },
+            modifier = Modifier.testTag("drawer-prewarm"),
+            checked = experiments.prewarm,
+            onCheckedChange = {
+                ConfigManager.setDrawerPrewarm(it)
+                experiments = experiments.copy(prewarm = it)
+            },
+        )
+        LiquidSwitchPreference(
+            title = settingsText("drawer_suggestions"),
+            summary = settingsText("drawer_suggestions_summary"),
+            startAction = { SettingsIcon(Icons.Rounded.Search) },
+            modifier = Modifier.testTag("drawer-suggestions"),
+            checked = experiments.suggestions,
+            onCheckedChange = {
+                ConfigManager.setDrawerSuggestions(it)
+                experiments = experiments.copy(suggestions = it)
+            },
+        )
+    }
 }
 
 @Composable
