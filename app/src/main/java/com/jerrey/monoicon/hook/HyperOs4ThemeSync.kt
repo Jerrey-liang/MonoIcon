@@ -342,10 +342,6 @@ internal object HyperOs4ThemeSync {
                 logd(TAG) { "End stage=$stage completed=$completed elapsedMs=${(System.nanoTime() - start) / 1_000_000}" }
             }
         }
-        fun interrupted(reason: String): Boolean {
-            report(context, "interrupted", stage, reason, request = pendingRefresh)
-            return false
-        }
         var validationDetail = ""
         return try {
             if (!HyperOs4Environment.isSupported(context)) return true
@@ -356,13 +352,24 @@ internal object HyperOs4ThemeSync {
             // A priority delivery must not take ownership of a manual rebuild. Its JobWorkItem
             // is resumed separately and will still force a fresh render of every visible app.
             if (!displayOnly) pendingRefresh = prefs.getString(PENDING_ICON_REFRESH, null)
-            if (displayOnly && !needsReconcile(context) &&
-                appliedDark != null && appliedDark == displayMode(context) && mutableStatus.value.report.state == "active"
-            ) {
+            fun alreadyApplied() = displayOnly && appliedDark != null && appliedDark == displayMode(context) &&
+                mutableStatus.value.report.state == "active" && !needsReconcile(context) && ConfigManager.isEnabledFromUi()
+            if (alreadyApplied()) {
                 logd(TAG) { "Display mode already synchronized by another delivery" }
                 return true
             }
             val state = at(ThemeSyncStage.CHECK_ARCHIVE) { ThemeArchiveInstaller.status(context) }
+            fun interrupted(reason: String): Boolean {
+                // A quick reversal before the first write leaves the original mode intact.
+                // Publishing an interruption here would force a full ZIP rebuild on retry.
+                // Once installation starts, needsScan prevents this shortcut until both commits.
+                if (displayOnly && state == ThemeArchiveStatus.ACTIVE && active() && !modeCurrent() && alreadyApplied()) {
+                    logd(TAG) { "Keeping the active theme after a display mode reversal" }
+                    return true
+                }
+                report(context, "interrupted", stage, reason, request = pendingRefresh)
+                return false
+            }
             val forceRefresh = pendingRefresh != null
             val userCheck = USER_CHECK in requests
             val inspectOnly = !forceRefresh && requests.all { it == CHECK || it == VALIDATION || it == USER_CHECK }
