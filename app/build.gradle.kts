@@ -115,6 +115,8 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation("org.commonmark:commonmark:0.24.0")
+    implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.24.0")
 
     // Miuix — MIUI/HyperOS-style Compose UI for the settings screen
     // (0.9.x: UI in miuix-ui, icons in miuix-icons)

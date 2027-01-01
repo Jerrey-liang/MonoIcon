@@ -70,7 +70,7 @@ internal object GeneratedMaskProcessor {
     }
 
     /** Rec.709 weights on source sRGB channels; exact for neutral gray pixels. */
-    private fun luminance(pixel: Int): Int = (
+    internal fun luminance(pixel: Int): Int = (
         (pixel ushr 16 and 255) * 2126 + (pixel ushr 8 and 255) * 7152 +
             (pixel and 255) * 722 + 5000
         ) / 10000

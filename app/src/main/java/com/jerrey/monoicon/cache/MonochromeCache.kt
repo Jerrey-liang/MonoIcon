@@ -26,7 +26,6 @@ class MonochromeCache(
         if (bitmap == null || bitmap.isRecycled) return null
         val w = bitmap.width
         val h = bitmap.height
-        val fp = computeFingerprint(bitmap)
         val src = when (source) {
             MaskStrategy.SOURCE_NATIVE -> "NATIVE"
             MaskStrategy.SOURCE_FOREGROUND -> "FG"
@@ -35,8 +34,13 @@ class MonochromeCache(
             MaskStrategy.SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
             MaskStrategy.SOURCE_LAWNICONS -> "LAWNICONS"
             MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
-            else -> "LUMA"
+            MaskStrategy.SOURCE_HYPER_OS -> "HYPER_OS"
+            MaskStrategy.SOURCE_HYPER_OS_LEGACY -> "HYPER_OS_LEGACY"
+            MaskStrategy.SOURCE_SEPARATED -> "SEPARATED"
+            MaskStrategy.SOURCE_LUMINANCE -> "LUMA"
+            else -> return null
         }
+        val fp = computeFingerprint(bitmap)
         return "$themeId|$context|$identity|${w}x${h}@$fp|$src"
     }
 

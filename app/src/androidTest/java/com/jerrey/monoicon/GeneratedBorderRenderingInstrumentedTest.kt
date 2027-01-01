@@ -1321,8 +1321,7 @@ class GeneratedBorderRenderingInstrumentedTest {
     }
 
     private val ratios = listOf(0f, 0.5f, 1f)
-    // Legacy square reference: 0.7 * sqrt(375 / 576), independent of source viewport.
-    private val normalizedDefaultFraction = 0.56481f
+    private val normalizedDefaultFraction = 0.65f
     private val generatedGlyphScaleField by lazy {
         ColoredMonochromeDrawable::class.java.getDeclaredField("generatedGlyphScale").apply { isAccessible = true }
     }

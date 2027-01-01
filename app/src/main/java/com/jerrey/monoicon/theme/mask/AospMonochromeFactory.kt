@@ -48,6 +48,13 @@ object AospMonochromeFactory {
         val pixels = if (backgroundArtwork) null else foregroundPixels(drawable, size)
         val foreground = drawable.foreground
         val range = pixels?.let { GeneratedMaskProcessor.analyze(it) }
+        if (pixels != null && range?.singleTone == false && coversViewport(pixels, size)) {
+            // Some adaptive icons put the whole legacy square into their foreground.
+            // Respect already separated layers and the adaptive viewport on fallback.
+            SeparatedArtwork.fromPixels(pixels, size, targetSize)?.let {
+                return it to MaskStrategy.SOURCE_SEPARATED
+            }
+        }
         // Tonal artwork cannot be a silhouette, so it needs no bounding box or gray variance.
         if (pixels != null && foreground != null && range != null && range.hasVisiblePixels &&
             range.singleTone && foregroundStructure(pixels, size, range.singleTone).useSilhouette
@@ -61,6 +68,16 @@ object AospMonochromeFactory {
         return finishLayers(drawable, targetSize, pixels, backgroundArtwork, range)?.let {
             it to MaskStrategy.SOURCE_AOSP_ADAPTIVE
         }
+    }
+
+    private fun coversViewport(pixels: IntArray, size: Int): Boolean {
+        // A badge deliberately inset inside an adaptive foreground is artwork,
+        // even if that badge happens to be a square with text on top of it.
+        val inset = size / 6
+        val far = size - 1 - inset
+        val mid = size / 2
+        return pixels[inset * size + mid] ushr 24 >= 240 && pixels[far * size + mid] ushr 24 >= 240 &&
+            pixels[mid * size + inset] ushr 24 >= 240 && pixels[mid * size + far] ushr 24 >= 240
     }
 
     private fun foregroundPixels(drawable: AdaptiveIconDrawable, size: Int): IntArray? {

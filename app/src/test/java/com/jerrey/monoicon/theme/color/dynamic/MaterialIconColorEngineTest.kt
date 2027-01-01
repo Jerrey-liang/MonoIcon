@@ -32,7 +32,7 @@ class MaterialIconColorEngineTest {
     }
 
     @Test
-    fun runtimeAppliesTheSavedEngineOnlyWhenRootSuppliesTheSeed() {
+    fun runtimeKeepsTheSelectedEngineAcrossWallpaperSources() {
         val androidEngine = IconColorEngineId.ANDROID_WALLPAPER
         val systemSeed = 0xFFFF0000.toInt()
         val root = WallpaperSnapshot(null, null, WallpaperStatus.UNAVAILABLE, rootColor = seed,
@@ -43,9 +43,13 @@ class MaterialIconColorEngineTest {
         fun request(wallpaper: WallpaperSnapshot, mode: WallpaperColorMode, engine: IconColorEngineId = androidEngine) =
             PixelMonetColorEngine.colorsForSnapshot(wallpaper, false, mode, "tonal_spot", engine).request
 
-        assertEquals(IconColorEngineId.DEFAULT, request(system, WallpaperColorMode.SYSTEM_FIRST).engine)
-        assertEquals(IconColorEngineId.DEFAULT, request(system, WallpaperColorMode.SYSTEM_ONLY, IconColorEngineId.MATERIAL_3).engine)
-        assertEquals(IconColorEngineId.DEFAULT, request(pending, WallpaperColorMode.SYSTEM_FIRST).engine)
+        for (engine in IconColorEngineId.entries) {
+            for (mode in WallpaperColorMode.entries) {
+                for (snapshot in listOf(system, root, pending)) {
+                    assertEquals(engine, request(snapshot, mode, engine).engine)
+                }
+            }
+        }
         assertEquals(systemSeed, request(system, WallpaperColorMode.SYSTEM_FIRST).sourceColor)
         assertEquals(androidEngine, request(root, WallpaperColorMode.SYSTEM_FIRST).engine)
         assertEquals(seed, request(root, WallpaperColorMode.SYSTEM_FIRST).sourceColor)

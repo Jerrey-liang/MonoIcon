@@ -7,12 +7,10 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,11 +22,9 @@ import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.UiLanguage
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import com.jerrey.monoicon.ui.uiLanguage
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.roundToInt
 
 enum class IconStyleParameter(val tag: String) {
     ROUNDNESS("icon-roundness"), SIZE("icon-size"), BORDER("icon-border-size"), ARTWORK_ROUNDNESS("artwork-roundness");
@@ -50,34 +46,31 @@ enum class IconStyleParameter(val tag: String) {
 fun IconStyleParameterScreen(parameter: IconStyleParameter, onBack: () -> Unit) {
     val strings = LocalStrings.current
     val words = rememberIconPreferencesStrings()
-    var roundness by remember { mutableIntStateOf(ConfigManager.getIconRoundnessPercentFromUi()) }
-    var size by remember { mutableIntStateOf(ConfigManager.getIconSizePercentFromUi()) }
-    var border by remember { mutableIntStateOf((ConfigManager.getGeneratedIconBorderRatioFromUi() * 100).roundToInt()) }
-    var artworkRoundness by remember { mutableIntStateOf(ConfigManager.getGeneratedArtworkRoundnessPercentFromUi()) }
-    var artworkFollowRoundness by remember { mutableStateOf(ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi()) }
-    var sourceChain by remember { mutableStateOf(ConfigManager.getDefaultIconSourceChainFromUi()) }
+    var defaults by remember { mutableStateOf(ConfigManager.getEffectiveIconStyleFromUi(null)) }
+    var roundness by remember { mutableIntStateOf(defaults.roundnessPercent) }
+    var size by remember { mutableIntStateOf(defaults.sizePercent) }
+    var border by remember { mutableIntStateOf(defaults.borderPercent) }
+    var artworkRoundness by remember { mutableIntStateOf(defaults.generatedArtworkRoundnessPercent) }
+    var artworkFollowRoundness by remember { mutableStateOf(defaults.generatedArtworkFollowIconRoundness) }
+    var mainlandSourceChain by remember { mutableStateOf(ConfigManager.getMainlandIconSourceChainFromUi()) }
+    var gameSourceChain by remember { mutableStateOf(ConfigManager.getGameIconSourceChainFromUi()) }
     var colorEngine by remember { mutableStateOf(ConfigManager.getColorEngineIdFromUi()) }
     var variant by remember { mutableStateOf(ConfigManager.getVariantIdFromUi()) }
     var dragging by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var restartHint by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    DisposableEffect(parameter) {
-        val listener: (String?) -> Unit = { key ->
-            scope.launch {
-                if (!dragging || parameter != IconStyleParameter.ROUNDNESS) roundness = ConfigManager.getIconRoundnessPercentFromUi()
-                if (!dragging || parameter != IconStyleParameter.SIZE) size = ConfigManager.getIconSizePercentFromUi()
-                if (!dragging || parameter != IconStyleParameter.BORDER) border = (ConfigManager.getGeneratedIconBorderRatioFromUi() * 100).roundToInt()
-                if (!dragging || parameter != IconStyleParameter.ARTWORK_ROUNDNESS) artworkRoundness = ConfigManager.getGeneratedArtworkRoundnessPercentFromUi()
-                artworkFollowRoundness = ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi()
-                sourceChain = ConfigManager.getDefaultIconSourceChainFromUi()
-                colorEngine = ConfigManager.getColorEngineIdFromUi()
-                variant = ConfigManager.getVariantIdFromUi()
-                if (key == null) revision++
-            }
-        }
-        ConfigManager.addOnConfigChangedListener(listener)
-        onDispose { ConfigManager.removeOnConfigChangedListener(listener) }
+    ObserveIconStyleConfig { key ->
+        defaults = ConfigManager.getEffectiveIconStyleFromUi(null)
+        if (!dragging || parameter != IconStyleParameter.ROUNDNESS) roundness = defaults.roundnessPercent
+        if (!dragging || parameter != IconStyleParameter.SIZE) size = defaults.sizePercent
+        if (!dragging || parameter != IconStyleParameter.BORDER) border = defaults.borderPercent
+        if (!dragging || parameter != IconStyleParameter.ARTWORK_ROUNDNESS) artworkRoundness = defaults.generatedArtworkRoundnessPercent
+        artworkFollowRoundness = defaults.generatedArtworkFollowIconRoundness
+        mainlandSourceChain = ConfigManager.getMainlandIconSourceChainFromUi()
+        gameSourceChain = ConfigManager.getGameIconSourceChainFromUi()
+        colorEngine = ConfigManager.getColorEngineIdFromUi()
+        variant = ConfigManager.getVariantIdFromUi()
+        if (key == null) revision++
     }
     KernelLazyPage(
         title = parameter.title(strings),
@@ -90,10 +83,14 @@ fun IconStyleParameterScreen(parameter: IconStyleParameter, onBack: () -> Unit) 
                 sizePercent = size,
                 colorEngineId = colorEngine,
                 variantId = variant,
-                sourceChain = sourceChain,
+                sourceChain = defaults.sourceChain,
+                mainlandSourceChain = mainlandSourceChain,
+                gameSourceChain = gameSourceChain,
                 configRevision = revision,
                 generatedIconBorderRatio = border / 100f,
                 generatedArtworkRadiusFraction = if (artworkFollowRoundness) 0.25f + roundness / 400f else artworkRoundness / 200f,
+                cutoutTarget = defaults.activeCutout,
+                cutoutTransparency = defaults.artworkCutoutTransparency,
                 generatedBorderOnly = parameter == IconStyleParameter.BORDER || parameter == IconStyleParameter.ARTWORK_ROUNDNESS,
                 modifier = Modifier.padding(horizontal = PageSpacing.gutter).padding(top = 12.dp, bottom = 12.dp),
             )

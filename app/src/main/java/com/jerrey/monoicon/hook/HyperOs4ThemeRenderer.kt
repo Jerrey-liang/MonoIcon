@@ -2,17 +2,26 @@ package com.jerrey.monoicon.hook
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Build
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
+import com.jerrey.monoicon.theme.archive.LiveIconManifest
 import com.jerrey.monoicon.theme.archive.ThemeIconZip
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.mask.PerfectIcons
+import com.jerrey.monoicon.theme.render.ArtworkPalette
+import com.jerrey.monoicon.theme.render.IconAppearance
+import com.jerrey.monoicon.theme.render.LiveIconArtwork
+import com.jerrey.monoicon.theme.render.LiveIconFace
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -33,7 +42,7 @@ internal class ThemeRenderPlan(
 }
 
 internal object HyperOs4ThemeRenderer {
-    private const val SIZE = 192
+    private const val SIZE = LiveIconManifest.SIZE
     private const val TAG = "MonoIcon.ThemeArchive"
 
     /** Changes affecting any installed icon, including per-app overrides. */
@@ -55,7 +64,7 @@ internal object HyperOs4ThemeRenderer {
     ): Map<String, Map<String, File>>? = ThemePngWriter().use { writer ->
         if (!isCurrent()) return null
         val packages = plan.selection
-        require(packages == null || packages.all { ThemeIconEntries.validPackage(it) }) {
+        require(packages == null || packages.all { ThemeIconZip.validPackage(it) }) {
             "Sync request contains an invalid package name"
         }
         val pm = context.packageManager
@@ -90,30 +99,39 @@ internal object HyperOs4ThemeRenderer {
             val redraw = plan.redraw(pkg)
             val app = activities.first().applicationInfo
             val apk = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-            val appearance = settings.appearance(pkg)
-            val usesPerfectIcons = IconSource.PERFECT_ICONS in appearance.sourceChain.enabled &&
+            val appearance = settings.appearance(pkg, app)
+            val nonSystemApp = IconSourceGroups.isNonSystemApp(app, pkg)
+            val usesPerfectIcons = appearance.artwork == null && IconSource.PERFECT_ICONS in appearance.sourceChain.enabled &&
                 PerfectIcons.isSupported(context, pkg)
             val stamp = apkStamp(environment, appearance, apk.longVersionCode,
-                apk.lastUpdateTime, app.publicSourceDir, app.splitPublicSourceDirs)
+                apk.lastUpdateTime, app.publicSourceDir, app.splitPublicSourceDirs, nonSystemApp)
             // With only one activity both primary selection and the package fallback are fixed.
             val main = activities.singleOrNull()?.name ?: pm.getLaunchIntentForPackage(pkg)?.component?.className
             logd(TAG) {
                 "package=$pkg main=$main activities=${activities.size} force=$redraw " +
-                    "sources=${appearance.sourceChain.encode()} perfectAvailable=$usesPerfectIcons " +
+                    "sources=${appearance.sourceChain.encode()} artwork=${appearance.artwork} perfectAvailable=$usesPerfectIcons " +
                     "roundness=${appearance.roundnessPercent} size=${appearance.sizePercent}"
             }
             val icons = lazy { HyperOs4ApkIcons(context, app, settings.configuration) }
             val byActivity = linkedMapOf<String, File>()
             val keep = mutableSetOf<String>()
+            val primary = activities.firstOrNull { it.name == main } ?: activities.first()
+            val liveCandidate = LiveIconArtwork.forPackage(pkg) != null &&
+                (appearance.artwork == IconArtwork.HYPER_OS || IconSource.HYPER_OS in appearance.sourceChain.enabled)
+            var livePalette: ArtworkPalette? = null
             fun renderPng(
                 identity: String, key: String, packageDefault: Boolean, perfectOnly: Boolean = false,
                 recover: () -> Drawable? = { null },
                 load: () -> Drawable,
             ): File? {
                 var hit = true
-                return cache.png(pkg, key, force = redraw) { file ->
+                // Only refresh the quiet snapshot on a requested scan. The descriptor
+                // handles later time and weather changes without rewriting the archive.
+                val refreshLive = liveCandidate && identity == "$pkg/${primary.name}"
+                val force = redraw || refreshLive
+                return cache.png(pkg, key, force = force) { file ->
                     hit = false
-                    logd(TAG) { "icon=$identity cache=${if (redraw) "bypass" else "miss"} packageDefault=$packageDefault" }
+                    logd(TAG) { "icon=$identity cache=${if (force) "bypass" else "miss"} packageDefault=$packageDefault" }
                     val raw = try {
                         load()
                     } catch (failure: Exception) {
@@ -123,7 +141,8 @@ internal object HyperOs4ThemeRenderer {
                         logw(TAG, reason, failure)
                         runCatching(recover).onFailure { logw(TAG, "Fallback load failed for $identity", it) }.getOrNull()
                     }
-                    val themed = settings.build(context, raw, identity, packageDefault, SIZE)
+                    val themed = settings.build(context, raw, identity, packageDefault, SIZE, appearance, nonSystemApp)
+                    if (refreshLive) livePalette = themed?.drawable?.livePalette
                     if (perfectOnly && themed?.source != MaskStrategy.SOURCE_PERFECT_ICONS) {
                         logd(TAG) { "icon=$identity no dedicated package artwork, use launcher activity" }
                         return@png false
@@ -145,7 +164,7 @@ internal object HyperOs4ThemeRenderer {
                     }
                     logd(TAG) {
                         val source = when {
-                            themed != null -> MaskStrategy.iconSource(themed.source).name
+                            themed != null -> MaskStrategy.iconSource(themed.source)?.name ?: "UNKNOWN"
                             appearance.sourceChain.enabled.isEmpty() -> "ORIGINAL_DISABLED"
                             else -> "ORIGINAL_FALLBACK"
                         }
@@ -160,19 +179,18 @@ internal object HyperOs4ThemeRenderer {
                     keep += key
                 }
             }
-            val primary = activities.firstOrNull { it.name == main } ?: activities.first()
             val packageIcon: File?
             try {
                 // An explicit launcher activity can have different artwork from the application.
                 // Keep the activity fallback if the bundled package artwork is unusable.
-                packageIcon = if (usesPerfectIcons && !PackageIconEligibility.usesApplicationIcon(primary)) {
+                packageIcon = if (usesPerfectIcons && !PackageIconEligibility.allowsPerfectIcons(primary) { true }) {
                     val key = digest(pkg, "package", stamp, app.icon.toString(), app.theme.toString())
                     renderPng(pkg, key, packageDefault = true, perfectOnly = true) { icons.value.applicationDrawable() }
                 } else null
                 for (activity in activities) {
                     if (!isCurrent()) return null
                     val cls = activity.name
-                    val packageDefault = PackageIconEligibility.usesApplicationIcon(activity)
+                    val packageDefault = PackageIconEligibility.allowsPerfectIcons(activity) { activity === primary }
                     val key = digest(pkg, cls, stamp, packageDefault.toString(), activity.iconResource.toString(), activity.themeResource.toString())
                     val png = renderPng("$pkg/$cls", key, packageDefault,
                         recover = { pm.getDrawable(pkg, activity.iconResource, app) }) { icons.value.drawable(activity) }
@@ -182,7 +200,25 @@ internal object HyperOs4ThemeRenderer {
             } finally {
                 if (icons.isInitialized()) icons.value.close()
             }
-            output[pkg] = ThemeIconEntries.entries(pkg, main, byActivity, packageIcon)
+            var face: File? = null
+            val colors = livePalette
+            val descriptor = if (colors != null && colors.glyphAlpha != 0) {
+                val plate = IconAppearance(appearance.roundnessPercent, appearance.sizePercent)
+                    .contentBounds(Rect(0, 0, SIZE, SIZE)).width()
+                if (LiveIconManifest.needsFace(pkg)) {
+                    val kind = requireNotNull(LiveIconArtwork.forPackage(pkg))
+                    face = File.createTempFile("face-", ".png", directory).also { file ->
+                        writer.write(file, SIZE, SIZE) { canvas ->
+                            LiveIconFace().drawTile(kind, canvas, SIZE, plate, appearance.roundnessPercent,
+                                appearance.borderPercent, colors.ink, colors.plate, colors.throughToWallpaper, colors.outline)
+                        }
+                    }
+                }
+                File.createTempFile("live-", ".xml", directory).apply {
+                    writeBytes(LiveIconManifest.create(pkg, colors, plate, appearance.roundnessPercent, appearance.borderPercent))
+                }
+            } else null
+            output[pkg] = ThemeIconEntries.entries(pkg, primary.name, byActivity, packageIcon, descriptor, face)
             logd(TAG) { "package=$pkg archiveEntries=${output[pkg]?.keys}" }
             cache.retain(pkg, keep)
         }
@@ -208,17 +244,20 @@ internal object HyperOs4ThemeRenderer {
                 touchscreen, keyboard, keyboardHidden, hardKeyboardHidden, navigation, navigationHidden,
                 fontScale, fontWeightAdjustment, grammaticalGender).joinToString("/")
         }
-        return digest("monoicon-theme-192-v3", PerfectIcons.UPSTREAM_COMMIT, Build.FINGERPRINT, module.longVersionCode.toString(),
+        return digest("monoicon-theme-192-v12-removable-system", PerfectIcons.UPSTREAM_COMMIT, Build.FINGERPRINT, module.longVersionCode.toString(),
             module.lastUpdateTime.toString(), qualifiers, settings.style.theme, settings.style.engine,
             settings.style.variant, settings.foreground.toString(), settings.background.toString())
     }
 
     internal fun apkStamp(environment: String, appearance: EffectiveIconStyle, version: Long, updated: Long,
-                          base: String, splits: Array<String>?): String =
-        digest(environment, appearance.sourceChain.encode(), appearance.roundnessPercent.toString(),
+                          base: String, splits: Array<String>?, nonSystemApp: Boolean): String =
+        digest(environment, appearance.sourceChain.encode(), appearance.artwork?.id.orEmpty(), appearance.roundnessPercent.toString(),
             appearance.sizePercent.toString(), appearance.borderPercent.toString(),
             appearance.generatedArtworkRoundnessPercent.toString(),
             appearance.generatedArtworkFollowIconRoundness.toString(),
+            appearance.activeCutout?.takeUnless { it == ArtworkCutoutTarget.ICON_BACKGROUND_SOLID && !nonSystemApp }?.id.orEmpty(),
+            if (appearance.activeCutout == ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT)
+                appearance.artworkCutoutTransparency.toString() else "",
             version.toString(), updated.toString(), base, *splits.orEmpty())
 
     private fun digest(vararg parts: String): String {
@@ -229,22 +268,28 @@ internal object HyperOs4ThemeRenderer {
 
 /** Case-sensitive Xiaomi IconCustomizer ZIP lookup, including activities outside their app namespace. */
 internal object ThemeIconEntries {
-    private val packagePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*")
-
-    fun validPackage(pkg: String): Boolean = pkg.length <= 255 && packagePattern.matches(pkg)
-
     fun entries(
         pkg: String, main: String?, rendered: Map<String, File>, packageIcon: File? = null,
+        liveManifest: File? = null, liveFace: File? = null,
     ): Map<String, File> = buildMap {
         val fallback = packageIcon ?: rendered[main] ?: rendered.values.firstOrNull() ?: return@buildMap
         val prefix = ThemeIconZip.DRAWABLES
         put("$prefix$pkg.png", fallback)
         for ((activity, file) in rendered) {
-            val cls = if (activity.startsWith('.')) pkg + activity else activity
-            val name = if (cls.startsWith("$pkg.")) cls else "$pkg#$cls"
-            val path = "$prefix$name.png"
+            val path = prefix + ThemeIconZip.activityIconFileName(pkg, activity)
             if (ThemeIconZip.isValidIconPath(pkg, path)) put(path, file)
-            else logd("MonoIcon.ThemeArchive") { "Skipped unrepresentable alias package=$pkg length=${cls.length}" }
+            else logd("MonoIcon.ThemeArchive") { "Skipped unrepresentable alias package=$pkg length=${activity.length}" }
+        }
+        if (liveManifest != null && main != null && main in rendered) {
+            val quiet = rendered.getValue(main)
+            fun addLive(directory: String) {
+                if (!LiveIconManifest.validPath(pkg, directory + LiveIconManifest.XML)) return
+                put(directory + LiveIconManifest.XML, liveManifest)
+                put(directory + LiveIconManifest.QUIET, quiet)
+                if (liveFace != null) put(directory + LiveIconManifest.FACE, liveFace)
+            }
+            if (packageIcon == null) addLive(LiveIconManifest.directory(pkg))
+            addLive(LiveIconManifest.directory(pkg, main))
         }
     }
 }

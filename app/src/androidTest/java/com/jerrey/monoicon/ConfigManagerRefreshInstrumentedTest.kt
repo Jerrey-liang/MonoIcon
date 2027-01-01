@@ -1,21 +1,40 @@
 package com.jerrey.monoicon
 
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.config.legacyIconSourceChain
 import com.jerrey.monoicon.cache.MonochromeCache
+import com.jerrey.monoicon.cache.CacheManager
+import com.jerrey.monoicon.color.IconDrawableCache
+import com.jerrey.monoicon.hook.RecentsIconCompat
+import com.jerrey.monoicon.theme.IconContext
+import com.jerrey.monoicon.theme.ThemeManager
+import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
+import com.jerrey.monoicon.theme.mask.MaskStrategy
+import com.jerrey.monoicon.theme.render.ArtworkMasks
+import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
+import com.jerrey.monoicon.theme.render.LauncherIconRenderer
+import com.jerrey.monoicon.theme.render.LauncherIconRequest
+import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -140,6 +159,204 @@ class ConfigManagerRefreshInstrumentedTest {
     }
 
     @Test
+    fun cutoutRefreshesCachedDefaultsAndPreservesAnExplicitOptOut() {
+        val pkg = "com.example.optout"
+        assertFalse(ConfigManager.getEffectiveIconStyle(null).artworkCutout)
+        values[ConfigManager.KEY_ARTWORK_CUTOUT] = true
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(pkg to AppIconOverrides(artworkCutout = false)))
+        ConfigManager.invalidateHookIconPreferences()
+        assertTrue(ConfigManager.getEffectiveIconStyle(null).artworkCutout)
+        assertFalse(ConfigManager.getEffectiveIconStyle("$pkg/Main").artworkCutout)
+        values.remove("app_icon_overrides")
+        expire("lastIconOverridesRefreshMs")
+        assertTrue(ConfigManager.getEffectiveIconStyle(pkg).artworkCutout)
+        values.remove(ConfigManager.KEY_ARTWORK_CUTOUT)
+        expire("lastIconOverridesRefreshMs")
+        assertFalse(ConfigManager.getEffectiveIconStyle(pkg).artworkCutout)
+    }
+
+    @Test
+    fun freshRemoteDefaultsUseSolidWhileLegacyAppSwitchesInheritWallpaper() {
+        val pkg = "app.legacy"
+        val solid = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID
+        assertEquals(solid, ConfigManager.getEffectiveIconStyle(null).artworkCutoutTarget)
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(pkg to AppIconOverrides(artworkCutout = true)))
+        ConfigManager.invalidateHookIconPreferences()
+        assertEquals(ArtworkCutoutTarget.WALLPAPER, ConfigManager.getEffectiveIconStyle(pkg).activeCutout)
+        values[ConfigManager.KEY_ARTWORK_CUTOUT_TARGET] = solid.id
+        ConfigManager.invalidateHookIconPreferences()
+        assertEquals(solid, ConfigManager.getEffectiveIconStyle(pkg).activeCutout)
+        assertFalse(ConfigManager.getEffectiveIconStyle(null).artworkCutout)
+    }
+
+    @Test
+    fun targetOnlyRefreshUpdatesCachedDefaultsAndPreservesAnExplicitWallpaperOverride() {
+        val key = ConfigManager.KEY_ARTWORK_CUTOUT_TARGET
+        val wallpaper = ArtworkCutoutTarget.WALLPAPER
+        val background = ArtworkCutoutTarget.ICON_BACKGROUND
+        val pkg = "app.custom"
+        values[ConfigManager.KEY_ARTWORK_CUTOUT] = true
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(
+            pkg to AppIconOverrides(artworkCutoutTarget = wallpaper),
+        ))
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyle(null).activeCutout)
+        values[key] = background.id
+        ConfigManager.invalidateHookIconPreferences()
+        assertEquals(background, ConfigManager.getEffectiveIconStyle(null).activeCutout)
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyle("$pkg/Main").activeCutout)
+        values[key] = "unknown"
+        expire("lastIconOverridesRefreshMs")
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyle(null).activeCutout)
+    }
+
+    @Test
+    fun existingDrawableSwitchesCutoutTargetsWithoutChangingPaletteOrBounds() {
+        val field = paletteField("palette")
+        val previous = field.get(null)
+        val colors = MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false)
+            .copy(foreground = Color.RED, background = Color.GREEN)
+        val mask = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        Canvas(mask).drawRect(24f, 24f, 40f, 40f, Paint().apply { color = Color.WHITE })
+        val drawable = ColoredMonochromeDrawable(mask, colors.foreground, colors.background,
+            roundnessPercent = 0, sizePercent = 0, identity = "app.dynamic")
+        drawable.setBounds(0, 0, 64, 64)
+        val frame = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        fun checkFrame(target: ArtworkCutoutTarget, center: Int, transparency: Int = 50) {
+            values[ConfigManager.KEY_ARTWORK_CUTOUT_TARGET] = target.id
+            values[ConfigManager.KEY_ARTWORK_CUTOUT_TRANSPARENCY] = transparency
+            ConfigManager.invalidateHookIconPreferences()
+            frame.eraseColor(Color.BLUE)
+            drawable.draw(Canvas(frame))
+            assertEquals(center, frame.getPixel(32, 32))
+            assertEquals(Color.GREEN, frame.getPixel(16, 32))
+        }
+        try {
+            field.set(null, colors)
+            values[ConfigManager.KEY_ARTWORK_CUTOUT] = true
+            checkFrame(ArtworkCutoutTarget.WALLPAPER, Color.BLUE)
+            checkFrame(ArtworkCutoutTarget.ICON_BACKGROUND, Color.GREEN)
+            assertTrue((23..26).any { Color.red(frame.getPixel(it, 32)) > 0 })
+            val translucent = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT
+            checkFrame(translucent, Color.rgb(128, 127, 0))
+            checkFrame(translucent, Color.GREEN, transparency = 100)
+            checkFrame(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, Color.RED, transparency = 100)
+            checkFrame(translucent, Color.RED, transparency = 0)
+            checkFrame(ArtworkCutoutTarget.WALLPAPER, Color.BLUE)
+            values[ConfigManager.KEY_ARTWORK_CUTOUT] = false
+            checkFrame(ArtworkCutoutTarget.ICON_BACKGROUND, Color.RED)
+        } finally {
+            field.set(null, previous)
+        }
+    }
+
+    @Test
+    fun remoteSolidFillOnExistingDrawablesUsesTheBoundSourceAndRestoresNativeCoverage() {
+        val field = paletteField("palette")
+        val previous = field.get(null)
+        val colors = MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false)
+        val mask = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        Canvas(mask).drawRect(20f, 20f, 44f, 44f, Paint().apply { color = 0x80ffffff.toInt() })
+        val generated = MaskStrategy.SOURCE_AOSP_ADAPTIVE
+        val sources = listOf(null, -1, MaskStrategy.SOURCE_NATIVE, MaskStrategy.SOURCE_LAWNICONS,
+            MaskStrategy.SOURCE_PERFECT_ICONS, MaskStrategy.SOURCE_HYPER_OS, MaskStrategy.SOURCE_HYPER_OS_LEGACY, generated)
+        val pkg = "app.dynamic"
+        val icons = sources.map { source ->
+            ColoredMonochromeDrawable(mask, colors.foreground, colors.background,
+                roundnessPercent = 0, sizePercent = 100, identity = "$pkg/.Main",
+                masks = ArtworkMasks(source, nonSystemApp = true, identity = pkg))
+                .apply { setBounds(0, 0, 64, 64) }
+        }
+        fun draw(target: ArtworkCutoutTarget?): List<Bitmap> {
+            values[ConfigManager.KEY_ARTWORK_CUTOUT] = target != null
+            values[ConfigManager.KEY_ARTWORK_CUTOUT_TARGET] = (target ?: ArtworkCutoutTarget.DEFAULT).id
+            ConfigManager.invalidateHookIconPreferences()
+            return icons.map { icon -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { icon.draw(Canvas(it)) } }
+        }
+        try {
+            field.set(null, colors)
+            val app = ApplicationInfo().apply { packageName = pkg }
+            IconSourceGroups.observe(pkg, app)
+            val original = draw(null)
+            val outlined = draw(ArtworkCutoutTarget.ICON_BACKGROUND)
+            val solid = draw(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID)
+            val restored = draw(null)
+            for ((i, source) in sources.withIndex()) {
+                assertFalse(original[i].sameAs(outlined[i]))
+                assertEquals("source=$source", source != generated, original[i].sameAs(solid[i]))
+                assertTrue(original[i].sameAs(restored[i]))
+            }
+            assertEquals(colors.foreground, solid.last().getPixel(32, 32))
+            for (flag in listOf(ApplicationInfo.FLAG_SYSTEM, ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) {
+                app.flags = flag
+                IconSourceGroups.observe(pkg, app)
+                assertTrue(original.last().sameAs(draw(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID).last()))
+                app.flags = 0
+                IconSourceGroups.observe(pkg, app)
+                assertTrue(solid.last().sameAs(draw(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID).last()))
+            }
+            IconSourceGroups.invalidate(pkg)
+            assertTrue(original.last().sameAs(draw(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID).last()))
+        } finally {
+            IconSourceGroups.invalidate(pkg)
+            field.set(null, previous)
+        }
+    }
+
+    @Test
+    fun desktopRebindFolderAndRecentsOnlyFillGeneratedUserApps() {
+        val pkg = "com.example.solidfill"
+        val id = "$pkg/.Main"
+        val request = LauncherIconRequest(id, android.os.Process.myUserHandle(), 320, 0)
+        val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply {
+            density = Bitmap.DENSITY_NONE
+            eraseColor(Color.rgb(0, 128, 223))
+            Canvas(this).drawRect(24f, 24f, 72f, 72f, Paint().apply { color = 0x80ffffff.toInt() })
+        }
+        val raw = BitmapDrawable(InstrumentationRegistry.getInstrumentation().targetContext.resources, bitmap)
+        fun render(icon: Drawable) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also {
+            icon.setBounds(0, 0, 96, 96)
+            icon.draw(Canvas(it))
+        }
+        values[ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN] = IconSourceChain(listOf(IconSource.GENERATED)).encode()
+        values[ConfigManager.KEY_ARTWORK_CUTOUT_TARGET] = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID.id
+        try {
+            for (flags in listOf(0, ApplicationInfo.FLAG_SYSTEM, ApplicationInfo.FLAG_UPDATED_SYSTEM_APP, null)) {
+                CacheManager.invalidatePackage(pkg)
+                if (flags != null) IconSourceGroups.observe(pkg, ApplicationInfo().apply {
+                    packageName = pkg
+                    this.flags = flags
+                })
+                values[ConfigManager.KEY_ARTWORK_CUTOUT] = false
+                ConfigManager.invalidateHookIconPreferences()
+                ConfigManager.refreshIconPreferences()
+                val captured = checkNotNull(LauncherIconRenderer.capture(request) { raw })
+                IconDrawableCache.put(id, captured)
+                fun desktop() = checkNotNull(LauncherIconRenderer.buildCaptured(request, captured))
+                val first = desktop()
+                val rebound = desktop()
+                assertTrue(first.mask === rebound.mask)
+                val folder = ThemeManager.currentTheme.generateIcon(raw, id, IconContext.FOLDER_PREVIEW)
+                val icons = mapOf(
+                    "desktop" to first,
+                    "rebind" to rebound,
+                    "folder" to ThemedIconBuilder.drawable(checkNotNull(ThemedIconBuilder.recipe(folder, id))),
+                    "recents" to checkNotNull(ThemedIconBuilder.build(
+                        RecentsIconCompat.sourceDrawable(id, ColorDrawable(Color.WHITE)), id)),
+                )
+                val off = icons.mapValues { render(it.value.drawable) }
+                values[ConfigManager.KEY_ARTWORK_CUTOUT] = true
+                ConfigManager.invalidateHookIconPreferences()
+                for ((path, icon) in icons) {
+                    assertEquals(IconSource.GENERATED, MaskStrategy.iconSource(icon.source))
+                    assertEquals("$path flags=$flags", flags != 0, off.getValue(path).sameAs(render(icon.drawable)))
+                }
+            }
+        } finally {
+            CacheManager.invalidatePackage(pkg)
+        }
+    }
+
+    @Test
     fun remoteSourceDefaultsAndLegacyChoicesMatchUiSemanticsWithoutWritingPreferences() {
         assertEquals(IconSourceChain.DEFAULT, ConfigManager.getEffectiveIconStyle(null).sourceChain)
         assertFalse(values.containsKey(ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN))
@@ -157,6 +374,62 @@ class ConfigManagerRefreshInstrumentedTest {
         values[ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN] = reordered.encode()
         expire("lastIconOverridesRefreshMs")
         assertEquals(reordered, ConfigManager.getEffectiveIconStyle(null).sourceChain)
+    }
+
+    @Test
+    fun remoteMainlandOrderSurvivesPerAppEditsAndBinderOutages() {
+        val pkg = "com.tencent.mm"
+        val regular = IconSourceChain(listOf(IconSource.NATIVE))
+        val regional = IconSourceChain(listOf(IconSource.LAWNICONS))
+        val custom = IconSourceChain(listOf(IconSource.GENERATED))
+        assertEquals(IconSourceChain.MAINLAND_DEFAULT, ConfigManager.getEffectiveIconStyle("$pkg/Main").sourceChain)
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getEffectiveIconStyle("com.microsoft.emmx").sourceChain)
+        values[ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN] = regular.encode()
+        values[ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN] = regional.encode()
+        ConfigManager.invalidateHookIconPreferences()
+        val source = ConfigManager.getEffectiveIconStyle(pkg)
+        assertEquals(regional, source.sourceChain)
+        assertEquals(regular, ConfigManager.getEffectiveIconStyle("com.microsoft.emmx/App").sourceChain)
+        assertTrue(source === ConfigManager.getEffectiveIconStyle("$pkg/Main"))
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(
+            pkg to AppIconOverrides(sourceChain = custom), "com.taobao.taobao" to AppIconOverrides(sizePercent = 22),
+        ))
+        ConfigManager.invalidateHookIconPreferences()
+        assertEquals(custom, ConfigManager.getEffectiveIconStyle(pkg).sourceChain)
+        val inherited = ConfigManager.getEffectiveIconStyle("com.taobao.taobao")
+        assertEquals(regional, inherited.sourceChain)
+        assertEquals(22, inherited.sizePercent)
+        val unavailable: () -> SharedPreferences? = { error("Binder unavailable") }
+        field("remotePrefsProvider").set(null, unavailable)
+        expire("lastIconOverridesRefreshMs")
+        assertEquals(regional, ConfigManager.getEffectiveIconStyle("com.jingdong.app.mall").sourceChain)
+    }
+
+    @Test
+    fun remoteGameChainAppliesAcrossRegionsWithIndependentOverridesAndBinderRecovery() {
+        val china = "com.miHoYo.Yuanshen"
+        val global = "com.tencent.ig"
+        val games = IconSourceChain.GAME_DEFAULT.move(IconSource.NATIVE, -3)
+        val custom = IconSourceChain(listOf(IconSource.GENERATED))
+        val off = IconSourceChain(emptySet())
+        assertEquals(IconSourceChain.GAME_DEFAULT, ConfigManager.getEffectiveIconStyle("$china/.Main").sourceChain)
+        values[ConfigManager.KEY_GAME_ICON_SOURCE_CHAIN] = games.encode()
+        values[ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN] = off.encode()
+        values[ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN] = off.encode()
+        ConfigManager.invalidateHookIconPreferences()
+        val current = ConfigManager.getEffectiveIconStyle(global)
+        assertEquals(games, current.sourceChain)
+        assertTrue(current === ConfigManager.getEffectiveIconStyle("$china/.Main"))
+        assertEquals(off, ConfigManager.getEffectiveIconStyle("com.taobao.taobao").sourceChain)
+        assertEquals(off, ConfigManager.getEffectiveIconStyle("com.microsoft.emmx").sourceChain)
+        values["app_icon_overrides"] = AppIconOverridesCodec.encode(mapOf(china to AppIconOverrides(custom)))
+        expire("lastIconOverridesRefreshMs")
+        assertEquals(custom, ConfigManager.getEffectiveIconStyle(china).sourceChain)
+        assertEquals(games, ConfigManager.getEffectiveIconStyle(global).sourceChain)
+        val unavailable: () -> SharedPreferences? = { error("Binder unavailable") }
+        field("remotePrefsProvider").set(null, unavailable)
+        expire("lastIconOverridesRefreshMs")
+        assertEquals(games, ConfigManager.getEffectiveIconStyle("com.mojang.minecraftpe").sourceChain)
     }
 
     @Test
@@ -262,6 +535,7 @@ class ConfigManagerRefreshInstrumentedTest {
 
     @Test
     fun perAppAndEngineRefreshClearCachedMasksBeforeRecipeLookup() {
+        values["lawnicons_enabled"] = true
         values["lawnicons_disabled_packages"] = setOf("app.disabled")
         assertFalse(usesLawnicons("app.disabled"))
         assertTrue(usesLawnicons("app.new"))
@@ -295,6 +569,7 @@ class ConfigManagerRefreshInstrumentedTest {
 
     @Test
     fun unavailableRemotePreferencesRetainAppChoicesAndEngine() {
+        values["lawnicons_enabled"] = true
         values["lawnicons_disabled_packages"] = setOf("app.disabled")
         values["color_engine_id"] = "material_3"
         assertFalse(usesLawnicons("app.disabled"))
@@ -384,13 +659,14 @@ class ConfigManagerRefreshInstrumentedTest {
         val drawables = paletteField("drawables").get(null) as MutableMap<Drawable, Unit>
         val invalidationPosted = paletteField("invalidationPosted").get(null) as AtomicBoolean
         val invalidations = Semaphore(0)
-        val drawable = ColorDrawable(Color.TRANSPARENT).apply {
-            callback = object : Drawable.Callback {
-                override fun invalidateDrawable(who: Drawable) { invalidations.release() }
-                override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) = Unit
-                override fun unscheduleDrawable(who: Drawable, what: Runnable) = Unit
-            }
+        // Drawable holds only a weak reference. Keep the observer alive across
+        // all invalidations, as an attached launcher view would be.
+        val observer = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) { invalidations.release() }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) = Unit
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) = Unit
         }
+        val drawable = ColorDrawable(Color.TRANSPARENT).apply { callback = observer }
         val previousDrawables = synchronized(drawables) { drawables.toMap().also { drawables.clear() } }
         val previousInvalidationPosted = invalidationPosted.getAndSet(false)
         val listener = paletteField("prefsListener").get(null) as
@@ -400,12 +676,30 @@ class ConfigManagerRefreshInstrumentedTest {
             listOf(
                 Triple("generated_artwork_roundness_percent", 65, true),
                 Triple("generated_artwork_follow_icon_roundness", 25, false),
+                Triple(ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN, 35, true),
+                Triple(ConfigManager.KEY_ARTWORK_CUTOUT, 25, false),
+                Triple(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET, 25, false),
+                Triple(ConfigManager.KEY_ARTWORK_CUTOUT_TRANSPARENCY, 25, false),
             ).forEach { (key, roundness, follow) ->
                 values["generated_artwork_roundness_percent"] = roundness
                 values["generated_artwork_follow_icon_roundness"] = follow
+                val targetChanged = key == ConfigManager.KEY_ARTWORK_CUTOUT_TARGET
+                val transparencyChanged = key == ConfigManager.KEY_ARTWORK_CUTOUT_TRANSPARENCY
+                val cutout = key == ConfigManager.KEY_ARTWORK_CUTOUT || targetChanged || transparencyChanged
+                if (targetChanged) values[key] = ArtworkCutoutTarget.ICON_BACKGROUND.id
+                if (transparencyChanged) values[key] = 73
+                values[ConfigManager.KEY_ARTWORK_CUTOUT] = cutout
                 listener.onSharedPreferenceChanged(prefs, key)
                 assertEquals(roundness, ConfigManager.getGeneratedArtworkRoundnessPercent())
                 assertEquals(follow, ConfigManager.getGeneratedArtworkFollowIconRoundness())
+                assertEquals(cutout, ConfigManager.getEffectiveIconStyle(null).artworkCutout)
+                if (targetChanged) {
+                    assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND, ConfigManager.getEffectiveIconStyle(null).activeCutout)
+                }
+                if (transparencyChanged) {
+                    assertEquals(73, ConfigManager.getEffectiveIconStyle(null).artworkCutoutTransparency)
+                }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 assertTrue("$key must invalidate observed drawables",
                     invalidations.tryAcquire(5, TimeUnit.SECONDS))
             }
@@ -416,6 +710,7 @@ class ConfigManagerRefreshInstrumentedTest {
             }
             invalidationPosted.set(previousInvalidationPosted)
             drawable.callback = null
+            java.lang.ref.Reference.reachabilityFence(observer)
         }
     }
 

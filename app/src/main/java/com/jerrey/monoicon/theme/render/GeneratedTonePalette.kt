@@ -27,6 +27,45 @@ internal object GeneratedTonePalette {
     fun colorMatrix(foreground: Int, background: Int): FloatArray =
         colorMatrix(endpoints(foreground, background))
 
+    /** A recovered motif has already been oriented against its original plate. */
+    fun inkMatrix(foreground: Int, background: Int): FloatArray {
+        val tones = endpoints(foreground, background)
+        return colorMatrix(if (tones.dark == (foreground or OPAQUE)) tones else Endpoints(tones.light, tones.dark))
+    }
+
+    /** Keep the dominant end fixed at the foreground, including when the theme reverses. */
+    fun artworkMatrix(foreground: Int, background: Int, ink: GeneratedInk?): FloatArray {
+        if (ink == null) return colorMatrix(foreground, background)
+        val matrix = inkMatrix(foreground, background)
+        for (row in 0..10 step 5) {
+            val slope = matrix[row] * ink.detailScale
+            if (!ink.dark) matrix[row + 4] += 255f * slope
+            matrix[row] = if (ink.dark) slope else -slope
+        }
+        return matrix
+    }
+
+    /** A matrix can only subtract detail from coverage. For tonal art,
+     * multiply instead to retain translucent highlights and antialiased strokes. */
+    class Cutout(ink: GeneratedInk?) {
+        private val darkInk = ink?.dark != false
+        private val slope = 0.8f * (ink?.detailScale ?: 1f) / 255f
+
+        fun coverage(pixel: Int): Int {
+            val tone = pixel ushr 16 and 255
+            val detail = if (darkInk) tone else 255 - tone
+            return ((pixel ushr 24) * (1f - detail * slope) + 0.5f).toInt()
+        }
+    }
+
+    /** Fallback for tonal drawables without an artwork recipe. */
+    fun cutoutMatrix(tint: Int): FloatArray = floatArrayOf(
+        0f, 0f, 0f, 0f, (tint ushr 16 and 255).toFloat(),
+        0f, 0f, 0f, 0f, (tint ushr 8 and 255).toFloat(),
+        0f, 0f, 0f, 0f, (tint and 255).toFloat(),
+        -0.8f, 0f, 0f, 1f, 0f,
+    )
+
     fun colorMatrix(colors: Endpoints): FloatArray {
         fun start(shift: Int) = (colors.dark ushr shift and 255).toFloat()
         fun slope(shift: Int) = ((colors.light ushr shift and 255) - start(shift)) / 255f

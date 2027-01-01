@@ -20,9 +20,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.color.IconDrawableCache
+import com.jerrey.monoicon.config.AppIconOverrides
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.IconSourceGroups
+import com.jerrey.monoicon.hook.HyperOs4IconStyle
+import com.jerrey.monoicon.hook.HyperOs4RenderSettings
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.material2025.hct.Hct
 import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
@@ -47,10 +53,8 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * AOSP geometry and source-aware generated-mask regressions.
  *
- * Generated artwork keeps RGB tone separate from source alpha coverage, with
- * `ClippedMonoDrawable` geometry. Legacy icons retain the normalizer and wrapper
- * geometry. Native/Lawnicons masks and the flat-color AOSP baseline retain their
- * alpha-mask contract; source white artwork must not become transparency.
+ * Separable plates leave only the subject. Uncertain legacy inputs keep the
+ * normalizer and wrapper. White details retain coverage in either branch.
  */
 @RunWith(AndroidJUnit4::class)
 class PixelMaskPipelineInstrumentedTest {
@@ -83,7 +87,9 @@ class PixelMaskPipelineInstrumentedTest {
         val native = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
             SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
         val noNative = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, Color.BLACK))
-        val nativeFirst = IconSourceChain.DEFAULT.withEnabled(IconSource.PERFECT_ICONS, false)
+        val nativeFirst = IconSourceChain.DEFAULT.withEnabled(IconSource.HYPER_OS, false)
+            .withEnabled(IconSource.PERFECT_ICONS, false)
+            .withEnabled(IconSource.LAWNICONS, true).move(IconSource.LAWNICONS, -1)
         val lawniconsFirst = nativeFirst.move(IconSource.LAWNICONS, -2)
         val generatedFirst = nativeFirst.move(IconSource.GENERATED, -3)
         fun source(chain: IconSourceChain, icon: Drawable, pkg: String = identity): Int =
@@ -103,6 +109,27 @@ class PixelMaskPipelineInstrumentedTest {
     }
 
     @Test
+    fun explicitOriginalOverridesTheChainAndMissingStockArtworkFallsBack() {
+        val identity = "com.example.monoicon.fixture/.Main"
+        val icon = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
+            SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
+        val nativeOnly = IconSourceChain(enabled = setOf(IconSource.NATIVE))
+        val disabled = IconSourceChain(enabled = emptySet())
+        fun source(artwork: IconArtwork?, chain: IconSourceChain = nativeOnly, captured: Boolean = false) =
+            AospMonochromeMaskStrategy(generatedBorderRatio = 1f, sourceChain = chain,
+                apkRenderSize = if (captured) null else 96, artwork = artwork)
+                .generate(icon, identity, packageDefault = true, captured = captured)
+                ?.let { MaskStrategy.iconSource(it.source) }
+        for (captured in listOf(false, true)) {
+            assertEquals(IconSource.NATIVE, source(null, captured = captured))
+            assertEquals(IconSource.GENERATED, source(IconArtwork.APK, captured = captured))
+            assertEquals(IconSource.GENERATED, source(IconArtwork.APK, disabled, captured))
+            assertEquals(IconSource.NATIVE, source(IconArtwork.HYPER_OS, captured = captured))
+            assertNull(source(IconArtwork.HYPER_OS, disabled, captured))
+        }
+    }
+
+    @Test
     fun noUsableSourceLeavesTheOriginalDrawableToTheCaller() {
         val icon = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, Color.BLACK))
         val disabled = IconSourceChain(enabled = emptySet())
@@ -112,13 +139,177 @@ class PixelMaskPipelineInstrumentedTest {
     }
 
     @Test
-    fun onlyActivitiesUsingTheApplicationIconAreEligibleForPackageArtwork() {
+    fun onlyMainlandPrimaryEntriesMayUsePerfectIconsDespiteDistinctActivityArtwork() {
         val activity = ActivityInfo().apply { applicationInfo = ApplicationInfo().apply { icon = 101 } }
         assertTrue(PackageIconEligibility.usesApplicationIcon(activity))
+        assertTrue(PackageIconEligibility.allowsPerfectIcons(activity) { error("Unexpected launcher query") })
         activity.icon = 101
         assertTrue(PackageIconEligibility.usesApplicationIcon(activity))
         activity.icon = 102
         assertFalse(PackageIconEligibility.usesApplicationIcon(activity))
+        activity.packageName = "com.microsoft.emmx"
+        assertFalse(PackageIconEligibility.allowsPerfectIcons(activity) { error("Unexpected launcher query") })
+        activity.packageName = "com.taobao.taobao"
+        assertTrue(PackageIconEligibility.allowsPerfectIcons(activity) { true })
+        assertFalse(PackageIconEligibility.allowsPerfectIcons(activity) { false })
+    }
+
+    @Test
+    fun mainlandPerfectIconsPrecedeNativeAndMissingArtworkFallsBackWithoutLawnicons() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val native = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
+            SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
+        val noNative = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, Color.BLACK))
+        fun source(pkg: String, chain: IconSourceChain, default: Boolean = true, icon: Drawable = native) =
+            AospMonochromeMaskStrategy(generatedBorderRatio = 1f, sourceChain = chain, resourceContext = context,
+                apkRenderSize = 192).generate(icon, "$pkg/.Launcher", packageDefault = default)?.source
+        val mainland = IconSourceChain.MAINLAND_DEFAULT
+        assertEquals(MaskStrategy.SOURCE_PERFECT_ICONS, source("com.taobao.taobao", mainland))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.taobao.taobao", IconSourceChain.DEFAULT))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.taobao.taobao", mainland, default = false))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.taobao.taobao",
+            mainland.withEnabled(IconSource.PERFECT_ICONS, false)))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.coolapk.market", mainland))
+        val generated = requireNotNull(source("com.coolapk.market", mainland, icon = noNative))
+        assertEquals(IconSource.GENERATED, MaskStrategy.iconSource(generated))
+    }
+
+    @Test
+    fun hyperOsExportUsesTheGroupOfEachPackageBeforeApplyingAppOverrides() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val native = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
+            SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
+        val other = IconSourceChain(listOf(IconSource.NATIVE, IconSource.PERFECT_ICONS))
+        val style = HyperOs4IconStyle("pixel_default", "material_2025", "tonal_spot", false, other,
+            appOverrides = mapOf(
+                "com.taobao.taobao" to AppIconOverrides(roundnessPercent = 62),
+                "com.tencent.mm" to AppIconOverrides(sourceChain = other),
+            ))
+        val export = HyperOs4RenderSettings(style, Color.BLACK, Color.WHITE, context.resources.configuration)
+        fun source(pkg: String, primary: Boolean = true, settings: HyperOs4RenderSettings = export) =
+            settings.build(context, native, "$pkg/.Launcher", primary, 192)?.source
+        assertEquals(62, export.appearance("com.taobao.taobao").roundnessPercent)
+        assertEquals(MaskStrategy.SOURCE_PERFECT_ICONS, source("com.taobao.taobao"))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.taobao.taobao", primary = false))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.tencent.mm"))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("ru.aaaaaacj.installer"))
+        val swapped = export.copy(style = style.copy(sourceChain = IconSourceChain.MAINLAND_DEFAULT,
+            mainlandSourceChain = other))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.taobao.taobao", settings = swapped))
+        assertEquals(MaskStrategy.SOURCE_PERFECT_ICONS, source("ru.aaaaaacj.installer", settings = swapped))
+    }
+
+    @Test
+    fun hyperOsExportAppliesTheSelectedCutoutOrAnAppOverrideToTheSameMask() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val icon = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
+            SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
+        val style = HyperOs4IconStyle("pixel_default", "material_2025", "tonal_spot", false,
+            IconSourceChain(listOf(IconSource.NATIVE)), artworkCutout = true,
+            artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND,
+            artworkCutoutTransparency = 75,
+            appOverrides = mapOf(
+                "app.wallpaper" to AppIconOverrides(artworkCutoutTarget = ArtworkCutoutTarget.WALLPAPER),
+                "app.regular" to AppIconOverrides(artworkCutout = false),
+                "app.solid" to AppIconOverrides(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID,
+                    artworkCutoutTransparency = 100),
+                "app.faint" to AppIconOverrides(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT),
+                "app.hidden" to AppIconOverrides(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT,
+                    artworkCutoutTransparency = 100),
+            ))
+        val export = HyperOs4RenderSettings(style, Color.BLACK, Color.WHITE, context.resources.configuration)
+        fun checkPixels(pkg: String, glyph: Int, outlined: Boolean = false) {
+            val result = requireNotNull(export.build(context, icon, "$pkg/.Launcher", true, 192))
+            assertEquals(MaskStrategy.SOURCE_NATIVE, result.source)
+            val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+            try {
+                result.drawable.setBounds(0, 0, 192, 192)
+                result.drawable.draw(Canvas(bitmap))
+                assertEquals(pkg, glyph, bitmap.getPixel(48, 96))
+                assertEquals(pkg, Color.WHITE, bitmap.getPixel(144, 96))
+                if (outlined) assertTrue((88..95).any { bitmap.getPixel(it, 96) != Color.WHITE })
+            } finally { bitmap.recycle() }
+        }
+        checkPixels("app.inherited", Color.WHITE, outlined = true)
+        checkPixels("app.wallpaper", Color.TRANSPARENT)
+        checkPixels("app.regular", Color.BLACK)
+        checkPixels("app.solid", Color.BLACK)
+        checkPixels("app.faint", Color.rgb(191, 191, 191))
+        checkPixels("app.hidden", Color.WHITE)
+    }
+
+    @Test
+    fun exportedSolidFillRequiresGeneratedArtworkAndANonSystemPackageEvenAfterFallback() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pkg = "com.example.solidfixture"
+        val identity = "$pkg/.Launcher"
+        val app = ApplicationInfo().apply { packageName = pkg }
+        val chain = IconSourceChain(listOf(IconSource.NATIVE, IconSource.GENERATED))
+        val style = HyperOs4IconStyle("pixel_default", "material_2025", "tonal_spot", false, chain,
+            artworkCutout = true, artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID)
+        val settings = HyperOs4RenderSettings(style, Color.BLACK, Color.WHITE, context.resources.configuration)
+        val normal = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, 0x80000000.toInt()))
+        val native = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), SplitDrawable(64, 64, 0x80000000.toInt()),
+            SplitDrawable(64, 64, 0x80ffffff.toInt()))
+        fun check(raw: Drawable, choice: IconArtwork?, expected: IconSource) {
+            val appearance = settings.appearance(pkg, app).copy(artwork = choice)
+            fun render(solid: Boolean, width: Int): Bitmap {
+                val result = requireNotNull(settings.build(context, raw, identity, true, 192,
+                    appearance.copy(artworkCutout = solid), nonSystemApp = IconSourceGroups.isNonSystemApp(app)))
+                assertEquals(expected, MaskStrategy.iconSource(result.source))
+                val drawable = if (width == 192) result.drawable else result.drawable.forLargeIcon(width, 192)
+                return Bitmap.createBitmap(width, 192, Bitmap.Config.ARGB_8888).also {
+                    drawable.setBounds(0, 0, width, 192)
+                    drawable.draw(Canvas(it))
+                }
+            }
+            for (width in listOf(192, 384)) {
+                val off = render(false, width)
+                val filled = render(true, width)
+                val eligible = expected == IconSource.GENERATED && app.flags == 0
+                assertEquals("flags=${app.flags} choice=$choice source=$expected width=$width", !eligible, filled.sameAs(off))
+                off.recycle()
+                filled.recycle()
+            }
+        }
+        for (flags in listOf(0, ApplicationInfo.FLAG_SYSTEM, ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) {
+            app.flags = flags
+            check(native, null, IconSource.NATIVE)
+            check(native, IconArtwork.APK, IconSource.GENERATED)
+            check(native, IconArtwork.HYPER_OS, IconSource.NATIVE)
+            check(normal, null, IconSource.GENERATED)
+            check(normal, IconArtwork.HYPER_OS, IconSource.GENERATED)
+        }
+    }
+
+    @Test
+    fun gameExportsPreferLawniconsAcrossRegionsThenUseTheRemainingGameSources() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        LawniconsAssetSource.init(context)
+        val native = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
+            SplitDrawable(64, 64, Color.BLACK), SplitDrawable(64, 64, Color.WHITE))
+        val other = IconSourceChain(listOf(IconSource.NATIVE))
+        val style = HyperOs4IconStyle("pixel_default", "material_2025", "tonal_spot", false, other,
+            mainlandSourceChain = other, appOverrides = mapOf(
+                "com.tencent.tmgp.sgame" to AppIconOverrides(sourceChain = other),
+                "com.miHoYo.Yuanshen" to AppIconOverrides(sizePercent = 58),
+            ))
+        val export = HyperOs4RenderSettings(style, Color.BLACK, Color.WHITE, context.resources.configuration)
+        fun source(pkg: String, chain: IconSourceChain = style.gameSourceChain, raw: Drawable? = native) =
+            export.copy(style = style.copy(gameSourceChain = chain))
+                .build(context, raw, "$pkg/.Launcher", true, 192)?.source
+        assertEquals(58, export.appearance("com.miHoYo.Yuanshen").sizePercent)
+        for (pkg in listOf("com.miHoYo.Yuanshen", "com.miHoYo.GenshinImpact", "com.mojang.minecraftpe",
+            "com.tencent.tmgp.pubgmhd", "com.tencent.ig")) {
+            assertEquals(pkg, MaskStrategy.SOURCE_LAWNICONS, source(pkg))
+            assertEquals(pkg, MaskStrategy.SOURCE_LAWNICONS, source(pkg, IconSourceChain(listOf(IconSource.LAWNICONS)), null))
+        }
+        val withoutLawnicons = style.gameSourceChain.withEnabled(IconSource.LAWNICONS, false)
+        assertEquals(MaskStrategy.SOURCE_PERFECT_ICONS, source("com.miHoYo.Yuanshen", withoutLawnicons))
+        assertEquals(MaskStrategy.SOURCE_PERFECT_ICONS, source("com.netease.dwrg"))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.kurogame.haru"))
+        assertEquals(MaskStrategy.SOURCE_NATIVE, source("com.tencent.tmgp.sgame"))
+        assertEquals(null, source("com.miHoYo.Yuanshen", IconSourceChain(emptySet())))
     }
 
     @Test
@@ -147,8 +338,9 @@ class PixelMaskPipelineInstrumentedTest {
                 assertTrue(first.mask!!.sameAs(cachedMask))
                 if (tonal) {
                     assertTrue("opaque dark motif retains coverage", alphaAt(cachedMask, 0.5f, 0.5f) > 220)
-                    assertTrue("tonal cache preserves RGB contrast", toneAt(cachedMask, 0.25f, 0.5f) >
-                        toneAt(cachedMask, 0.5f, 0.5f) + 180)
+                    assertEquals(MaskStrategy.SOURCE_SEPARATED, cached.source)
+                    assertEquals("a cache hit must not restore the old white plate", 0, alphaAt(cachedMask, 0.25f, 0.5f))
+                    assertEquals(0, toneAt(cachedMask, 0.5f, 0.5f))
                 } else {
                     assertEquals(MaskStrategy.SOURCE_NATIVE, cached.source)
                     assertTrue("native holes are still alpha", alphaAt(cachedMask, 0.875f, 0.5f) < 32)
@@ -311,9 +503,7 @@ class PixelMaskPipelineInstrumentedTest {
     }
 
     @Test
-    fun adaptiveOpaqueForegroundPreservesBrightFieldAndDarkMotif() {
-        // An opaque bright field belongs to the source. It must retain coverage
-        // and remain brighter in RGB than the equally opaque dark motif.
+    fun adaptiveOpaqueForegroundDropsItsBrightPlateAndKeepsTheDarkMotif() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val identity = "test.pixel/adaptive-opaque-fg"
         val fg = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
@@ -341,11 +531,11 @@ class PixelMaskPipelineInstrumentedTest {
         assertTrue(result!!.rawUsed)
         assertNotNull(result.mask)
         val mask = result.mask!!
-        assertEquals(MaskStrategy.SOURCE_AOSP_ADAPTIVE, result.source)
+        assertEquals(MaskStrategy.SOURCE_SEPARATED, result.source)
         assertTrue(result.tonal)
         assertTrue(alphaAt(mask, 0.5f, 0.5f) > 220)
-        assertTrue(alphaAt(mask, 0.1875f, 0.1875f) > 220)
-        assertTrue(toneAt(mask, 0.1875f, 0.1875f) - toneAt(mask, 0.5f, 0.5f) > 180)
+        assertEquals(0, alphaAt(mask, 0.1875f, 0.1875f))
+        assertEquals(0, toneAt(mask, 0.5f, 0.5f))
         IconDrawableCache.remove(identity)
     }
 
@@ -422,9 +612,7 @@ class PixelMaskPipelineInstrumentedTest {
     }
 
     @Test
-    fun legacyWhiteFieldRetainsCoverageAndPositiveTone() {
-        // QQ-class legacy PNG: white source field and dark motif both retain
-        // coverage. Only the artificial wrapper outside the source is excluded.
+    fun legacyWhiteFieldYieldsTheDarkMotifWithoutAnInnerTile() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val identity = "test.pixel/legacy-white-plate"
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
@@ -448,16 +636,16 @@ class PixelMaskPipelineInstrumentedTest {
         val mask = result.mask!!
         assertTrue(result.tonal)
         assertTrue(Color.alpha(mask.getPixel(2, 2)) < 32)     // wrap border
-        assertTrue(Color.alpha(mask.getPixel(45, 22)) > 220)  // opaque white source field
+        assertEquals(MaskStrategy.SOURCE_SEPARATED, result.source)
+        assertEquals(0, Color.alpha(mask.getPixel(45, 22)))
         assertTrue(Color.alpha(mask.getPixel(32, 32)) > 220)  // motif body
-        assertTrue(Color.red(mask.getPixel(45, 22)) - Color.red(mask.getPixel(32, 32)) > 180)
+        assertEquals(Color.BLACK, mask.getPixel(32, 32))
         IconDrawableCache.remove(identity)
     }
 
     @Test
     fun coloredPlateLegacyIconRetainsWhiteMotif() {
-        // Fenbi-class regression: the wrapper used to invert this white motif
-        // into a hole. Source-aware finishing keeps it brighter than the plate.
+        // A white mark on a coloured plate is still opaque ink.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val identity = "test.pixel/legacy-colored-plate"
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
@@ -479,13 +667,12 @@ class PixelMaskPipelineInstrumentedTest {
         assertTrue(result!!.rawUsed)
         assertNotNull(result.mask)
         val mask = result.mask!!
-        assertEquals(MaskStrategy.SOURCE_AOSP_LEGACY, result.source)
+        assertEquals(MaskStrategy.SOURCE_SEPARATED, result.source)
         assertTrue(result.tonal)
         assertTrue(Color.alpha(mask.getPixel(2, 2)) < 32)       // wrap border
         assertTrue(Color.alpha(mask.getPixel(32, 32)) > 220)    // opaque white artwork
-        assertTrue("colored source field retains opaque coverage", Color.alpha(mask.getPixel(45, 22)) > 220)
-        assertTrue("white motif is brighter than colored source field in RGB",
-            Color.red(mask.getPixel(32, 32)) - Color.red(mask.getPixel(45, 22)) > 180)
+        assertEquals(0, Color.alpha(mask.getPixel(45, 22)))
+        assertEquals(Color.BLACK, mask.getPixel(32, 32))
         IconDrawableCache.remove(identity)
     }
 
@@ -566,16 +753,13 @@ class PixelMaskPipelineInstrumentedTest {
         assertTrue(Color.alpha(mask.getPixel(12, 12)) < 32)   // transparent corner
         assertTrue(Color.alpha(mask.getPixel(32, 32)) > 220)  // white body stays visible
         val blueAlpha = Color.alpha(mask.getPixel(45, 22))
-        assertTrue("opaque blue source field alpha=$blueAlpha", blueAlpha > 220)
-        assertTrue("white body stays brighter than blue source field",
-            Color.red(mask.getPixel(32, 32)) > Color.red(mask.getPixel(45, 22)) + 80)
-        // Locate the outline after IconNormalizer + legacy viewport scaling;
-        // the exact pixel depends on the platform's normalizer geometry.
+        assertEquals("the old blue plate is removed", 0, blueAlpha)
+        // Both the body and its outline must still be present and distinguishable.
         val outlineTone = (mask.height / 4 until mask.height / 2)
             .map { y -> mask.getPixel(mask.width / 2, y) }
             .filter { Color.alpha(it) > 220 }
-            .minOf { Color.red(it) }
-        assertTrue("the covered black outline retains dark RGB: $outlineTone", outlineTone < 40)
+            .maxOf { kotlin.math.abs(Color.red(it) - Color.red(mask.getPixel(32, 32))) }
+        assertTrue("the outline remains distinct from the body: $outlineTone", outlineTone > 160)
         IconDrawableCache.remove(identity)
     }
 
@@ -693,9 +877,8 @@ class PixelMaskPipelineInstrumentedTest {
     fun lawniconsNormalizesGlyphToHeuristicTileFraction() {
         // Regression guard for the "enlarged Lawnicons icons" bug.
         // Geometry contract: Lawnicons 215px canvas ÷ MonetIconGenerator
-        // 320px icon canvas = 0.6719, matching the heuristic tier's ~56.5%
-        // glyph footprint (Lawnicons content maxes out at ~83% of its canvas:
-        // 0.833 × 0.6719 ≈ 0.56).
+        // 320px icon canvas = 0.6719. Lawnicons content maxes out at ~83% of its canvas:
+        // 0.833 × 0.6719 ≈ 0.56.
         // Synthetic source: 48/64 = 75% content → expected ≈ 0.75 × 0.6719 × 64 ≈ 32px.
         val glyph = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.TRANSPARENT)
@@ -765,7 +948,8 @@ class PixelMaskPipelineInstrumentedTest {
             fields.getValue("remotePrefsProvider").set(null, provider)
             ConfigManager.invalidateHookIconPreferences()
             LawniconsAssetSource.init(context)
-            val pkg = "com.tencent.mobileqq"
+            // This exercises the legacy global switch on the ordinary chain.
+            val pkg = "com.android.settings"
             assertTrue(pkg in LawniconsAssetSource.availablePackages())
             assertTrue(LawniconsAssetSource.hasAvailableMask(pkg))
             val adaptive = AdaptiveIconDrawable(ColorDrawable(Color.WHITE),

@@ -64,18 +64,6 @@ class IconThemeHook : XposedModule() {
     private val buddyMethodCache =
         ConcurrentHashMap<String, java.lang.reflect.Method>()
 
-    /**
-     * Bitmaps produced from a [ColoredMonochromeDrawable] by
-     * `FloatingIconAnimHelper.drawableToBitmap` (used by both
-     * `FloatingIconUtils.fillDrawable` and the classic `FloatingIconView2`
-     * path). The animation and icon-binding hooks recognize finished MonoIcon
-     * content after conversion, so it cannot enter mask generation again.
-     * Weak keys — a bitmap stays marked only while the launcher holds it.
-     */
-    private val monoBitmapIds = java.util.Collections.synchronizedSet(
-        java.util.Collections.newSetFromMap(java.util.WeakHashMap<Bitmap, Boolean>())
-    )
-
     // SfAnim surface path (FloatingIconLayer2): cached reflection handles
     // for the stretch-branch decision (see installFloatingIconLayerClampHook).
     @Volatile
@@ -285,6 +273,7 @@ class IconThemeHook : XposedModule() {
                 )
                 com.jerrey.monoicon.theme.mask.LawniconsAssetSource.init(appContext)
                 com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy.initialize(appContext)
+                com.jerrey.monoicon.theme.render.LiveIconArtwork.initialize(appContext)
                 packageReceiverRegistered = true
             } catch (_: Throwable) {
                 // isolation — registration must never crash the launcher
@@ -513,7 +502,7 @@ class IconThemeHook : XposedModule() {
                 val drawable = chain.getArg(0) as? Drawable
                 val result = chain.proceed() as? Bitmap
                 if (isMonoAnimationDrawable(drawable) && result != null) {
-                    monoBitmapIds.add(result)
+                    ThemedIconBuilder.markRendered(result)
                     logd(TAG) { "[DrawableToBitmap] marked mono bitmap ${result.width}x${result.height}" }
                 }
                 result
@@ -631,15 +620,7 @@ class IconThemeHook : XposedModule() {
             }
     }
 
-    /** True when [drawable] is a MonoIcon drawable or a bitmap produced from one. */
-    private fun isMonoAnimationDrawable(drawable: Drawable?): Boolean {
-        if (drawable is ColoredMonochromeDrawable) return true
-        if (drawable is BitmapDrawable) {
-            val bm = drawable.bitmap
-            if (bm != null && monoBitmapIds.contains(bm)) return true
-        }
-        return false
-    }
+    private fun isMonoAnimationDrawable(drawable: Drawable?) = ThemedIconBuilder.isRendered(drawable)
 
     /** True when an SfAnim [com.miui.home.recents.views.FloatingIconLayer2] carries a MonoIcon icon. */
     private fun isMonoFloatingLayer(layer: Any?): Boolean {
@@ -809,7 +790,11 @@ class IconThemeHook : XposedModule() {
             MaskStrategy.SOURCE_AOSP_LEGACY -> "AOSP_LEGACY"
             MaskStrategy.SOURCE_LAWNICONS -> "LAWNICONS"
             MaskStrategy.SOURCE_PERFECT_ICONS -> "PERFECT_ICONS"
-            else -> "LUMA"
+            MaskStrategy.SOURCE_HYPER_OS -> "HYPER_OS"
+            MaskStrategy.SOURCE_HYPER_OS_LEGACY -> "HYPER_OS_LEGACY"
+            MaskStrategy.SOURCE_SEPARATED -> "SEPARATED"
+            MaskStrategy.SOURCE_LUMINANCE -> "LUMA"
+            else -> "UNKNOWN"
         }
         logd(TAG_MASK,
             "[MaskRender] package=$identity source=$srcLabel " +

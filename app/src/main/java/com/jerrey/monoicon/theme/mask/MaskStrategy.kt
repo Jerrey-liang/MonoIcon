@@ -29,12 +29,19 @@ interface MaskStrategy {
         const val SOURCE_AOSP_ADAPTIVE_SILHOUETTE = 6
         const val SOURCE_LAWNICONS = 7
         const val SOURCE_PERFECT_ICONS = 8
+        const val SOURCE_HYPER_OS = 9
+        const val SOURCE_SEPARATED = 10
+        const val SOURCE_HYPER_OS_LEGACY = 11
 
-        fun iconSource(maskSource: Int): IconSource = when (maskSource) {
+        /** New or missing source tags must not inherit generated-only effects. */
+        fun iconSource(maskSource: Int?): IconSource? = when (maskSource) {
+            SOURCE_HYPER_OS, SOURCE_HYPER_OS_LEGACY -> IconSource.HYPER_OS
             SOURCE_NATIVE -> IconSource.NATIVE
             SOURCE_LAWNICONS -> IconSource.LAWNICONS
             SOURCE_PERFECT_ICONS -> IconSource.PERFECT_ICONS
-            else -> IconSource.GENERATED
+            SOURCE_SEPARATED, SOURCE_FOREGROUND, SOURCE_LUMINANCE, SOURCE_AOSP_ADAPTIVE,
+            SOURCE_AOSP_ADAPTIVE_SILHOUETTE, SOURCE_AOSP_LEGACY -> IconSource.GENERATED
+            else -> null
         }
     }
 }

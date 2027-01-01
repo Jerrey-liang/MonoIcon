@@ -47,6 +47,111 @@ class PerfectIconLayersInstrumentedTest {
         assertNull(PerfectIcons.mask(context, "missing.fixture.package", 192))
     }
 
+    @Test fun shoppingAppForegroundsKeepTheirEntireCenteredFootprintWithoutAnAdaptiveCrop() {
+        for (name in listOf("com.jingdong.app.mall", "com.tmall.wireless", "com.taobao.taobao",
+            "com.xunmeng.pinduoduo", "com.eg.android.AlipayGphone")) {
+            val mask = requireNotNull(PerfectIcons.mask(context, name, 192))
+            try {
+                val pixels = IntArray(192 * 192)
+                mask.getPixels(pixels, 0, 192, 0, 0, 192, 192)
+                val visible = pixels.indices.filter { Color.alpha(pixels[it]) >= 32 }
+                assertTrue(name, visible.isNotEmpty())
+                val left = visible.minOf { it % 192 }
+                val right = visible.maxOf { it % 192 }
+                val top = visible.minOf { it / 192 }
+                val bottom = visible.maxOf { it / 192 }
+                assertEquals(name, 191f, (left + right).toFloat(), 3f)
+                assertEquals(name, 191f, (top + bottom).toFloat(), 3f)
+                assertTrue(name, maxOf(right - left, bottom - top) + 1 in 141..147)
+                if (name == "com.jingdong.app.mall") {
+                    // The original dog extends to the bottom and is nearly as tall as wide.
+                    assertTrue("the dog keeps its lower body", bottom - top >= 130)
+                }
+            } finally { mask.recycle() }
+        }
+    }
+
+    @Test fun aDetachedBadgeCannotReplaceTheMainGlyphOrTurnAPlateIntoASquare() {
+        val badge = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val plate = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 64 until 78) for (x in 64 until 78) badge.setPixel(x, y, Color.WHITE)
+            val encoded = png(badge)
+            fun mask() = PerfectIcons.decodeForeground(PerfectIconStore.Layers(png(plate), encoded)).clippedMask(96)
+            plate.eraseColor(Color.BLUE)
+            assertNull(mask())
+            for (y in 24 until 72) for (x in 24 until 72) {
+                if (x !in 36 until 60 || y !in 36 until 60) plate.setPixel(x, y, Color.WHITE)
+            }
+            val recovered = requireNotNull(mask())
+            try {
+                assertEquals(0, Color.alpha(recovered.getPixel(48, 48)))
+                assertEquals(255, Color.alpha(recovered.getPixel(48, 20)))
+                assertEquals(0, Color.alpha(recovered.getPixel(0, 0)))
+            } finally { recovered.recycle() }
+        } finally {
+            badge.recycle()
+            plate.recycle()
+        }
+    }
+
+    @Test fun completeIllustrationsSurviveEmptyForegroundsAndPublisherBadgesInBothThemes() {
+        for (name in listOf("com.miHoYo.Yuanshen", "com.tencent.tmgp.pubgmhd", "com.netease.dwrg")) {
+            val mask = requireNotNull(PerfectIcons.mask(context, name, 192))
+            try {
+                assertEquals(name, Bitmap.Config.ARGB_8888, mask.config)
+                assertEquals(name, 0, Color.alpha(mask.getPixel(24, 24)))
+                assertEquals(name, 255, Color.alpha(mask.getPixel(96, 96)))
+                val center = (50..140 step 3).flatMap { y -> (50..140 step 3).map { x -> x to y } }
+                val (lo, hi) = center.sortedBy { (x, y) -> Color.red(mask.getPixel(x, y)) }
+                    .let { it.first() to it.last() }
+                for ((ink, plate) in listOf(Color.WHITE to Color.BLACK, Color.BLACK to Color.WHITE)) {
+                    val output = render(themed(mask, ink, plate))
+                    try {
+                        fun red(point: Pair<Int, Int>): Int {
+                            fun scaled(value: Int) = (96f + (value - 96) * 0.65f / 0.75f).toInt()
+                            return Color.red(output.getPixel(scaled(point.first), scaled(point.second)))
+                        }
+                        assertTrue(name, red(hi) > red(lo))
+                    } finally { output.recycle() }
+                }
+            } finally { mask.recycle() }
+        }
+    }
+
+    @Test fun illustratedCoversLoseOnlyTheExteriorMatte() {
+        for (name in listOf("com.ilongyuan.cytus.ly", "com.tencent.fvb")) {
+            val mask = requireNotNull(PerfectIcons.mask(context, name, 192))
+            try {
+                // Detail should reach the left part of the motif. The original
+                // baked-in white frame would leave this whole strip uniform.
+                val strip = (32..45).flatMap { x ->
+                    (64..128).map { y -> Color.red(mask.getPixel(x, y)) }
+                }
+                assertTrue(name, strip.max() - strip.min() > 36)
+                assertEquals(name, 0, Color.alpha(mask.getPixel(24, 24)))
+                assertEquals(name, 255, Color.alpha(mask.getPixel(96, 96)))
+            } finally { mask.recycle() }
+        }
+    }
+
+    @Test fun multipleCornerStickersDoNotHideTheGameAndSmallWordmarksRemainReadable() {
+        for (name in listOf("com.tencent.tmgp.sgame", "com.tencent.tmgp.cf", "com.tencent.tmgp.projectg")) {
+            val mask = requireNotNull(PerfectIcons.mask(context, name, 192))
+            try {
+                assertEquals(name, 255, Color.alpha(mask.getPixel(96, 96)))
+                assertEquals(name, 0, Color.alpha(mask.getPixel(4, 4)))
+            } finally { mask.recycle() }
+        }
+        val text = requireNotNull(PerfectIcons.mask(context, "com.xiyou.english", 192))
+        try {
+            val columns = (0 until 192).filter { x ->
+                (0 until 192).any { y -> Color.alpha(text.getPixel(x, y)) >= 96 }
+            }
+            assertTrue(columns.last() - columns.first() >= 138)
+        } finally { text.recycle() }
+    }
+
     @Test fun themedPlateShowsThroughTheForegroundRegardlessOfUpstreamBackground() {
         val foreground = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
             for (y in 8 until 24) for (x in 8 until 24) {

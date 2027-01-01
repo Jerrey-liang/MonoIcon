@@ -2,6 +2,7 @@ package com.jerrey.monoicon.cache
 
 import com.jerrey.monoicon.color.IconColorCache
 import com.jerrey.monoicon.color.IconDrawableCache
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.identity.IdentityResolver
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
@@ -20,6 +21,7 @@ object CacheManager {
      */
     fun invalidatePackage(packageName: String) {
         if (packageName.isBlank()) return
+        IconSourceGroups.invalidate(packageName)
         LauncherIconRenderer.invalidatePackage(packageName)
         PackageIconEligibility.invalidatePackage(packageName)
         val prefix = packageName + "/"

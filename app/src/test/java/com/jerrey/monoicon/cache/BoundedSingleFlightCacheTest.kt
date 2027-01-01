@@ -104,6 +104,35 @@ class BoundedSingleFlightCacheTest {
     }
 
     @Test(timeout = 10_000)
+    fun freshMetadataCanReplaceAnInFlightLookupAndSurviveItsCompletion() {
+        val cache = BoundedSingleFlightCache<String, String>(2, 6) { it.length.toLong() }
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pending = Worker {
+            cache.getOrCreate("app") {
+                started.countDown()
+                release.await()
+                "old"
+            }
+        }
+        try {
+            await(started)
+            cache.replace("app", "new")
+            assertEquals("new", cache.getOrCreate("app") { error("use observed metadata") })
+            release.countDown()
+            assertEquals("old", pending.get())
+            assertEquals("new", cache.getIfPresent("app"))
+            cache.replace("app", "game")
+            cache.replace("other", "ok")
+            assertEquals("game", cache.getIfPresent("app"))
+            assertEquals("ok", cache.getIfPresent("other"))
+        } finally {
+            release.countDown()
+            pending.close()
+        }
+    }
+
+    @Test(timeout = 10_000)
     fun sameKeySharesOneFlightWhileOtherKeysCanFinishIndependently() {
         val cache = BoundedSingleFlightCache<String, Any>(4, 4) { 1L }
         val started = CountDownLatch(1)

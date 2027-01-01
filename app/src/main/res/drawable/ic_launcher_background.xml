@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A restrained graphite glow gives the ivory mark depth without decoration. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -9,14 +8,12 @@
     <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:type="radial"
-                android:centerX="32"
-                android:centerY="22"
-                android:gradientRadius="100">
-                <item android:offset="0" android:color="#374156" />
-                <item android:offset="0.52" android:color="#252A37" />
-                <item android:offset="1" android:color="#171A24" />
-            </gradient>
+                android:startX="32"
+                android:startY="18"
+                android:endX="76"
+                android:endY="90"
+                android:startColor="#253250"
+                android:endColor="#0C1126" />
         </aapt:attr>
     </path>
 </vector>

@@ -115,7 +115,8 @@ fun LawniconsAppsScreen(
     var searchTopPadding by remember { mutableStateOf(12.dp) }
     // The search anchor moves on every scroll frame. Only text changes affect the scan.
     val query = remember { derivedStateOf(structuralEqualityPolicy()) { searchStatus.searchText.trim() } }.value
-    val showList by remember { derivedStateOf(structuralEqualityPolicy()) { searchStatus.shouldCollapse() } }
+    // Keep the original list visible behind the search field until the overlay covers it.
+    val showList by remember { derivedStateOf(structuralEqualityPolicy()) { !searchStatus.isExpanded() } }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var sourcePriorityFilter by rememberSaveable { mutableIntStateOf(0) }
     var roundnessFilter by rememberSaveable { mutableIntStateOf(0) }
@@ -123,6 +124,8 @@ fun LawniconsAppsScreen(
     var borderFilter by rememberSaveable { mutableIntStateOf(0) }
     var artworkRoundnessFilter by rememberSaveable { mutableIntStateOf(0) }
     var artworkFollowRoundnessFilter by rememberSaveable { mutableIntStateOf(0) }
+    var artworkCutoutFilter by rememberSaveable { mutableIntStateOf(0) }
+    var hyperOsArtworkFilter by rememberSaveable { mutableIntStateOf(0) }
     var nativeFilter by rememberSaveable { mutableIntStateOf(0) }
     var lawniconsFilter by rememberSaveable { mutableIntStateOf(0) }
     var perfectIconsFilter by rememberSaveable { mutableIntStateOf(0) }
@@ -131,11 +134,13 @@ fun LawniconsAppsScreen(
         roundness = OverrideFilter.entries[roundnessFilter],
         size = OverrideFilter.entries[sizeFilter],
         border = OverrideFilter.entries[borderFilter],
+        hyperOsArtwork = ResourceFilter.entries[hyperOsArtworkFilter],
         native = ResourceFilter.entries[nativeFilter],
         lawnicons = ResourceFilter.entries[lawniconsFilter],
         perfectIcons = ResourceFilter.entries[perfectIconsFilter],
         artworkRoundness = OverrideFilter.entries[artworkRoundnessFilter],
         artworkFollowRoundness = OverrideFilter.entries[artworkFollowRoundnessFilter],
+        artworkCutout = OverrideFilter.entries[artworkCutoutFilter],
     )
     val filterApps = apps
     // Resource-only filters and ordinary browsing never need to decode per-app settings.
@@ -243,8 +248,10 @@ fun LawniconsAppsScreen(
                         FilterPreference(strings.iconRoundness, "roundness", overrideItems, roundnessFilter) { roundnessFilter = it }
                         FilterPreference(words.artworkRoundness, "artwork-roundness", overrideItems, artworkRoundnessFilter) { artworkRoundnessFilter = it }
                         FilterPreference(words.artworkFollowIconRoundness, "artwork-follow-roundness", overrideItems, artworkFollowRoundnessFilter) { artworkFollowRoundnessFilter = it }
+                        FilterPreference(words.artworkCutout, "artwork-cutout", overrideItems, artworkCutoutFilter) { artworkCutoutFilter = it }
                         FilterPreference(strings.iconSize, "size", overrideItems, sizeFilter) { sizeFilter = it }
                         FilterPreference(strings.iconBorderSize, "border", overrideItems, borderFilter) { borderFilter = it }
+                        FilterPreference(words.hyperOsArtwork, "hyperos-artwork", resourceItems, hyperOsArtworkFilter) { hyperOsArtworkFilter = it }
                         FilterPreference(words.hasNative, "native", resourceItems, nativeFilter) { nativeFilter = it }
                         FilterPreference(words.hasPerfectIcons, "perfect-icons", resourceItems, perfectIconsFilter) { perfectIconsFilter = it }
                         FilterPreference(words.hasLawnicons, "lawnicons", resourceItems, lawniconsFilter) { lawniconsFilter = it }
@@ -255,11 +262,13 @@ fun LawniconsAppsScreen(
                                 roundnessFilter = 0
                                 sizeFilter = 0
                                 borderFilter = 0
+                                hyperOsArtworkFilter = 0
                                 nativeFilter = 0
                                 lawniconsFilter = 0
                                 perfectIconsFilter = 0
                                 artworkRoundnessFilter = 0
                                 artworkFollowRoundnessFilter = 0
+                                artworkCutoutFilter = 0
                             },
                             modifier = Modifier.fillMaxWidth().padding(12.dp).testTag("app-icon-clear-filters"),
                         )

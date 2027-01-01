@@ -56,6 +56,20 @@ class GeneratedTonePaletteTest {
         }
     }
 
+    @Test fun extractedInkKeepsTheForegroundEndpointInBothThemes() {
+        for ((fg, bg) in palettes) {
+            val matrix = GeneratedTonePalette.inkMatrix(fg, bg)
+            assertArrayEquals(floatArrayOf(0f, 0f, 0f, 1f, 0f), matrix.copyOfRange(15, 20), 0f)
+            for ((row, shift) in listOf(0 to 16, 5 to 8, 10 to 0)) {
+                val ink = fg ushr shift and 255
+                val plate = bg ushr shift and 255
+                assertEquals(ink, matrix[row + 4].roundToInt())
+                val detail = (matrix[row] * 216 + matrix[row + 4]).roundToInt()
+                assertTrue(detail in minOf(ink, plate)..maxOf(ink, plate))
+            }
+        }
+    }
+
     private fun gray(tone: Int, alpha: Int = 255): Int =
         (alpha shl 24) or (tone shl 16) or (tone shl 8) or tone
 

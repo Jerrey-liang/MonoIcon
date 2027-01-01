@@ -10,7 +10,22 @@ import kotlin.math.hypot
 import kotlin.math.sqrt
 
 class GeneratedIconBorderTest {
-    private val defaultFraction = 0.7f * sqrt(375f / 576f)
+    private val defaultFraction = 0.65f
+
+    @Test fun extractedGlyphUsesItsSolidCenterButTheFullZoomStillFitsItsShadow() {
+        val mask = ByteArray(100 * 100)
+        for (y in 20 until 60) for (x in 40 until 80) mask[y * 100 + x] = -1
+        for (y in 60 until 70) for (x in 45 until 75) mask[y * 100 + x] = 64
+        val recovered = requireNotNull(GeneratedIconBorder.fromAlpha(mask, 100, 100, separated = true))
+        assertEquals(-10f, recovered.offsetX, 0f)
+        assertEquals(10f, recovered.offsetY, 0f)
+        assertEquals(65f / 40f, recovered.glyphScale(100f, 100f, 0f, 1f), 0.001f)
+        assertEquals(50f / 30f, recovered.glyphScale(100f, 100f, 0f, 0f), 0.001f)
+        val authored = requireNotNull(GeneratedIconBorder.fromAlpha(mask, 100, 100))
+        assertEquals(0f, authored.offsetX, 0f)
+        assertEquals(0f, authored.offsetY, 0f)
+        assertEquals(65f / 60f, authored.glyphScale(100f, 100f, 0f, 1f), 0.001f)
+    }
 
     @Test fun sharedOutlineKeepsConcurrentTileSizesIndependent() {
         val sample = Sample(compactArtwork(), 16, 16)

@@ -11,6 +11,8 @@ import android.graphics.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
@@ -29,6 +31,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -37,6 +40,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
     private val generatedOnly = IconSourceChain(enabled = setOf(IconSource.GENERATED))
     private val nativeThenGenerated = generatedOnly.withEnabled(IconSource.NATIVE, true)
     private val nativeThenLawnicons = nativeThenGenerated.withEnabled(IconSource.LAWNICONS, true)
+        .move(IconSource.LAWNICONS, -1)
     private val lawniconsFirst = nativeThenLawnicons.move(IconSource.LAWNICONS, -2)
 
     @Test
@@ -46,7 +50,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
         val examples = listOf(
             IconStyleExample("original", null, mask, null),
             IconStyleExample("native", null, mask, MaskStrategy.SOURCE_NATIVE),
-            IconStyleExample("generated", null, mask, MaskStrategy.SOURCE_AOSP_LEGACY),
+            IconStyleExample("generated", null, mask, MaskStrategy.SOURCE_AOSP_LEGACY, nonSystemApp = true),
         )
         val colors = IconThemeColors(Color.BLACK, Color.WHITE, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
         val renderer = IconStylePreviewRepository.FrameRenderer(examples)
@@ -61,12 +65,75 @@ class IconStylePreviewRepositoryInstrumentedTest {
         assertSame(border[0], geometry[0])
         assertNotSame(border[1], geometry[1])
         assertNotSame(border[2], geometry[2])
+        val cutout = renderer.render(colors, 80, 100, 0.5f, 0.2f, ArtworkCutoutTarget.WALLPAPER)
+        val repeated = renderer.render(colors, 80, 100, 0.5f, 0.2f, ArtworkCutoutTarget.WALLPAPER)
+        val background = renderer.render(colors, 80, 100, 0.5f, 0.2f, ArtworkCutoutTarget.ICON_BACKGROUND)
+        val cached = renderer.render(colors, 80, 100, 0.5f, 0.2f, ArtworkCutoutTarget.ICON_BACKGROUND, 75)
+        val fade = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT
+        val half = renderer.render(colors, 80, 100, 0.5f, 0.2f, fade)
+        val faint = renderer.render(colors, 80, 100, 0.5f, 0.2f, fade, 75)
+        val solid = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID
+        val filled = renderer.render(colors, 80, 100, 0.5f, 0.2f, solid, 100)
+        val filledAgain = renderer.render(colors, 80, 100, 0.5f, 0.2f, solid, 0)
+        val off = renderer.render(colors, 80, 100, 0.5f, 0.2f)
+        assertSame(filled[1], off[1])
+        assertNotSame(filled[2], off[2])
+        assertSame(geometry[0], cutout[0])
+        assertSame(geometry[0], background[0])
+        assertSame(geometry[0], filled[0])
+        for (index in 1..2) {
+            assertNotSame(geometry[index], cutout[index])
+            assertSame(cutout[index], repeated[index])
+            assertEquals(255, Color.alpha(geometry[index].asAndroidBitmap().getPixel(96, 96)))
+            assertEquals(0, Color.alpha(cutout[index].asAndroidBitmap().getPixel(96, 96)))
+            assertNotSame(cutout[index], background[index])
+            assertSame(background[index], cached[index])
+            assertEquals(colors.background, background[index].asAndroidBitmap().getPixel(96, 96))
+            assertEquals(colors.background, background[index].asAndroidBitmap().getPixel(5, 96))
+            val outlined = background[index].asAndroidBitmap()
+            assertTrue((6..90).any { Color.red(outlined.getPixel(it, 96)) < 128 })
+            assertNotSame(background[index], half[index])
+            assertNotSame(half[index], faint[index])
+            assertTrue(Color.red(half[index].asAndroidBitmap().getPixel(96, 96)) in 127..128)
+            assertTrue(Color.red(faint[index].asAndroidBitmap().getPixel(96, 96)) in 190..192)
+            assertEquals(colors.background, faint[index].asAndroidBitmap().getPixel(5, 96))
+            assertSame(filled[index], filledAgain[index])
+            assertEquals(colors.foreground, filled[index].asAndroidBitmap().getPixel(96, 96))
+            assertEquals(colors.background, filled[index].asAndroidBitmap().getPixel(5, 96))
+        }
         val expected = IconStylePreviewRepository.renderExamples(examples, colors, 80, 100, 0.5f, 0.2f)
         try {
             expected.indices.forEach { assertTrue(expected[it].sameAs(geometry[it].asAndroidBitmap())) }
         } finally {
             expected.forEach(Bitmap::recycle)
         }
+    }
+
+    @Test
+    fun mixedSolidPreviewReusesEveryNonGeneratedFrameAndPreservesItsCoverage() = runBlocking {
+        val mask = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        Canvas(mask).drawRect(12f, 12f, 52f, 52f, Paint().apply { color = 0x80ffffff.toInt() })
+        val sources = listOf(null, 0, Int.MAX_VALUE, MaskStrategy.SOURCE_NATIVE, MaskStrategy.SOURCE_LAWNICONS,
+            MaskStrategy.SOURCE_PERFECT_ICONS, MaskStrategy.SOURCE_HYPER_OS, MaskStrategy.SOURCE_HYPER_OS_LEGACY)
+        val generated = MaskStrategy.SOURCE_AOSP_LEGACY
+        val examples = sources.map { IconStyleExample("demo.$it", null, mask, it, nonSystemApp = true) } +
+            listOf(IconStyleExample("demo.system", null, mask, generated, nonSystemApp = false),
+                IconStyleExample("com.miui.notes/.Main", null, mask, generated, nonSystemApp = true),
+                IconStyleExample("com.xiaomi.scanner", null, mask, generated, nonSystemApp = true),
+                IconStyleExample("unknown", null, mask, generated, nonSystemApp = true),
+                IconStyleExample("demo.unknown", null, mask, generated),
+                IconStyleExample("framework:1", null, mask, generated, nonSystemApp = true),
+                IconStyleExample("demo.sample", null, mask, generated, bundledSample = true, nonSystemApp = true),
+                IconStyleExample("demo.user", null, mask, generated, nonSystemApp = true))
+        val renderer = IconStylePreviewRepository.FrameRenderer(examples)
+        val colors = MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false)
+        val off = renderer.render(colors, 40, 100, 1f, 0f)
+        val filled = renderer.render(colors, 40, 100, 1f, 0f, ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, 100)
+        for (i in 0 until examples.lastIndex) assertSame(examples[i].identity, off[i], filled[i])
+        assertSame(mask, filled.first().asAndroidBitmap())
+        assertNotSame(off.last(), filled.last())
+        assertTrue(off.last().asAndroidBitmap().getPixel(96, 96) != colors.foreground)
+        assertEquals(colors.foreground, filled.last().asAndroidBitmap().getPixel(96, 96))
     }
 
     @Test
@@ -89,6 +156,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
 
         val chains = listOf(
             generatedOnly, nativeThenGenerated, nativeThenLawnicons, lawniconsFirst,
+            IconSourceChain(enabled = setOf(IconSource.HYPER_OS)),
             IconSourceChain(enabled = setOf(IconSource.NATIVE)),
             IconSourceChain(enabled = emptySet()),
         )
@@ -99,7 +167,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
                 it.identity in desktopComponents && !it.bundledSample && it.generatedBorderSupported
             })
             if (chain == generatedOnly) assertTrue(examples.isNotEmpty())
-            if (IconSource.GENERATED !in chain.enabled) assertTrue(examples.isEmpty())
+            if (IconSource.GENERATED !in chain.enabled && IconSource.HYPER_OS !in chain.enabled) assertTrue(examples.isEmpty())
         }
     }
 
@@ -147,6 +215,31 @@ class IconStylePreviewRepositoryInstrumentedTest {
         assertTrue("Authored sources and their samples are skipped", generated.all {
             !it.bundledSample && (it.iconSource == IconSource.GENERATED || it.iconSource == null)
         })
+    }
+
+    @Test
+    fun explicitArtworkAndAutomaticModeHaveIndependentCachedPreviews() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val candidate = LawniconsAppsRepository.loadLauncherApps(context).firstOrNull { it.hasHyperOsArtwork }
+        assumeNotNull(candidate)
+        val app = requireNotNull(candidate)
+        val disabled = IconSourceChain(enabled = emptySet())
+        suspend fun preview(artwork: IconArtwork?) =
+            IconStylePreviewRepository.loadAppExample(context, app, disabled, artwork).single()
+        val automatic = preview(null)
+        val apk = preview(IconArtwork.APK)
+        val stock = preview(IconArtwork.HYPER_OS)
+        assertEquals(null, automatic.iconSource)
+        assertEquals(IconSource.GENERATED, apk.iconSource)
+        assertEquals(IconSource.HYPER_OS, stock.iconSource)
+        assertTrue(stock.generatedBorderSupported)
+        val preferred = IconStylePreviewRepository.loadAppExample(context, app, IconSourceChain.DEFAULT).single()
+        assertEquals(IconSource.HYPER_OS, preferred.iconSource)
+        assertTrue(stock.bitmap.sameAs(preferred.bitmap))
+        assertNotSame(apk, stock)
+        assertSame(automatic, preview(null))
+        assertSame(stock, preview(IconArtwork.HYPER_OS))
+        assertSame(apk, preview(IconArtwork.APK))
     }
 
     @Test
@@ -234,9 +327,9 @@ class IconStylePreviewRepositoryInstrumentedTest {
                         Color.alpha(full[0].getPixel(x, y)), Color.alpha(frame[0].getPixel(x, y)))
                 }
             }
-            // The square starts at y=42 by default and y=28 when fitted inside the circle.
-            assertEquals("default preview retains exterior plate", Color.RED, full[0].getPixel(96, 35))
-            assertEquals("zero border brings artwork into the old margin", Color.BLUE, none[0].getPixel(96, 35))
+            // The square starts at y=34 by default and y=28 when fitted inside the circle.
+            assertEquals("default preview retains exterior plate", Color.RED, full[0].getPixel(96, 31))
+            assertEquals("zero border brings artwork into the old margin", Color.BLUE, none[0].getPixel(96, 31))
             assertEquals("the fitted square still has room for its corners", Color.RED, none[0].getPixel(96, 16))
             assertTrue("Perfect Icons share the default generated margin", full[0].sameAs(full[3]))
             for (index in 1 until examples.size) {
@@ -294,7 +387,7 @@ class IconStylePreviewRepositoryInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val pm = context.packageManager
         val colors = IconThemeColors(Color.BLUE, Color.RED, MaterialIconColorEngine.iconColorsForSource(Color.BLUE, dark = false).palette)
-        val normalizedDefaultFraction = 0.7f * kotlin.math.sqrt(375f / 576f)
+        val normalizedDefaultFraction = 0.65f
         val defaultMetrics = mutableMapOf<String, Pair<Float, Float>>()
         fun bounds(bitmap: Bitmap, contains: (Int) -> Boolean): Rect {
             var left = bitmap.width

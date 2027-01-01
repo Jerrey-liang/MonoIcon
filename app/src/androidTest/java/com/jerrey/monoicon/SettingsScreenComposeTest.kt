@@ -260,6 +260,21 @@ class SettingsScreenComposeTest {
     }
 
     @Test
+    fun themeKeepsSwipeBackWithoutOfferingPagerModes() {
+        val strings = currentStrings()
+        val (theme, swipeBack, pagerMode) = when (strings.uiLanguage) {
+            UiLanguage.CHINESE -> Triple("主题设置", "横移返回手势", "页面切换手势")
+            UiLanguage.ENGLISH -> Triple("Theme", "Swipe back gesture", "Pager gesture mode")
+            UiLanguage.JAPANESE -> Triple("テーマ", "スワイプで戻るジェスチャー", "ページ切り替えジェスチャー")
+        }
+        composeRule.setContent { MonoIconApp() }
+        tab(strings.moduleSettings).performClick()
+        composeRule.onNodeWithText(theme).performScrollTo().performClick()
+        composeRule.onNodeWithText(swipeBack).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(pagerMode).assertDoesNotExist()
+    }
+
+    @Test
     fun horizontalSwipesKeepTabsAndPagesInSync() {
         val strings = currentStrings()
         composeRule.setContent {
@@ -539,6 +554,7 @@ class SettingsScreenComposeTest {
 
     private val hiddenFromAccessibility = SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility)
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and
+        hasAnyAncestor(hasTestTag("main-navigation")) and
         !hiddenFromAccessibility and !hasAnyAncestor(hiddenFromAccessibility)
     private fun tab(label: String) = composeRule.onNode(isTab and hasText(label))
     private fun labels(strings: AppStrings) = listOf(strings.overview, strings.iconStyle, strings.runtimeDiagnostics, strings.moduleSettings)

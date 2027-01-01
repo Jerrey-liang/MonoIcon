@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -44,9 +45,10 @@ internal fun LiquidArrowPreference(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val engaged = pressed || holdDownState
+    val engaged = enabled && (pressed || holdDownState)
+    val highlight = pressHighlight(engaged, enabled)
     val colors = MiuixTheme.colorScheme
-    val track = rememberControlBackdrop(engaged, colors.surfaceContainer)
+    val track = rememberControlBackdrop(highlight > 0f, colors.surfaceContainer)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BasicComponent(
         title = title,
@@ -56,9 +58,9 @@ internal fun LiquidArrowPreference(
         enabled = enabled,
         modifier = modifier
             .drawBehind {
-                if (engaged) {
+                if (highlight > 0f) {
                     drawRoundRect(
-                        colors.primary.copy(alpha = 0.06f),
+                        colors.primary.copy(alpha = 0.06f * highlight),
                         cornerRadius = CornerRadius(size.height / 2f),
                     )
                 }
@@ -75,19 +77,22 @@ internal fun LiquidArrowPreference(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 endActions?.invoke()
                 Box(Modifier.size(28.dp).elasticPress(interactions, enabled), contentAlignment = Alignment.Center) {
-                    if (engaged) {
+                    if (highlight > 0f) {
                         Box(
                             Modifier.matchParentSize()
                                 .recordControlTrack(track)
-                                .background(colors.primary.copy(alpha = 0.16f), CircleShape),
+                                .background(colors.primary.copy(alpha = 0.16f * highlight), CircleShape),
                         )
                         if (track != null) {
                             Box(
-                                Modifier.matchParentSize().liquidGlass(
+                                Modifier.matchParentSize().graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                    alpha = highlight
+                                }.liquidGlass(
                                     CircleShape,
                                     profile = LiquidProfile.Button,
                                     backdrop = track,
-                                    engaged = true,
+                                    engaged = engaged,
                                 ),
                             )
                         }

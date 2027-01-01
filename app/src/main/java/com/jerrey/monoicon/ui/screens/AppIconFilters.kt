@@ -20,17 +20,21 @@ internal data class AppIconFilters(
     val roundness: OverrideFilter = OverrideFilter.ALL,
     val size: OverrideFilter = OverrideFilter.ALL,
     val border: OverrideFilter = OverrideFilter.ALL,
+    val hyperOsArtwork: ResourceFilter = ResourceFilter.ALL,
     val native: ResourceFilter = ResourceFilter.ALL,
     val lawnicons: ResourceFilter = ResourceFilter.ALL,
     val perfectIcons: ResourceFilter = ResourceFilter.ALL,
     val artworkRoundness: OverrideFilter = OverrideFilter.ALL,
     val artworkFollowRoundness: OverrideFilter = OverrideFilter.ALL,
+    val artworkCutout: OverrideFilter = OverrideFilter.ALL,
 ) {
     private val overrideCount =
         (sourcePriority != OverrideFilter.ALL).count() + (roundness != OverrideFilter.ALL).count() +
         (size != OverrideFilter.ALL).count() + (border != OverrideFilter.ALL).count() +
-        (artworkRoundness != OverrideFilter.ALL).count() + (artworkFollowRoundness != OverrideFilter.ALL).count()
-    val activeCount: Int = overrideCount + (native != ResourceFilter.ALL).count() +
+        (artworkRoundness != OverrideFilter.ALL).count() + (artworkFollowRoundness != OverrideFilter.ALL).count() +
+        (artworkCutout != OverrideFilter.ALL).count()
+    val activeCount: Int = overrideCount +
+        (hyperOsArtwork != ResourceFilter.ALL).count() + (native != ResourceFilter.ALL).count() +
         (lawnicons != ResourceFilter.ALL).count() + (perfectIcons != ResourceFilter.ALL).count()
     val needsOverrides: Boolean get() = overrideCount != 0
 
@@ -44,6 +48,8 @@ internal data class AppIconFilters(
             size.matches(overrides?.sizePercent != null) && border.matches(overrides?.borderPercent != null) &&
             artworkRoundness.matches(overrides?.generatedArtworkRoundnessPercent != null) &&
             artworkFollowRoundness.matches(overrides?.generatedArtworkFollowIconRoundness != null) &&
+            artworkCutout.matches(overrides?.hasCutoutOverride == true) &&
+            hyperOsArtwork.matches(app.hasHyperOsArtwork) &&
             native.matches(app.hasNativeMonochrome) && lawnicons.matches(app.hasLawnicons) &&
             perfectIcons.matches(app.hasPerfectIcons)
     }

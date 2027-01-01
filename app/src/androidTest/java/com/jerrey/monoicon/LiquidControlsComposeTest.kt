@@ -1,10 +1,17 @@
 package com.jerrey.monoicon
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -25,7 +32,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.ui.liquid.LiquidSlider
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
+import com.jerrey.monoicon.ui.liquid.elasticPress
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -59,6 +68,32 @@ class LiquidControlsComposeTest {
             swipe(Offset(right - 35.dp.toPx(), center.y), Offset(right - 65.dp.toPx(), center.y))
         }.assertIsOff()
         compose.runOnIdle { assertEquals(listOf(true, false), changes) }
+    }
+
+    @Test
+    fun switchFollowsTravelFromTheThumbEvenWhenDraggingFromTheOppositeEdge() {
+        var checked by mutableStateOf(false)
+        val changes = mutableListOf<Boolean>()
+        compose.setContent {
+            MiuixTheme(controller = theme) {
+                LiquidSwitchPreference(
+                    "Module", checked, { checked = it; changes.add(it) },
+                    insideMargin = PaddingValues(0.dp),
+                )
+            }
+        }
+        val row = compose.onNode(isToggleable())
+        // Both fingers end on the right half. Only the rightward drag should turn it on.
+        row.performTouchInput {
+            swipe(Offset(right - 2.dp.toPx(), center.y), Offset(right - 25.dp.toPx(), center.y))
+        }.assertIsOff()
+        row.performTouchInput {
+            swipe(Offset(right - 39.dp.toPx(), center.y), Offset(right - 2.dp.toPx(), center.y))
+        }.assertIsOn()
+        row.performTouchInput {
+            swipe(Offset(right - 58.dp.toPx(), center.y), Offset(right - 35.dp.toPx(), center.y))
+        }.assertIsOn()
+        compose.runOnIdle { assertEquals(listOf(true), changes) }
     }
 
     @Test
@@ -105,6 +140,26 @@ class LiquidControlsComposeTest {
     }
 
     @Test
+    fun cancelledSliderPressLeavesTheNextTapIndependent() {
+        var value by mutableFloatStateOf(50f)
+        val finished = mutableListOf<Float>()
+        compose.setContent {
+            MiuixTheme(controller = theme) {
+                LiquidSlider(value, { value = it }, { finished.add(value) }, 0f..100f, Modifier.testTag("size"))
+            }
+        }
+        val slider = compose.onNodeWithTag("size")
+        slider.performTouchInput { down(centerLeft + Offset(10.dp.toPx(), 0f)) }
+        slider.performTouchInput { cancel() }
+        compose.runOnIdle {
+            assertEquals(50f, value, 0f)
+            assertTrue(finished.isEmpty())
+        }
+        slider.performTouchInput { click(centerRight - Offset(10.dp.toPx(), 0f)) }
+        compose.runOnIdle { assertEquals(listOf(100f), finished) }
+    }
+
+    @Test
     fun rtlSliderStartsAtRightAndIgnoresEditsWhenDisabled() {
         var enabled by mutableStateOf(true)
         var value by mutableFloatStateOf(50f)
@@ -129,6 +184,36 @@ class LiquidControlsComposeTest {
         compose.runOnIdle {
             assertEquals(0f, value, 0f)
             assertEquals(1, saves)
+        }
+    }
+
+    @Test
+    fun quickPressCanBeInterruptedAndOnlyItsOwnReleaseEndsTheNewPress() {
+        val source = MutableInteractionSource()
+        compose.setContent {
+            Box(Modifier.size(48.dp).elasticPress(source, enabled = true), contentAlignment = Alignment.Center) {
+                Spacer(Modifier.size(20.dp).testTag("face"))
+            }
+        }
+        val face = compose.onNodeWithTag("face")
+        fun width() = face.fetchSemanticsNode().boundsInRoot.width
+        val rest = width()
+        val first = PressInteraction.Press(Offset.Zero)
+        val second = PressInteraction.Press(Offset.Zero)
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle {
+                source.tryEmit(first)
+                source.tryEmit(second)
+                source.tryEmit(PressInteraction.Release(first))
+            }
+            compose.mainClock.advanceTimeBy(1000)
+            assertTrue(width() > rest)
+            compose.runOnIdle { source.tryEmit(PressInteraction.Cancel(second)) }
+            compose.mainClock.advanceTimeBy(1000)
+            assertEquals(rest, width(), 0.1f)
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
     }
 }

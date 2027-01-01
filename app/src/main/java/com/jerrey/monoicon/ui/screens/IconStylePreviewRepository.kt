@@ -11,17 +11,25 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.IconSourceGroup
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
+import com.jerrey.monoicon.theme.mask.ApkIconArtwork
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
+import com.jerrey.monoicon.theme.render.ArtworkMasks
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.PerfectIconStyle
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import com.jerrey.monoicon.theme.render.adjustsGeneratedBorder
+import com.jerrey.monoicon.theme.render.forSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -36,10 +44,12 @@ data class IconStyleExample(
     val source: Int?,
     val bundledSample: Boolean = false,
     val tonal: Boolean = false,
+    val nonSystemApp: Boolean = false,
 ) {
-    internal val artwork = ThemedIconBuilder.generatedArtwork(source, bitmap)
+    internal val artwork = ThemedIconBuilder.generatedArtwork(source, bitmap, identity)
     internal val perfectIcon = PerfectIconStyle.fromMask(source, bitmap)
-    val iconSource: IconSource? get() = source?.let { MaskStrategy.iconSource(it) }
+    internal val masks = ArtworkMasks(source, tonal, nonSystemApp && !bundledSample, identity)
+    val iconSource: IconSource? get() = MaskStrategy.iconSource(source)
     val generatedBorderSupported: Boolean get() = source?.let(::adjustsGeneratedBorder) == true
 }
 
@@ -59,6 +69,8 @@ object IconStylePreviewRepository {
         val chain: IconSourceChain,
         val appVersion: Long,
         val packageDefault: Boolean,
+        val artwork: IconArtwork? = null,
+        val nonSystemApp: Boolean = false,
     )
     private val previews = object : LruCache<PreviewKey, IconStyleExample>(4 * 1024 * 1024) {
         override fun sizeOf(key: PreviewKey, value: IconStyleExample): Int = value.bitmap.allocationByteCount
@@ -79,7 +91,8 @@ object IconStylePreviewRepository {
     }
 
     private val preferredPackages = listOf(
-        "com.android.settings", "com.android.camera", "com.android.deskclock",
+        "com.android.settings", "com.android.deskclock", "com.taobao.taobao",
+        "com.jingdong.app.mall", "com.tencent.mm", "com.android.camera",
         "com.android.calendar", "com.android.contacts", "com.android.fileexplorer",
         "com.google.android.apps.photos", "com.android.chrome",
     )
@@ -96,19 +109,49 @@ object IconStylePreviewRepository {
         context: Context,
         sourceChain: IconSourceChain,
         generatedBorderOnly: Boolean = false,
+        mainlandSourceChain: IconSourceChain = sourceChain,
+        gameSourceChain: IconSourceChain = sourceChain,
     ): List<IconStyleExample> = withContext(Dispatchers.IO) {
-        if (generatedBorderOnly && IconSource.GENERATED !in sourceChain.enabled) return@withContext emptyList()
+        fun chainFor(group: IconSourceGroup) = when (group) {
+            IconSourceGroup.GAME -> gameSourceChain
+            IconSourceGroup.MAINLAND -> mainlandSourceChain
+            IconSourceGroup.OTHER -> sourceChain
+        }
+        fun allowsExample(chain: IconSourceChain) = !generatedBorderOnly ||
+            IconSource.GENERATED in chain.enabled || IconSource.HYPER_OS in chain.enabled
+        if (IconSourceGroup.entries.none { allowsExample(chainFor(it)) }) return@withContext emptyList()
         val appContext = context.applicationContext
         val pm = appContext.packageManager
         val environment = previewEnvironment(appContext)
-        val maskStrategy = lazy(LazyThreadSafetyMode.NONE) { previewStrategy(appContext, sourceChain) }
-        val prefersLawnicons = sourceChain.enabledInOrder.firstOrNull() == IconSource.LAWNICONS
-        val available = if (prefersLawnicons) {
+        val strategies = mutableMapOf<IconSourceChain, Lazy<AospMonochromeMaskStrategy>>()
+        fun strategyFor(chain: IconSourceChain) = strategies.getOrPut(chain) {
+            lazy(LazyThreadSafetyMode.NONE) { previewStrategy(appContext, chain) }
+        }
+        fun lawniconsFirst(chain: IconSourceChain) = chain.enabledInOrder.firstOrNull() == IconSource.LAWNICONS
+        val launchers = LawniconsAppsRepository.queryLauncherEntries(pm)
+        val groups = launchers.associate { entry ->
+            val activity = entry.activityInfo
+            activity.packageName to IconSourceGroups.classify(activity.packageName, activity.applicationInfo)
+        }
+        val prefersLawnicons = lawniconsFirst(sourceChain) || lawniconsFirst(mainlandSourceChain)
+        val available = if (prefersLawnicons || lawniconsFirst(gameSourceChain)) {
             LawniconsAssetSource.init(appContext)
             LawniconsAssetSource.availablePackages()
         } else emptySet()
-        val entries = LawniconsAppsRepository.queryLauncherEntries(pm).sortedWith(compareBy(
-            { if (it.activityInfo.packageName in available) 0 else 1 },
+        // Include one installed game without displacing the regular app examples.
+        // Never make a game appear installed just because it has a bundled mask.
+        val featuredGame = if (gameSourceChain != sourceChain && allowsExample(gameSourceChain)) {
+            groups.keys.asSequence().filter { groups[it] == IconSourceGroup.GAME }.minWithOrNull(
+                compareBy({ if (lawniconsFirst(gameSourceChain) && it in available) 0 else 1 }, { it }),
+            )
+        } else null
+        fun featured(pkg: String): Boolean {
+            val group = groups.getValue(pkg)
+            if (group == IconSourceGroup.GAME) return pkg == featuredGame
+            return pkg in available && lawniconsFirst(chainFor(group))
+        }
+        val entries = launchers.sortedWith(compareBy(
+            { if (featured(it.activityInfo.packageName)) 0 else 1 },
             { preferredPackageRank(it.activityInfo.packageName) },
             { it.activityInfo.packageName },
         ))
@@ -117,11 +160,14 @@ object IconStylePreviewRepository {
             currentCoroutineContext().ensureActive()
             val activity = entry.activityInfo
             val pkg = activity.packageName
+            val chain = chainFor(groups.getValue(pkg))
+            if (!allowsExample(chain)) continue
+            val strategy = strategyFor(chain)
             val identity = ComponentName(pkg, activity.name).flattenToString()
             if (examples.size == COUNT && LawniconsAssetSource.hasAvailableMask(identity)) continue
             val label = runCatching { entry.loadLabel(pm).toString() }.getOrDefault(pkg)
             val example = try {
-                loadPackageExample(pm, environment, maskStrategy, sourceChain, pkg, identity, label, activity,
+                loadPackageExample(pm, environment, strategy, chain, pkg, identity, label, activity,
                     generatedBorderOnly)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -135,7 +181,10 @@ object IconStylePreviewRepository {
 
         // Show one clearly labelled bundle example if the first source has no installed match.
         if (prefersLawnicons && examples.none { it.iconSource == IconSource.LAWNICONS }) {
-            val sample = available.sortedWith(compareBy({ preferredPackageRank(it) }, { it }))
+            val sample = available.filter {
+                val group = groups[it] ?: IconSourceGroup.classify(it)
+                group != IconSourceGroup.GAME && lawniconsFirst(chainFor(group))
+            }.sortedWith(compareBy({ preferredPackageRank(it) }, { it }))
                 .firstNotNullOfOrNull { identity ->
                     currentCoroutineContext().ensureActive()
                     LawniconsAssetSource.lookupMask(identity, SIZE)?.let {
@@ -159,7 +208,7 @@ object IconStylePreviewRepository {
                 continue
             }
             val original = appContext.getDrawable(resource) ?: continue
-            val example = resolveExample(maskStrategy.value, original, identity, null, packageDefault = false) ?: continue
+            val example = resolveExample(strategyFor(sourceChain).value, original, identity, null, packageDefault = false) ?: continue
             currentCoroutineContext().ensureActive()
             cacheExample(key, example)
             examples += example
@@ -174,6 +223,8 @@ object IconStylePreviewRepository {
         val size: Int,
         val borderRatio: Float,
         val artworkRadius: Float,
+        val cutoutTarget: ArtworkCutoutTarget?,
+        val cutoutTransparency: Int,
     )
 
     private fun renderParams(
@@ -183,10 +234,15 @@ object IconStylePreviewRepository {
         size: Int,
         borderRatio: Float,
         artworkRadius: Float,
+        cutoutTarget: ArtworkCutoutTarget?,
+        cutoutTransparency: Int,
     ): RenderParams? = if (example.source == null) null else RenderParams(
         colors.foreground, colors.background, roundness, size,
         if (example.generatedBorderSupported) borderRatio else 1f,
         if (example.generatedBorderSupported) artworkRadius else 0f,
+        cutoutTarget.forSource(example.masks),
+        if (cutoutTarget == ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT) cutoutTransparency
+            else DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
     )
 
     private fun drawExample(example: IconStyleExample, params: RenderParams): Bitmap {
@@ -199,6 +255,9 @@ object IconStylePreviewRepository {
             sharedArtwork = example.artwork,
             tonal = example.tonal,
             generatedArtworkRadiusFraction = params.artworkRadius,
+            cutoutTarget = params.cutoutTarget,
+            cutoutTransparency = params.cutoutTransparency,
+            masks = example.masks,
         )
         return Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).also { bitmap ->
             drawable.setBounds(0, 0, SIZE, SIZE)
@@ -217,11 +276,14 @@ object IconStylePreviewRepository {
             size: Int,
             borderRatio: Float,
             artworkRadius: Float,
+            cutoutTarget: ArtworkCutoutTarget? = null,
+            cutoutTransparency: Int = DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
         ): List<ImageBitmap> = withContext(frameDispatcher) {
             val job = currentCoroutineContext()
             val frame = examples.mapIndexed { index, example ->
                 job.ensureActive()
-                val params = renderParams(example, colors, roundness, size, borderRatio, artworkRadius)
+                val params = renderParams(example, colors, roundness, size, borderRatio, artworkRadius, cutoutTarget,
+                    cutoutTransparency)
                 previous.getOrNull(index)?.takeIf { it.params == params } ?: FrameIcon(params,
                     // Originals are read-only in the preview. Do not copy them for each slider update.
                     (if (params == null) example.bitmap else drawExample(example, params)).asImageBitmap())
@@ -237,14 +299,15 @@ object IconStylePreviewRepository {
         context: Context,
         app: LawniconsApp,
         sourceChain: IconSourceChain,
+        artwork: IconArtwork? = null,
     ): List<IconStyleExample> = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         currentCoroutineContext().ensureActive()
         val pm = appContext.packageManager
-        val activity = LawniconsAppsRepository.findActivityInfo(pm, app.identity)
-        val strategy = lazy(LazyThreadSafetyMode.NONE) { previewStrategy(appContext, sourceChain) }
+        val activity = ApkIconArtwork.findActivityInfo(pm, app.identity)
+        val strategy = lazy(LazyThreadSafetyMode.NONE) { previewStrategy(appContext, sourceChain, artwork) }
         listOfNotNull(loadPackageExample(pm, previewEnvironment(appContext), strategy, sourceChain, app.packageName,
-            app.identity, app.label, activity))
+            app.identity, app.label, activity, artwork = artwork))
     }
 
     private suspend fun loadPackageExample(
@@ -257,18 +320,27 @@ object IconStylePreviewRepository {
         label: String,
         activity: ActivityInfo?,
         generatedOnly: Boolean = false,
+        artwork: IconArtwork? = null,
     ): IconStyleExample? {
-        val packageDefault = activity?.let(PackageIconEligibility::usesApplicationIcon) ?: (identity == pkg)
-        val version = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)).lastUpdateTime
-        val key = PreviewKey(environment, identity, chain, version, packageDefault)
+        // Both the global sample list and app detail use the representative launcher entry.
+        val packageDefault = activity?.let { PackageIconEligibility.allowsPerfectIcons(it) { true } } ?: (identity == pkg)
+        val installed = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+        val app = installed.applicationInfo ?: activity?.applicationInfo
+        val nonSystemApp = app != null && IconSourceGroups.isNonSystemApp(app, pkg)
+        val key = PreviewKey(environment, identity, chain, installed.lastUpdateTime, packageDefault, artwork, nonSystemApp)
         val cached = previews.get(key)
         if (cached != null) {
             if (generatedOnly && !cached.generatedBorderSupported) return null
             return if (cached.label == label) cached else cached.copy(label = label)
         }
 
-        val original = LawniconsAppsRepository.loadSourceIcon(pm, pkg, activity)
-        val example = resolveExample(strategy.value, original, identity, label, packageDefault, generatedOnly)
+        val original = try {
+            ApkIconArtwork.load(pm, pkg, activity)
+        } catch (failure: Exception) {
+            if (artwork != IconArtwork.HYPER_OS && !chain.hasBundledSource) throw failure
+            null
+        }
+        val example = resolveExample(strategy.value, original, identity, label, packageDefault, generatedOnly, nonSystemApp)
             ?: return null
         currentCoroutineContext().ensureActive()
         cacheExample(key, example)
@@ -277,30 +349,34 @@ object IconStylePreviewRepository {
 
     private fun resolveExample(
         strategy: AospMonochromeMaskStrategy,
-        source: Drawable,
+        source: Drawable?,
         identity: String,
         label: String?,
         packageDefault: Boolean,
         generatedOnly: Boolean = false,
+        nonSystemApp: Boolean = false,
     ): IconStyleExample? {
         val mask = strategy.generate(source, identity, packageDefault)
         // The border page cannot use these results. Don't rasterize an original fallback or analyze
         // Perfect Icons geometry only to throw the example away.
         if (generatedOnly && (mask == null || !adjustsGeneratedBorder(mask.source))) return null
-        val bitmap = mask?.mask ?: Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).also {
-            val original = LawniconsAppsRepository.prepareOriginalIcon(source, SIZE)
-            original.setBounds(0, 0, SIZE, SIZE)
-            original.draw(Canvas(it))
+        val bitmap = mask?.mask ?: run {
+            val original = LawniconsAppsRepository.prepareOriginalIcon(source ?: return null, SIZE)
+            Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888).also {
+                original.setBounds(0, 0, SIZE, SIZE)
+                original.draw(Canvas(it))
+            }
         }
-        return IconStyleExample(identity, label, bitmap, mask?.source, tonal = mask?.tonal == true)
+        return IconStyleExample(identity, label, bitmap, mask?.source, tonal = mask?.tonal == true, nonSystemApp = nonSystemApp)
     }
 
-    private fun previewStrategy(context: Context, chain: IconSourceChain): AospMonochromeMaskStrategy {
+    private fun previewStrategy(context: Context, chain: IconSourceChain, artwork: IconArtwork? = null): AospMonochromeMaskStrategy {
         if (IconSource.LAWNICONS in chain.enabled) LawniconsAssetSource.init(context)
         // Global preview settings are explicit. Geometry is applied at draw time.
         return AospMonochromeMaskStrategy(
             generatedBorderRatio = 1f,
             sourceChain = chain,
+            artwork = artwork,
             apkRenderSize = SIZE,
             resourceContext = context,
         )

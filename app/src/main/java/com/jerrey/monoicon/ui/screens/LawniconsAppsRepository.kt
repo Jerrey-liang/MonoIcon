@@ -12,8 +12,12 @@ import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
+import com.jerrey.monoicon.config.IconArtwork
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
+import com.jerrey.monoicon.theme.mask.ApkIconArtwork
+import com.jerrey.monoicon.theme.mask.HyperOsIconArtwork
 import com.jerrey.monoicon.theme.mask.LabMonochromeExtractor
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
@@ -34,6 +38,7 @@ data class LawniconsApp(
     val hasNativeMonochrome: Boolean = false,
     val hasLawnicons: Boolean = false,
     val hasPerfectIcons: Boolean = false,
+    val hasHyperOsArtwork: Boolean = false,
 )
 
 /** Package queries and icon generation never run on the Compose/UI thread. */
@@ -60,6 +65,15 @@ object LawniconsAppsRepository {
         }
     }
 
+    /** Compare both raw images at the same scale, before the list's legacy-icon wrapper. */
+    internal suspend fun loadArtworkThumbnails(context: Context, app: LawniconsApp) = withContext(Dispatchers.IO) {
+        val original = runCatching {
+            val source = ApkIconArtwork.load(context.packageManager, app.identity)
+            DrawableConverter.renderToBitmap(source, context.resources.getDimensionPixelSize(android.R.dimen.app_icon_size))
+        }.getOrNull()
+        mapOf(IconArtwork.APK to original, IconArtwork.HYPER_OS to HyperOsIconArtwork.load(app.identity))
+    }
+
     /** List artwork uses the APK's original layers and the framework adaptive mask. */
     suspend fun loadOriginalIcon(context: Context, app: LawniconsApp): Bitmap? = withContext(Dispatchers.IO) {
         previewWorkers.withPermit {
@@ -72,7 +86,7 @@ object LawniconsAppsRepository {
                     originalIcons.get(it)?.let { cached -> return@withPermit cached }
                 }
             }
-            val source = runCatching { loadSourceIcon(context.packageManager, app.packageName, app.identity) }
+            val source = runCatching { ApkIconArtwork.load(context.packageManager, app.identity) }
                 .getOrElse { context.packageManager.defaultActivityIcon.mutate() }
             val drawable = prepareOriginalIcon(source, size)
             Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
@@ -119,7 +133,9 @@ object LawniconsAppsRepository {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
         val launchers = queryLauncherActivities(pm, intent)
         if (launchers.isEmpty()) {
-            app.copy(hasNativeMonochrome = false, hasLawnicons = false, hasPerfectIcons = false)
+            IconSourceGroups.invalidate(app.packageName)
+            app.copy(hasNativeMonochrome = false, hasLawnicons = false, hasPerfectIcons = false,
+                hasHyperOsArtwork = false)
         } else {
             val entry = selectRepresentativeLauncher(pm, app.packageName, launchers)
             val info = entry.activityInfo
@@ -162,14 +178,16 @@ object LawniconsAppsRepository {
     }
 
     private fun readAppResources(context: Context, app: LawniconsApp, activity: ActivityInfo): LawniconsApp {
+        IconSourceGroups.observe(app.packageName, activity.applicationInfo)
         val native = runCatching {
-            hasUsableNativeMonochrome(loadSourceIcon(context.packageManager, app.packageName, activity))
+            hasUsableNativeMonochrome(ApkIconArtwork.load(context.packageManager, app.packageName, activity))
         }.getOrDefault(false)
         return app.copy(
             hasNativeMonochrome = native,
             hasLawnicons = LawniconsAssetSource.hasAvailableMask(app.identity),
-            hasPerfectIcons = PackageIconEligibility.usesApplicationIcon(activity) &&
+            hasPerfectIcons = PackageIconEligibility.allowsPerfectIcons(activity) { true } &&
                 PerfectIcons.isSupported(context, app.packageName),
+            hasHyperOsArtwork = HyperOsIconArtwork.load(app.identity) != null,
         )
     }
 
@@ -191,20 +209,4 @@ object LawniconsAppsRepository {
         if (source is AdaptiveIconDrawable) source
         else DrawableConverter.wrapAospLegacyIcon(source, size) ?: source
 
-    internal fun findActivityInfo(pm: PackageManager, identity: String): ActivityInfo? =
-        ComponentName.unflattenFromString(identity)?.let {
-            runCatching { pm.getActivityInfo(it, PackageManager.ComponentInfoFlags.of(0)) }.getOrNull()
-        }
-
-    internal fun loadSourceIcon(pm: PackageManager, packageName: String, identity: String): Drawable =
-        loadSourceIcon(pm, packageName, findActivityInfo(pm, identity))
-
-    internal fun loadSourceIcon(pm: PackageManager, packageName: String, activity: ActivityInfo?): Drawable {
-        val info = activity?.applicationInfo
-            ?: pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
-        val iconId = activity?.iconResource?.takeIf { it != 0 } ?: info.icon
-        // Preserve the original AdaptiveIconDrawable layers, matching export.
-        return if (iconId != 0) pm.getResourcesForApplication(info).getDrawable(iconId, null).mutate()
-        else pm.defaultActivityIcon.mutate()
-    }
 }

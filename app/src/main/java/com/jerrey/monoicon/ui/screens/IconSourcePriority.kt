@@ -40,28 +40,48 @@ import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.ui.liquid.LiquidIconButton
 import com.jerrey.monoicon.ui.liquid.LiquidOptionsPopup
+import com.jerrey.monoicon.ui.liquid.MenuMotion
 import com.jerrey.monoicon.ui.liquid.menuTrigger
 import com.jerrey.monoicon.ui.liquid.LiquidSwitchPreference
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
+/** Leave hidden sources in their saved slots in case a package update restores them. */
+internal fun IconSourceChain.moveVisible(visibleOrder: List<IconSource>, from: Int, to: Int): IconSourceChain {
+    val moved = visibleOrder.toMutableList()
+    moved.add(to, moved.removeAt(from))
+    val replacements = moved.iterator()
+    return IconSourceChain(order.map { if (it in visibleOrder) replacements.next() else it }, enabled)
+}
+
 @Composable
 internal fun IconSourcePriority(
     chain: IconSourceChain,
     tag: String,
+    visibleOrder: List<IconSource> = chain.order,
     onChange: (IconSourceChain) -> Unit,
 ) {
     val words = rememberIconPreferencesStrings()
     val haptics = LocalHapticFeedback.current
     val rowHeights = remember(tag) { mutableMapOf<IconSource, Int>() }
-    var drag by remember(tag, chain) { mutableStateOf<SourceDrag?>(null) }
+    var drag by remember(tag, chain, visibleOrder) { mutableStateOf<SourceDrag?>(null) }
+    if (visibleOrder.size == 1) {
+        val source = visibleOrder.single()
+        LiquidSwitchPreference(
+            title = words.sourceName(source),
+            modifier = Modifier.testTag("$tag-${source.id}-toggle"),
+            checked = source in chain.enabled,
+            onCheckedChange = { onChange(chain.withEnabled(source, it)) },
+        )
+        return
+    }
     Column {
-        chain.order.forEachIndexed { index, source ->
+        visibleOrder.forEachIndexed { index, source ->
             key(source) {
                 val sourceTag = "$tag-${source.id}"
                 val moveTo by rememberUpdatedState<(Int) -> Unit> { target ->
-                    if (target != index) onChange(chain.move(source, target - index))
+                    if (target != index) onChange(chain.moveVisible(visibleOrder, index, target))
                 }
                 val active = drag
                 val held = active?.takeIf { it.from == index }
@@ -80,15 +100,15 @@ internal fun IconSourcePriority(
                     SourcePositionHandle(
                         source = source,
                         index = index,
-                        count = chain.order.size,
+                        count = visibleOrder.size,
                         words = words,
                         tag = "$sourceTag-reorder",
                         onMoveTo = moveTo,
-                        modifier = Modifier.pointerInput(chain, source) {
+                        modifier = Modifier.pointerInput(chain, source, visibleOrder) {
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     if (drag == null) {
-                                        drag = SourceDrag(index, chain.order.map { rowHeights[it] ?: size.height })
+                                        drag = SourceDrag(index, visibleOrder.map { rowHeights[it] ?: size.height })
                                     }
                                 },
                                 onVerticalDrag = { _, delta ->
@@ -133,10 +153,11 @@ private fun SourcePositionHandle(
 ) {
     var showPositions by remember { mutableStateOf(false) }
     Box(Modifier.padding(start = 4.dp)) {
+        val menu = remember { MenuMotion() }
         LiquidIconButton(
             onClick = { showPositions = true },
             holdDownState = showPositions,
-            modifier = modifier.size(48.dp).testTag(tag).menuTrigger(showPositions).semantics {
+            modifier = modifier.size(48.dp).testTag(tag).menuTrigger(menu).semantics {
                 contentDescription = words.reorderSource(source)
                 stateDescription = words.sourcePosition(index + 1, count)
                 customActions = buildList {
@@ -155,6 +176,7 @@ private fun SourcePositionHandle(
         }
         LiquidOptionsPopup(
             show = showPositions,
+            motion = menu,
             items = List(count) { words.positionOption(it + 1) },
             selectedIndex = index,
             onSelectedIndexChange = { position ->

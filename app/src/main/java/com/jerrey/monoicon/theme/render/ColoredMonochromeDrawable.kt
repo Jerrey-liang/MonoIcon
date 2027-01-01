@@ -16,6 +16,9 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.content.res.ColorStateList
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 
 /** Draws a plate and tinted mask. Folder previews clone the drawable through [getConstantState]. */
@@ -35,6 +38,9 @@ class ColoredMonochromeDrawable private constructor(
     generatedArtworkRadiusFraction: Float,
     private val perfectIcon: PerfectIconStyle?,
     sharedArtwork: GeneratedArtworkCache?,
+    cutoutTarget: ArtworkCutoutTarget?,
+    cutoutTransparency: Int,
+    private val masks: ArtworkMasks,
 ) : Drawable() {
 
     constructor(
@@ -42,7 +48,8 @@ class ColoredMonochromeDrawable private constructor(
         color: Int,
         plateColor: Int = 0,
         shape: IconShape = IconShape.SQUIRCLE,
-    ) : this(mask, color, plateColor, shape, 0, 0, null, true, 1f, false, false, null, 0f, null, null)
+    ) : this(mask, color, plateColor, shape, 0, 0, null, true, 1f, false, false, null, 0f, null, null, null,
+        DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY, ArtworkMasks())
 
     internal constructor(
         mask: Bitmap,
@@ -58,19 +65,24 @@ class ColoredMonochromeDrawable private constructor(
         generatedArtworkRadiusFraction: Float = 0f,
         perfectIcon: PerfectIconStyle? = null,
         sharedArtwork: GeneratedArtworkCache? = null,
+        cutoutTarget: ArtworkCutoutTarget? = null,
+        cutoutTransparency: Int = DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
+        masks: ArtworkMasks = ArtworkMasks(tonal = tonal),
     ) : this(mask, color, plateColor,
         if (roundnessPercent >= 100) IconShape.CIRCLE else IconShape.SQUIRCLE,
         0, 0, IconAppearance(roundnessPercent, sizePercent), dynamicColors,
-        generatedBorderRatio, adjustGeneratedBorder, tonal, identity, generatedArtworkRadiusFraction, perfectIcon, sharedArtwork)
+        generatedBorderRatio, adjustGeneratedBorder, tonal, identity, generatedArtworkRadiusFraction, perfectIcon,
+        sharedArtwork, cutoutTarget, cutoutTransparency, masks)
 
     /** The source mask (retained for ConstantState copy). */
     private val sourceMask: Bitmap = mask
+    // Resolve package-only preferences without slicing a component on every frame.
+    private val preferencePackage = identity?.substringBefore('/')
     private val sourceColor: Int = color
     private val sourcePlateColor: Int = plateColor
     private val sourceShape: IconShape = shape
 
-    @Volatile private var currentColor: Int = color
-    @Volatile private var currentPlateColor: Int = plateColor
+    @Volatile private var palette = ArtworkPalette(color, plateColor, cutoutTarget, cutoutTransparency, masks)
     @Volatile private var paletteObserved = false
     private var alphaValue: Int = 255
     private var composite: AdaptiveIconDrawable? = null
@@ -80,14 +92,17 @@ class ColoredMonochromeDrawable private constructor(
     private val glyphRect = RectF()
     private val adjustedGlyphRect = RectF()
     private var generatedGlyphScale = 1f
+    private val shadowRect = RectF()
+    private var shadow: GeneratedArtworkCache.Shadow? = null
     private val largeClip = Path()
     private var largeGeometryBounds: Rect? = null
     private var largeRadius = 0f
-    private var glyphTint: Int? = null
-    private var glyphPlateTint: Int? = null
+    private var glyphPalette: ArtworkPalette? = null
     private var borderRatio = GeneratedIconBorder.normalizeRatio(generatedBorderRatio)
     private var artworkRadiusFraction = GeneratedArtworkShape.normalizeRadiusFraction(generatedArtworkRadiusFraction)
     private val artwork = sharedArtwork ?: if (adjustGeneratedBorder) GeneratedArtworkCache(mask) else null
+    internal val liveArtwork = artwork?.live?.takeIf { largeIconWidth == 0 }
+    internal val livePalette: ArtworkPalette? get() = if (liveArtwork != null) palette else null
     private var roundedArtwork: GeneratedArtworkCache.Rounded? = null
     private var appliedArtworkRadiusFraction = 0f
 
@@ -109,7 +124,7 @@ class ColoredMonochromeDrawable private constructor(
         }
         val content = contentBoundsFor(target)
         // The direct plate path above never needs a framework adaptive icon.
-        val composite = composite ?: buildComposite(currentColor, currentPlateColor).also {
+        val composite = composite ?: buildComposite(palette.ink, palette.plate).also {
             it.alpha = alphaValue
             composite = it
         }
@@ -135,7 +150,8 @@ class ColoredMonochromeDrawable private constructor(
      * the framework mask when a preview asks for a different corner radius.
      */
     private fun drawPlateAndGlyph(canvas: Canvas, target: Rect) {
-        if (largeGeometryBounds != target) {
+        val changedBounds = largeGeometryBounds != target
+        if (changedBounds) {
             val content = appearance?.contentBounds(target)
                 ?: if (sourceShape == IconShape.CIRCLE) CircleIconShape.insetBounds(target) else target
             if (content.isEmpty) return
@@ -152,28 +168,51 @@ class ColoredMonochromeDrawable private constructor(
             )
             largeClip.rewind()
             largeClip.addRoundRect(plateRect, largeRadius, largeRadius, Path.Direction.CW)
-            generatedGlyphScale = if (adjustGeneratedBorder) {
-                (roundedArtwork?.footprint ?: artwork?.footprint)?.glyphScale(
-                    plateRect.width(), plateRect.height(), largeRadius, borderRatio,
-                ) ?: 1f
-            } else perfectIcon?.scale ?: 1f
+            val footprint = if (adjustGeneratedBorder && liveArtwork == null) {
+                roundedArtwork?.footprint ?: artwork?.footprint
+            } else null
+            generatedGlyphScale = liveArtwork?.fraction(borderRatio)
+                ?: footprint?.glyphScale(plateRect.width(), plateRect.height(), largeRadius, borderRatio)
+                ?: perfectIcon?.scale ?: 1f
             adjustedGlyphRect.set(
                 plateRect.centerX() - halfWidth * generatedGlyphScale,
                 plateRect.centerY() - halfHeight * generatedGlyphScale,
                 plateRect.centerX() + halfWidth * generatedGlyphScale,
                 plateRect.centerY() + halfHeight * generatedGlyphScale,
             )
+            if (footprint != null) {
+                val factor = scale * generatedGlyphScale
+                adjustedGlyphRect.offset(footprint.offsetX * factor, footprint.offsetY * factor)
+            }
             largeGeometryBounds = Rect(target)
         }
-        platePaint.color = currentPlateColor
-        if (glyphTint != currentColor || glyphPlateTint != currentPlateColor) {
-            glyphPaint.colorFilter = artworkFilter(currentColor, currentPlateColor)
-            glyphTint = currentColor
-            glyphPlateTint = currentPlateColor
+        val colors = palette
+        platePaint.color = colors.plate
+        val punched = if ((colors.throughToWallpaper || colors.outline) && tonal && liveArtwork == null) {
+            perfectIcon?.cutout ?: roundedArtwork?.cutout ?: artwork?.cutout
+        } else null
+        val changedColors = glyphPalette !== colors
+        if (changedColors) {
+            glyphPaint.colorFilter = when {
+                liveArtwork != null -> null
+                colors.throughToWallpaper && tonal && punched == null ->
+                    ColorMatrixColorFilter(GeneratedTonePalette.cutoutMatrix(colors.ink))
+                colors.throughToWallpaper -> null
+                colors.outline || colors.solid -> BlendModeColorFilter(colors.ink, BlendMode.SRC_IN)
+                else -> artworkFilter(colors.foreground, colors.plate)
+            }
+            glyphPalette = colors
         }
-        glyphPaint.alpha = 255
-        val adjustGlyph = generatedGlyphScale != 1f && Color.alpha(currentPlateColor) > 0
-        val opaquePlate = Color.alpha(currentPlateColor) == 255
+        if ((changedColors || changedBounds) && artwork?.separated == true && liveArtwork == null) {
+            // Keep the cast shadow out of the measured mask and out of punched holes.
+            shadow = if (!colors.cutout && Color.alpha(colors.plate) == 255 && Color.luminance(colors.plate) > 0.5f) {
+                roundedArtwork?.shadow ?: artwork.shadow
+            } else null
+            shadow?.position(adjustedGlyphRect, minOf(plateRect.width(), plateRect.height()), shadowRect)
+        }
+        glyphPaint.alpha = colors.glyphAlpha
+        val adjustGlyph = adjustedGlyphRect != glyphRect && Color.alpha(colors.plate) > 0
+        val opaquePlate = Color.alpha(colors.plate) == 255
         // SRC_ATOP confines scaled artwork to the plate's existing alpha,
         // including its antialiased edge. No extra edge pixels can enlarge the
         // icon. The layer isolates this operation from the wallpaper underneath.
@@ -182,19 +221,48 @@ class ColoredMonochromeDrawable private constructor(
         // opacity during launcher/folder animations.
         val layer = when {
             alphaValue < 255 -> canvas.saveLayerAlpha(plateRect, alphaValue)
-            opaquePlate || adjustGlyph -> canvas.saveLayer(plateRect, null)
+            opaquePlate || adjustGlyph || colors.cutout -> canvas.saveLayer(plateRect, null)
             else -> -1
         }
         canvas.drawRoundRect(plateRect, largeRadius, largeRadius, platePaint)
+        // At full transparency even a gradient in the plate color can leave
+        // rounding artifacts. Skip the glyph and any live update scheduling.
+        if (colors.glyphAlpha == 0) {
+            if (layer >= 0) canvas.restoreToCount(layer)
+            return
+        }
+        shadow?.let {
+            platePaint.color = (colors.ink and 0xffffff) or (44 shl 24)
+            platePaint.blendMode = BlendMode.SRC_ATOP
+            platePaint.isFilterBitmap = true
+            canvas.drawBitmap(it.bitmap, null, shadowRect, platePaint)
+            platePaint.blendMode = BlendMode.SRC_OVER
+        }
         // Use the same layer and plate alpha at every border setting. Drawing
         // 100% with SRC_OVER could add glyph coverage to the antialiased edge,
         // while scaled artwork retained only the plate's coverage.
-        glyphPaint.blendMode = if (opaquePlate || adjustGlyph) BlendMode.SRC_ATOP else BlendMode.SRC_OVER
+        glyphPaint.blendMode = when {
+            colors.throughToWallpaper -> BlendMode.DST_OUT
+            opaquePlate || adjustGlyph || colors.cutout -> BlendMode.SRC_ATOP
+            else -> BlendMode.SRC_OVER
+        }
         val save = canvas.save()
         try {
-            if (!adjustGlyph && !opaquePlate) canvas.clipPath(largeClip)
-            canvas.drawBitmap(roundedArtwork?.mask ?: sourceMask, null,
-                if (adjustGlyph) adjustedGlyphRect else glyphRect, glyphPaint)
+            if (liveArtwork != null) {
+                canvas.clipPath(largeClip)
+                liveArtwork.draw(canvas, adjustedGlyphRect, colors.ink, colors.throughToWallpaper,
+                    host = if (dynamicColors) this else null, plate = colors.plate, outline = colors.outline)
+            } else {
+                if (!adjustGlyph && !opaquePlate) canvas.clipPath(largeClip)
+                val coverage = punched ?: roundedArtwork?.mask ?: sourceMask
+                val glyph = when {
+                    colors.solid -> masks.solid(coverage)
+                    colors.outline -> masks.outline(coverage)
+                    else -> coverage
+                }
+                canvas.drawBitmap(glyph, null,
+                    if (adjustGlyph) adjustedGlyphRect else glyphRect, glyphPaint)
+            }
         } finally {
             canvas.restoreToCount(save)
             glyphPaint.blendMode = BlendMode.SRC_OVER
@@ -207,7 +275,8 @@ class ColoredMonochromeDrawable private constructor(
         require(width > 0 && height > 0)
         return ColoredMonochromeDrawable(
             sourceMask, sourceColor, sourcePlateColor, sourceShape, width, height, appearance, dynamicColors,
-            borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, artwork,
+            borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, artwork, palette.target,
+            palette.transparency, masks,
         ).also {
             it.setBounds(0, 0, width, height)
             it.alpha = alphaValue
@@ -251,11 +320,10 @@ class ColoredMonochromeDrawable private constructor(
         val colors = try {
             LauncherPaletteSnapshot.currentOrNull() ?: PixelMonetColorEngine.getIconColors()
         } catch (_: Throwable) { return }
-        if (colors.foreground == currentColor && colors.background == currentPlateColor) return
+        if (colors.foreground == palette.foreground && colors.background == palette.background) return
         synchronized(this) {
-            if (colors.foreground == currentColor && colors.background == currentPlateColor) return
-            currentColor = colors.foreground
-            currentPlateColor = colors.background
+            if (colors.foreground == palette.foreground && colors.background == palette.background) return
+            palette = palette.copy(foreground = colors.foreground, background = colors.background)
             composite = null
         }
     }
@@ -263,8 +331,18 @@ class ColoredMonochromeDrawable private constructor(
     /** Production icons follow remote preferences; fixed previews keep their supplied values. */
     private fun refreshAppearance() {
         if (appearance == null || !dynamicColors) return
-        val preferences = com.jerrey.monoicon.config.ConfigManager.getEffectiveIconStyle(identity)
+        val preferences = com.jerrey.monoicon.config.ConfigManager.getEffectiveIconStyle(
+            preferencePackage, allowPackageLookup = false,
+        )
         val current = appearance ?: return
+        val colors = palette
+        // A view can outlive package invalidation. Never query PackageManager on the draw thread.
+        val target = preferences.activeCutout.takeUnless {
+            it == ArtworkCutoutTarget.ICON_BACKGROUND_SOLID && masks.supportsSolidFill &&
+                !IconSourceGroups.isNonSystemApp(preferencePackage, allowLookup = false)
+        }
+        val updated = colors.withCutout(target, preferences.artworkCutoutTransparency)
+        if (updated !== colors) palette = updated
         val updatedBorder = if (adjustGeneratedBorder) GeneratedIconBorder.normalizeRatio(
             preferences.generatedBorderRatio,
         ) else borderRatio
@@ -282,7 +360,7 @@ class ColoredMonochromeDrawable private constructor(
     }
 
     private fun refreshArtworkShape() {
-        if (artwork == null || artworkRadiusFraction == appliedArtworkRadiusFraction) return
+        if (artwork == null || liveArtwork != null || artworkRadiusFraction == appliedArtworkRadiusFraction) return
         // Other bindings may still draw the previous mask after this view changes radius.
         roundedArtwork = artwork.rounded(artworkRadiusFraction)
         appliedArtworkRadiusFraction = artworkRadiusFraction
@@ -303,7 +381,8 @@ class ColoredMonochromeDrawable private constructor(
     private fun artworkFilter(foreground: Int, background: Int): ColorFilter = when {
         !tonal -> BlendModeColorFilter(foreground, BlendMode.SRC_IN)
         perfectIcon != null -> ColorMatrixColorFilter(perfectIcon.colorMatrix(foreground, background))
-        else -> ColorMatrixColorFilter(GeneratedTonePalette.colorMatrix(foreground, background))
+        artwork?.separated == true -> ColorMatrixColorFilter(GeneratedTonePalette.inkMatrix(foreground, background))
+        else -> ColorMatrixColorFilter(GeneratedTonePalette.artworkMatrix(foreground, background, artwork?.ink))
     }
 
     override fun onBoundsChange(bounds: Rect) {
@@ -336,7 +415,8 @@ class ColoredMonochromeDrawable private constructor(
 
     override fun getConstantState(): ConstantState =
         ColoredMonoState(sourceMask, sourceColor, sourcePlateColor, sourceShape, largeIconWidth, largeIconHeight,
-            appearance, dynamicColors, borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, artwork)
+            appearance, dynamicColors, borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction,
+            perfectIcon, artwork, palette.target, palette.transparency, masks)
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
@@ -399,10 +479,14 @@ class ColoredMonochromeDrawable private constructor(
         private val artworkRadiusFraction: Float,
         private val perfectIcon: PerfectIconStyle?,
         private val sharedArtwork: GeneratedArtworkCache?,
+        private val cutoutTarget: ArtworkCutoutTarget?,
+        private val cutoutTransparency: Int,
+        private val masks: ArtworkMasks,
     ) : ConstantState() {
         override fun newDrawable(): Drawable =
             ColoredMonochromeDrawable(mask, color, plateColor, shape, width, height, appearance, dynamicColors,
-                borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, sharedArtwork)
+                borderRatio, adjustGeneratedBorder, tonal, identity, artworkRadiusFraction, perfectIcon, sharedArtwork,
+                cutoutTarget, cutoutTransparency, masks)
         override fun getChangingConfigurations(): Int = 0
     }
 }

@@ -131,21 +131,15 @@ fun AboutScreen(
 
     val enableBlur = rememberUiSettings().enableBlur
     val barBlurBackdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = barBlurBackdrop != null && scrollProgress == 1f
-    val barColor = if (blurActive) {
-        Color.Transparent
-    } else {
-        if (scrollProgress == 1f) colorScheme.surface else Color.Transparent
-    }
 
     Scaffold(
         modifier = modifier.testTag("about-page"),
         topBar = {
-            BlurredBar(backdrop = barBlurBackdrop, blurActive = blurActive) {
+            BlurredBar(backdrop = barBlurBackdrop, backgroundAlpha = scrollProgress) {
                 SmallTopAppBar(
                     title = state.title,
                     scrollBehavior = topAppBarScrollBehavior,
-                    color = barColor,
+                    color = Color.Transparent,
                     titleColor = colorScheme.onSurface.copy(
                         alpha = ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f),
                     ),
@@ -318,9 +312,8 @@ private fun AboutContent(
             ) {
                 Image(
                     modifier = Modifier
-                        // MonoIcon's M mark fills 52/108 of its viewport;
-                        // keep the complete glyph inside KernelSU's 100.dp logo area.
-                        .requiredSize(192.dp)
+                        // Leave room for the star inside the 100.dp logo area.
+                        .requiredSize(188.dp)
                         .then(
                             if (enableBlur) {
                                 Modifier.textureBlur(
@@ -333,7 +326,7 @@ private fun AboutContent(
                                 )
                             } else Modifier
                         ),
-                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                    painter = painterResource(id = R.drawable.ic_launcher_monochrome),
                     colorFilter = ColorFilter.tint(colorScheme.onBackground),
                     contentDescription = null,
                 )

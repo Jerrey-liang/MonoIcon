@@ -27,6 +27,21 @@ internal class BoundedSingleFlightCache<K : Any, V : Any>(
 
     fun getIfPresent(key: K): V? = synchronized(lock) { entries[key]?.value }
 
+    /** A caller with newer data can publish it without waiting for an older lookup. */
+    fun replace(key: K, value: V) {
+        val entry = weightedEntry(value)
+        synchronized(lock) {
+            flights.remove(key)
+            put(key, entry)
+        }
+    }
+
+    private fun weightedEntry(value: V): Entry<V> {
+        val weight = weigher(value)
+        require(weight >= 0) { "Value weight must be non-negative" }
+        return Entry(value, weight)
+    }
+
     fun getOrCreate(key: K, loader: () -> V?): V? {
         var ownsFlight = false
         val flight = synchronized(lock) {
@@ -44,11 +59,7 @@ internal class BoundedSingleFlightCache<K : Any, V : Any>(
 
         try {
             val value = loader()
-            val entry = value?.let {
-                val weight = weigher(it)
-                require(weight >= 0) { "Value weight must be non-negative" }
-                Entry(it, weight)
-            }
+            val entry = value?.let(::weightedEntry)
             synchronized(lock) {
                 if (flights[key] === flight && entry != null) {
                     put(key, entry)
@@ -96,8 +107,8 @@ internal class BoundedSingleFlightCache<K : Any, V : Any>(
 
     /** Called with [lock] held; oversize results do not evict useful entries. */
     private fun put(key: K, entry: Entry<V>) {
-        if (maxEntries == 0 || entry.weight > maxWeight) return
         entries.remove(key)?.let { totalWeight -= it.weight }
+        if (maxEntries == 0 || entry.weight > maxWeight) return
         val oldest = entries.entries.iterator()
         // Subtract first so a near-Long.MAX_VALUE budget cannot overflow.
         while (entries.size >= maxEntries || totalWeight > maxWeight - entry.weight) {

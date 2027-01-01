@@ -570,6 +570,136 @@ class ThemeArchiveStoreTest {
         assertEquals("damaged backup", File(state, "previous-damaged.icons").readText())
     }
 
+    @Test fun liveAliasesKeepTheirPngAndRestoreTheOriginalTemplateOnSourceChange() {
+        val pkg = "com.android.calendar"
+        val activity = "$pkg.Home"
+        val path = "fancy_icons/$pkg/manifest.xml"
+        val quiet = "fancy_icons/$pkg/quietImage.png"
+        val alias = "fancy_icons/$activity/manifest.xml"
+        val baseline = original(path to "stock calendar", quiet to "stock quiet", "theme.xml" to "untouched")
+        val xml = temporary.newFile().apply {
+            writeBytes(LiveIconManifest.create(pkg, 0x5a4310, 0xfadeac, 192, 36, 100, true))
+        }
+        val main = png(1)
+        val entries = ThemeIconEntries.entries(pkg, activity, mapOf(activity to main, "$pkg.Other" to png(2)),
+            liveManifest = xml)
+        val s = store()
+        val update = patch(mapOf(pkg to entries))
+        assertTrue(s.apply(update, true).changed)
+        assertFalse(s.apply(update, true).changed)
+        assertTrue(s.apply(one(parent, png(7)), false).changed)
+        assertArrayEquals(main.readBytes(), content(quiet))
+        assertArrayEquals(main.readBytes(), content("$draw$pkg.png"))
+        assertArrayEquals(main.readBytes(), content("fancy_icons/$activity/quietImage.png"))
+        assertArrayEquals(xml.readBytes(), content(path))
+        assertArrayEquals(xml.readBytes(), content(alias))
+        assertNull(ZipFile(live).use { it.getEntry("fancy_icons/$pkg.Other/manifest.xml") })
+        assertTrue(s.apply(one(pkg, png(5)), false).changed)
+        assertEquals("stock calendar", content(path).decodeToString())
+        assertEquals("stock quiet", content(quiet).decodeToString())
+        assertNull(ZipFile(live).use { it.getEntry(alias) })
+        assertTrue(s.restore().changed)
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
+    @Test fun staticFacesTravelWithBothLiveAliasesWithoutReplacingTheirQuietSnapshots() {
+        val pkg = "com.miui.weather2"
+        val main = "com.miui.weather2.Weather"
+        val manifest = temporary.newFile().apply {
+            writeBytes(LiveIconManifest.create(pkg, 0, 0xffffff, 184, 80, 50, false))
+        }
+        val face = png(1)
+        val quiet = png(2)
+        val baseline = original("fancy_icons/$pkg/face.png" to "previous", "meta.xml" to "keep")
+        val files = ThemeIconEntries.entries(pkg, main, mapOf(main to quiet), liveManifest = manifest, liveFace = face)
+        val s = store()
+        assertTrue(s.apply(patch(mapOf(pkg to files)), true).changed)
+        for (name in listOf(pkg, main)) {
+            assertArrayEquals(face.readBytes(), content("fancy_icons/$name/face.png"))
+            assertArrayEquals(quiet.readBytes(), content("fancy_icons/$name/quietImage.png"))
+            assertArrayEquals(manifest.readBytes(), content("fancy_icons/$name/manifest.xml"))
+            assertArrayEquals(quiet.readBytes(), content("$draw$name.png"))
+        }
+        assertTrue(s.apply(one(parent, png(3)), false).changed)
+        assertArrayEquals(face.readBytes(), content("fancy_icons/$main/face.png"))
+        assertTrue(s.apply(one(pkg, quiet), false).changed)
+        assertEquals("previous", content("fancy_icons/$pkg/face.png").decodeToString())
+        assertNull(ZipFile(live).use { it.getEntry("fancy_icons/$main/face.png") })
+        assertTrue(s.restore().changed)
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
+    @Test fun previouslyInstalledClockWithoutFaceSurvivesUnrelatedUpdatesAndCanBeUpgraded() {
+        val pkg = "com.android.deskclock"
+        val path = "fancy_icons/$pkg/manifest.xml"
+        val quiet = "fancy_icons/$pkg/quietImage.png"
+        val face = "fancy_icons/$pkg/face.png"
+        val previous = temporary.newFile().apply { writeText("""<Icon version="1"><Circle r="42"/></Icon>""") }
+        val icon = png(5)
+        val old = indexedArchive(pkg, mapOf(path to previous, quiet to icon))
+        // A previously installed archive is already fingerprinted. The same
+        // archive may not be supplied as a new patch without a matching face.
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeIconZip.merge(null, null, old, true, temporary.newFile())
+        }
+        val retained = temporary.newFile()
+        assertEquals(ThemeIconZip.Change.INSTALL, ThemeIconZip.merge(null, old, one(parent, png(6)), false, retained))
+        ZipFile(retained).use { zip ->
+            assertArrayEquals(previous.readBytes(), zip.getInputStream(zip.getEntry(path)).use { it.readBytes() })
+            assertNull(zip.getEntry(face))
+        }
+        val xml = temporary.newFile().apply {
+            writeBytes(LiveIconManifest.create(pkg, 0, 0xffffff, 180, 100, 0, true))
+        }
+        val current = patch(mapOf(pkg to mapOf(path to xml, quiet to icon, face to png(7))))
+        val output = temporary.newFile()
+        assertEquals(ThemeIconZip.Change.INSTALL, ThemeIconZip.merge(null, retained, current, false, output))
+        ZipFile(output).use { zip ->
+            assertArrayEquals(xml.readBytes(), zip.getInputStream(zip.getEntry(path)).use { it.readBytes() })
+            assertNotNull(zip.getEntry(face))
+            assertNotNull(zip.getEntry("$draw$parent.png"))
+        }
+    }
+
+    @Test fun rejectsArbitraryOrIncompleteLiveResourcesBeforePublishing() {
+        val pkg = "com.android.deskclock"
+        val path = "fancy_icons/$pkg/manifest.xml"
+        val quiet = "fancy_icons/$pkg/quietImage.png"
+        val face = "fancy_icons/$pkg/face.png"
+        val baseline = original("theme.xml" to "existing")
+        val icon = png(4)
+        val bytes = LiveIconManifest.create(pkg, 0, 0xffffff, 180, 100, 0, false)
+        val xml = temporary.newFile().apply { writeBytes(bytes) }
+        assertThrows(IllegalArgumentException::class.java) { patch(mapOf(pkg to mapOf(path to xml))) }
+        assertThrows(IllegalArgumentException::class.java) { patch(mapOf(pkg to mapOf(quiet to icon))) }
+        assertThrows(IllegalArgumentException::class.java) { patch(mapOf(pkg to mapOf(path to xml, quiet to icon))) }
+        xml.writeBytes(bytes + 0)
+        assertThrows(IllegalArgumentException::class.java) { patch(mapOf(pkg to mapOf(path to xml, quiet to icon, face to icon))) }
+        // Simulate a patch from outside the renderer with consistent entry hashes.
+        val forged = indexedArchive(pkg, mapOf(path to xml, quiet to icon, face to icon))
+        assertThrows(IllegalArgumentException::class.java) { store().apply(forged, true) }
+        assertArrayEquals(baseline, live.readBytes())
+    }
+
+    private fun indexedArchive(pkg: String, files: Map<String, File>): File {
+        val archive = temporary.newFile()
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            val index = StringBuilder().appendLine(pkg)
+            for ((name, file) in files) {
+                val data = file.readBytes()
+                val hash = ThemeIconZip.hex(MessageDigest.getInstance("SHA-256").digest(data))
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+                index.appendLine("$pkg\t$name\t$hash")
+            }
+            zip.putNextEntry(ZipEntry("META-INF/monoicon-theme-v1.tsv"))
+            zip.write(index.toString().toByteArray())
+            zip.closeEntry()
+        }
+        return archive
+    }
+
     @Test fun truncatedPngFailsBeforeAffectingActiveTheme() {
         val broken = png(1)
         val bytes = broken.readBytes()

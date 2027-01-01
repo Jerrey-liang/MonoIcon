@@ -19,6 +19,7 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
+import com.jerrey.monoicon.theme.mask.HyperOsIconArtwork
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.ui.screens.LawniconsApp
@@ -62,7 +63,8 @@ class LawniconsAppsRepositoryInstrumentedTest {
                 ComponentName(it.activityInfo.packageName, it.activityInfo.name).flattenToString() == app.identity
             })
             assertEquals(LawniconsAssetSource.hasAvailableMask(app.identity), app.hasLawnicons)
-            assertEquals(PackageIconEligibility.usesApplicationIcon(expected.activityInfo) &&
+            assertEquals(HyperOsIconArtwork.load(app.identity) != null, app.hasHyperOsArtwork)
+            assertEquals(PackageIconEligibility.allowsPerfectIcons(expected.activityInfo) { true } &&
                 PerfectIcons.isSupported(context, app.packageName), app.hasPerfectIcons)
             assertEquals(LawniconsAppsRepository.hasUsableNativeMonochrome(originalDrawable(app)),
                 app.hasNativeMonochrome)
@@ -76,18 +78,20 @@ class LawniconsAppsRepositoryInstrumentedTest {
     fun detailResourceRefreshUsesTheApkAndRuntimeLawniconsMapping() = runBlocking {
         val app = LawniconsAppsRepository.loadLauncherApps(context).first { it.packageName == context.packageName }
         val stale = app.copy(hasNativeMonochrome = !app.hasNativeMonochrome, hasLawnicons = !app.hasLawnicons,
-            hasPerfectIcons = !app.hasPerfectIcons)
+            hasPerfectIcons = !app.hasPerfectIcons, hasHyperOsArtwork = !app.hasHyperOsArtwork)
         assertEquals(app, LawniconsAppsRepository.loadAppResources(context, stale))
     }
 
     @Test
     fun detailResourceRefreshDoesNotReportCapabilitiesWithoutALauncherEntry() = runBlocking {
         val missing = LawniconsApp("com.example.monoicon.missing", "Missing",
-            "com.example.monoicon.missing/.Main", hasNativeMonochrome = true, hasLawnicons = true, hasPerfectIcons = true)
+            "com.example.monoicon.missing/.Main", hasNativeMonochrome = true, hasLawnicons = true,
+            hasPerfectIcons = true, hasHyperOsArtwork = true)
         val refreshed = LawniconsAppsRepository.loadAppResources(context, missing)
         assertEquals(false, refreshed.hasNativeMonochrome)
         assertEquals(false, refreshed.hasLawnicons)
         assertEquals(false, refreshed.hasPerfectIcons)
+        assertEquals(false, refreshed.hasHyperOsArtwork)
     }
 
     @Test

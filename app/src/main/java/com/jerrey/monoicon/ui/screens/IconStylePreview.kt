@@ -51,12 +51,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY
 import com.jerrey.monoicon.config.IconSourceChain
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
+import com.jerrey.monoicon.theme.render.forSource
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -74,6 +77,8 @@ import kotlin.math.roundToInt
 
 private data class PreviewSourceKey(
     val chain: IconSourceChain,
+    val mainlandChain: IconSourceChain,
+    val gameChain: IconSourceChain,
     val revision: Int,
     val sourceAssetRevision: Long,
     val reload: Int,
@@ -106,6 +111,10 @@ fun IconStylePreview(
     singleIcon: Boolean = false,
     generatedBorderOnly: Boolean = false,
     generatedArtworkRadiusFraction: Float = 0f,
+    cutoutTarget: ArtworkCutoutTarget? = null,
+    mainlandSourceChain: IconSourceChain = sourceChain,
+    gameSourceChain: IconSourceChain = sourceChain,
+    cutoutTransparency: Int = DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
 ) {
     val strings = LocalStrings.current
     val preferenceStrings = rememberIconPreferencesStrings()
@@ -114,7 +123,7 @@ fun IconStylePreview(
     val repositorySnapshot by WallpaperSourceRepository.state.collectAsState()
     val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
     val wallpaper = wallpaperSnapshot ?: repositorySnapshot
-    val engine = IconColorEngineId.fromId(colorEngineId).forWallpaper(wallpaper, wallpaperColorMode)
+    val engine = IconColorEngineId.fromId(colorEngineId)
     val seedColor = wallpaper.seedColor(wallpaperColorMode, engine)
     val dark = isSystemInDarkTheme()
     var colors by remember(seedColor, dark, engine, variantId) { mutableStateOf<IconThemeColors?>(null) }
@@ -126,7 +135,7 @@ fun IconStylePreview(
         }
     }
     var reload by remember { mutableIntStateOf(0) }
-    val sourceKey = PreviewSourceKey(sourceChain, configRevision, sourceAssetRevision, reload,
+    val sourceKey = PreviewSourceKey(sourceChain, mainlandSourceChain, gameSourceChain, configRevision, sourceAssetRevision, reload,
         previewKey, singleIcon, generatedBorderOnly)
     // Each visit gets its own token: A -> B -> A must not revive A's old frame.
     val sourceToken = remember(context, configuration, sourceKey) { Any() }
@@ -139,7 +148,7 @@ fun IconStylePreview(
     LaunchedEffect(sourceToken) {
         try {
             val loaded = loadExamples?.invoke(context, sourceChain)
-                ?: IconStylePreviewRepository.loadExamples(context, sourceChain, generatedBorderOnly)
+                ?: IconStylePreviewRepository.loadExamples(context, sourceChain, generatedBorderOnly, mainlandSourceChain, gameSourceChain)
             currentCoroutineContext().ensureActive()
             val eligible = if (generatedBorderOnly) loaded.filter {
                 !it.bundledSample && !it.identity.startsWith("framework:") && it.generatedBorderSupported
@@ -160,7 +169,7 @@ fun IconStylePreview(
     val frameColors = colors
     val renderer = remember(sourceToken, frameExamples) { IconStylePreviewRepository.FrameRenderer(frameExamples) }
     LaunchedEffect(renderer, frameColors, roundnessPercent, sizePercent, generatedIconBorderRatio,
-        generatedArtworkRadiusFraction) {
+        generatedArtworkRadiusFraction, cutoutTarget, cutoutTransparency) {
         if (frameExamples.isEmpty() || frameColors == null) return@LaunchedEffect
         try {
             val images = if (renderExamples != null) {
@@ -168,7 +177,7 @@ fun IconStylePreview(
                     .map { it.asImageBitmap() }
             } else {
                 renderer.render(frameColors, roundnessPercent, sizePercent, generatedIconBorderRatio,
-                    generatedArtworkRadiusFraction)
+                    generatedArtworkRadiusFraction, cutoutTarget, cutoutTransparency)
             }
             currentCoroutineContext().ensureActive()
             rendered = RenderedStylePreview(frameExamples, images)
@@ -188,8 +197,14 @@ fun IconStylePreview(
                 ", " + strings.iconBorderSize + ": ${(generatedIconBorderRatio * 100f).roundToInt()}%" else ""
             val artworkDescription = if (borderDescription.isNotEmpty())
                 ", " + preferenceStrings.artworkRoundness + ": ${(generatedArtworkRadiusFraction * 200f).roundToInt()}%" else ""
+            val cutoutDescription = cutoutTarget?.takeIf { target ->
+                examples.any { target.forSource(it.masks) != null }
+            }?.let {
+                val target = if (it == ArtworkCutoutTarget.WALLPAPER) "" else preferenceStrings.cutoutBackground + ", "
+                ", " + preferenceStrings.artworkCutout + ": " + target + preferenceStrings.cutoutValue(it, cutoutTransparency)
+            }.orEmpty()
             stateDescription = strings.iconRoundness + ": $roundnessPercent%, " +
-                strings.iconSize + ": $sizePercent%" + borderDescription + artworkDescription
+                strings.iconSize + ": $sizePercent%" + borderDescription + artworkDescription + cutoutDescription
         },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -7,6 +7,7 @@ import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.color.IconDrawableCache
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.theme.render.LauncherIconRenderer
 import com.jerrey.monoicon.theme.render.LauncherIconRequest
 
@@ -35,6 +36,7 @@ internal object LauncherLargeIconSource {
                 ?: return@load null
             if (info.componentName != component || info.user != request.user) return@load null
             val activity = info.activityInfo
+            IconSourceGroups.observe(component.packageName, activity.applicationInfo)
             val iconResource = activity.iconResource
             if (iconResource == 0) return@load null
             val resources = context.packageManager.getResourcesForApplication(activity.applicationInfo)

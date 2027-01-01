@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.Role
@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -46,10 +47,13 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
@@ -212,6 +216,102 @@ class IconStylePreferencesComposeTest {
     }
 
     @Test
+    fun artworkCutoutPersistsAndFollowsConfigUpdates() {
+        showStyleScreen(modifier = Modifier.width(320.dp))
+        val picker = composeRule.onNodeWithTag("artwork-cutout-target")
+        picker.assertDoesNotExist()
+        val toggle = composeRule.onNodeWithTag("artwork-cutout").performScrollTo().assertIsOff()
+        toggle.tapArtworkCutout().assertIsOn()
+        val wallpaper = composeRule.onNodeWithText("Wallpaper")
+        val background = composeRule.onNodeWithText("Icon background")
+        picker.performScrollTo().assertIsDisplayed()
+        background.assertIsSelected()
+        val styles = composeRule.onNodeWithTag("artwork-cutout-style")
+        val slider = composeRule.onNodeWithTag("artwork-cutout-transparency")
+        val solid = composeRule.onNodeWithText("Solid fill")
+        val outline = composeRule.onNodeWithText("Inner outline")
+        val translucent = composeRule.onNodeWithText("Translucent")
+        styles.performScrollTo().assertIsDisplayed()
+        solid.assertIsSelected()
+        val positions = listOf(solid, outline, translucent).map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left }
+        assertTrue(positions[0] < positions[1] && positions[1] < positions[2])
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        val notice = composeRule.onNodeWithTag("solid-fill-notice")
+        val help = notice.performScrollTo().assertIsDisplayed().fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertTrue(help.text.contains("not a system app"))
+        assertTrue(help.text.contains("removable preinstalled utility"))
+        assertTrue(help.text.contains("MonoIcon generated the icon"))
+        assertTrue(help.text.contains("Results vary by app"))
+        val report = help.getLinkAnnotations(0, help.length).single()
+        assertEquals("open an issue", help.text.substring(report.start, report.end))
+        assertEquals("https://github.com/Jerrey-liang/MonoIcon/issues/new",
+            (report.item as androidx.compose.ui.text.LinkAnnotation.Url).url)
+        slider.assertDoesNotExist()
+        outline.performScrollTo().performClick().assertIsSelected()
+        notice.assertDoesNotExist()
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        slider.assertDoesNotExist()
+        translucent.performClick().assertIsSelected()
+        slider.performScrollTo().assertIsDisplayed()
+        assertEquals(50, ConfigManager.getArtworkCutoutTransparencyFromUi())
+        for (percent in listOf(0, 100, 37)) {
+            slider.performSemanticsAction(SemanticsActions.SetProgress) { it(percent.toFloat()) }
+            composeRule.runOnIdle {
+                assertEquals(percent, ConfigManager.getArtworkCutoutTransparencyFromUi())
+                assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+            }
+        }
+        solid.performScrollTo().performClick().assertIsSelected()
+        slider.assertDoesNotExist()
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        assertEquals(37, ConfigManager.getArtworkCutoutTransparencyFromUi())
+        wallpaper.performScrollTo().performClick().assertIsSelected()
+        styles.assertDoesNotExist()
+        slider.assertDoesNotExist()
+        background.performClick().assertIsSelected()
+        solid.assertIsSelected()
+        composeRule.runOnIdle { ConfigManager.setArtworkCutout(false) }
+        toggle.assertIsOff()
+        picker.assertDoesNotExist()
+        toggle.performScrollTo().tapArtworkCutout().assertIsOn()
+        picker.performScrollTo()
+        background.assertIsSelected()
+        solid.assertIsSelected()
+        translucent.performScrollTo().performClick().assertIsSelected()
+        slider.performScrollTo().assertIsDisplayed().assert(SemanticsMatcher.expectValue(
+            SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(37f, 0f..100f)))
+        assertEquals(37, ConfigManager.getArtworkCutoutTransparencyFromUi())
+        wallpaper.performScrollTo().performClick().assertIsSelected()
+        background.performClick().assertIsSelected()
+        translucent.assertIsSelected()
+        composeRule.runOnIdle { ConfigManager.setArtworkCutoutTarget(ArtworkCutoutTarget.WALLPAPER) }
+        wallpaper.assertIsSelected()
+    }
+
+    @Test
+    fun draggingTransparencyPreviewsWithoutWritingUntilRelease() {
+        ConfigManager.setArtworkCutout(true)
+        ConfigManager.setArtworkCutoutTarget(ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT)
+        var draft: Int? = null
+        showStyleScreen(Modifier.width(320.dp)) { draft = it }
+        val slider = composeRule.onNodeWithTag("artwork-cutout-transparency").performScrollTo().assertIsDisplayed()
+        slider.performTouchInput {
+            down(center)
+            moveTo(Offset(right * 0.65f, center.y))
+            moveTo(Offset(right * 0.82f, center.y))
+        }
+        val preview = composeRule.runOnIdle {
+            assertEquals(50, ConfigManager.getArtworkCutoutTransparencyFromUi())
+            requireNotNull(draft).also { assertTrue(it in 65..99) }
+        }
+        slider.performTouchInput { up() }
+        composeRule.runOnIdle {
+            assertEquals(null, draft)
+            assertEquals(preview, ConfigManager.getArtworkCutoutTransparencyFromUi())
+        }
+    }
+
+    @Test
     fun draggingAcrossMultipleRowsReordersDefaultSourcesAndKeepsTheirSwitchesIndependent() {
         ConfigManager.setDefaultIconSourceChain(IconSourceChain.DEFAULT)
         showStyleScreen()
@@ -219,7 +319,7 @@ class IconStylePreferencesComposeTest {
         defaultSourceControl(perfectIcons, "toggle").performScrollTo().assertIsOn()
             .performTouchInput { click(Offset(right - 36.dp.toPx(), center.y)) }.assertIsOff()
         val handle = defaultSourceControl(perfectIcons, "reorder").performScrollTo()
-        val lastHandle = defaultSourceControl(IconSource.GENERATED, "reorder").performScrollTo()
+        val lastHandle = defaultSourceControl(IconSource.LAWNICONS, "reorder").performScrollTo()
         val fromY = handle.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
         val destination = lastHandle.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val toY = destination.center.y + destination.height / 4f
@@ -227,9 +327,9 @@ class IconStylePreferencesComposeTest {
             swipe(start = center, end = center + Offset(0f, toY - fromY), durationMillis = 600L)
         }
 
-        val order = listOf(IconSource.NATIVE, IconSource.LAWNICONS, IconSource.GENERATED, perfectIcons)
+        val order = listOf(IconSource.HYPER_OS, IconSource.NATIVE, IconSource.GENERATED, IconSource.LAWNICONS, perfectIcons)
         assertDefaultSourceOrder(order)
-        var expected = IconSourceChain(order, IconSource.entries.toSet() - perfectIcons)
+        var expected = IconSourceChain(order, IconSourceChain.DEFAULT.enabled - perfectIcons)
         composeRule.runOnIdle { assertEquals(expected, ConfigManager.getDefaultIconSourceChainFromUi()) }
         defaultSourceControl(perfectIcons, "toggle").assertIsOff()
 
@@ -254,22 +354,143 @@ class IconStylePreferencesComposeTest {
     fun reorderHandlesOfferAccessibleMovesAtBothEndsOnANarrowScreen() {
         ConfigManager.setDefaultIconSourceChain(IconSourceChain.DEFAULT)
         showStyleScreen(modifier = Modifier.width(320.dp))
-        val firstHandle = defaultSourceControl(IconSource.NATIVE, "reorder").performScrollTo().assertIsDisplayed()
-            .assert(hasContentDescription("Reorder App native"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 1 of 4"))
-        val moveDown = "Move App native down"
+        val firstHandle = defaultSourceControl(IconSource.HYPER_OS, "reorder").performScrollTo().assertIsDisplayed()
+            .assert(hasContentDescription("Reorder HyperOS stock icon"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 1 of 5"))
+        val moveDown = "Move HyperOS stock icon down"
         assertEquals(listOf(moveDown), firstHandle.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label })
         firstHandle.performCustomAccessibilityActionWithLabel(moveDown)
-        firstHandle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 2 of 4"))
+        firstHandle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 2 of 5"))
 
-        val lastHandle = defaultSourceControl(IconSource.GENERATED, "reorder").performScrollTo().assertIsDisplayed()
-        val moveUp = "Move MonoIcon generated up"
+        val lastHandle = defaultSourceControl(IconSource.LAWNICONS, "reorder").performScrollTo().assertIsDisplayed()
+        val moveUp = "Move Lawnicons 3 up"
         assertEquals(listOf(moveUp), lastHandle.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label })
         lastHandle.performCustomAccessibilityActionWithLabel(moveUp)
 
-        val order = listOf(IconSource.PERFECT_ICONS, IconSource.NATIVE, IconSource.GENERATED, IconSource.LAWNICONS)
+        val order = listOf(IconSource.NATIVE, IconSource.HYPER_OS, IconSource.PERFECT_ICONS, IconSource.LAWNICONS, IconSource.GENERATED)
         assertDefaultSourceOrder(order)
-        composeRule.runOnIdle { assertEquals(IconSourceChain(order), ConfigManager.getDefaultIconSourceChainFromUi()) }
+        composeRule.runOnIdle { assertEquals(IconSourceChain(order, IconSourceChain.DEFAULT.enabled), ConfigManager.getDefaultIconSourceChainFromUi()) }
+    }
+
+    @Test
+    fun sourceGroupsHaveIndependentOrdersSwitchesAndEmptyStates() {
+        showStyleScreen(modifier = Modifier.width(320.dp))
+        val other = composeRule.onNodeWithText("Other apps")
+        val mainland = composeRule.onNodeWithText("Mainland China")
+        other.assertIsSelected()
+        assertDefaultSourceOrder(listOf(IconSource.HYPER_OS, IconSource.NATIVE, IconSource.PERFECT_ICONS,
+            IconSource.GENERATED, IconSource.LAWNICONS))
+        defaultSourceControl(IconSource.LAWNICONS, "toggle").assertIsOff()
+        mainland.performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+        defaultSourceControl(IconSource.LAWNICONS, "toggle").assertDoesNotExist()
+        val order = listOf(IconSource.PERFECT_ICONS, IconSource.HYPER_OS, IconSource.NATIVE,
+            IconSource.GENERATED, IconSource.LAWNICONS)
+        assertSourceOrder(order, "mainland")
+        fun control(source: IconSource, action: String) =
+            composeRule.onNodeWithTag("mainland-icon-source-${source.id}-$action")
+        control(IconSource.LAWNICONS, "toggle").performScrollTo().assertIsOff().performClick().assertIsOn()
+        val handle = control(IconSource.PERFECT_ICONS, "reorder").performScrollTo()
+        val next = control(IconSource.HYPER_OS, "reorder").performScrollTo()
+        val rowDistance = next.fetchSemanticsNode().boundsInRoot.center.y - handle.fetchSemanticsNode().boundsInRoot.center.y
+        handle.assert(hasContentDescription("Reorder Perfect Icons"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 1 of 5"))
+            .performTouchInput { swipe(center, center + Offset(0f, rowDistance), durationMillis = 600L) }
+        val edited = IconSourceChain.MAINLAND_DEFAULT.move(IconSource.PERFECT_ICONS, 1)
+            .withEnabled(IconSource.LAWNICONS, true)
+        assertSourceOrder(edited.order, "mainland")
+        other.performScrollTo().performClick().assertIsSelected()
+        defaultSourceControl(IconSource.LAWNICONS, "toggle").assertIsOff()
+        composeRule.runOnIdle {
+            assertEquals(edited, ConfigManager.getMainlandIconSourceChainFromUi())
+            assertEquals(IconSourceChain.DEFAULT, ConfigManager.getDefaultIconSourceChainFromUi())
+            ConfigManager.setMainlandIconSourceChain(IconSourceChain(edited.order, emptySet()))
+        }
+        val empty = composeRule.onNodeWithText("All sources are off. The original app icon is used.")
+        empty.assertDoesNotExist()
+        mainland.performScrollTo().performClick()
+        empty.performScrollTo().assertIsDisplayed()
+        assertSourceOrder(edited.order, "mainland")
+        control(IconSource.LAWNICONS, "toggle").assertIsOff()
+        other.performScrollTo().performClick()
+        empty.assertDoesNotExist()
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun gamesStartWithLawniconsAndRetainTheirOwnSwitchesAndOrder() {
+        showStyleScreen(modifier = Modifier.width(320.dp))
+        val games = composeRule.onNodeWithText("Games")
+        games.performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+        val order = listOf(IconSource.LAWNICONS, IconSource.PERFECT_ICONS, IconSource.HYPER_OS,
+            IconSource.NATIVE, IconSource.GENERATED)
+        assertSourceOrder(order, "game")
+        fun gameControl(source: IconSource, action: String) =
+            composeRule.onNodeWithTag("game-icon-source-${source.id}-$action")
+        for (source in order) gameControl(source, "toggle").assertIsOn()
+        gameControl(IconSource.LAWNICONS, "toggle").performScrollTo().performClick().assertIsOff()
+        gameControl(IconSource.LAWNICONS, "reorder").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Position 1 of 5"))
+            .performCustomAccessibilityActionWithLabel("Move Lawnicons 3 down")
+        val edited = IconSourceChain.GAME_DEFAULT.withEnabled(IconSource.LAWNICONS, false)
+            .move(IconSource.LAWNICONS, 1)
+        assertSourceOrder(edited.order, "game")
+        composeRule.onNodeWithText("Mainland China").performScrollTo().performClick()
+        gameControl(IconSource.LAWNICONS, "toggle").assertDoesNotExist()
+        assertSourceOrder(IconSourceChain.MAINLAND_DEFAULT.order, "mainland")
+        composeRule.onNodeWithText("Other apps").performScrollTo().performClick()
+        assertDefaultSourceOrder(IconSourceChain.DEFAULT.order)
+        games.performScrollTo().performClick()
+        assertSourceOrder(edited.order, "game")
+        gameControl(IconSource.LAWNICONS, "toggle").assertIsOff()
+        composeRule.runOnIdle {
+            assertEquals(edited, ConfigManager.getGameIconSourceChainFromUi())
+            assertEquals(IconSourceChain.DEFAULT, ConfigManager.getDefaultIconSourceChainFromUi())
+            assertEquals(IconSourceChain.MAINLAND_DEFAULT, ConfigManager.getMainlandIconSourceChainFromUi())
+            ConfigManager.setGameIconSourceChain(IconSourceChain(edited.order, emptySet()))
+        }
+        val empty = composeRule.onNodeWithText("All sources are off. The original app icon is used.")
+        empty.performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Other apps").performScrollTo().performClick()
+        empty.assertDoesNotExist()
+    }
+
+    @Test
+    fun sourceGroupsRemainReadableAndSelectableInAllLanguagesAtLargeFontScale() {
+        val language = mutableStateOf(AppLanguage.ENGLISH)
+        composeRule.setContent {
+            val localized = stringsFor(language.value, false)
+            MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
+                CompositionLocalProvider(
+                    LocalStrings provides localized,
+                    LocalDensity provides Density(LocalDensity.current.density, 1.5f),
+                ) {
+                    KernelPage(title = localized.iconStyle, modifier = Modifier.width(320.dp)) {
+                        IconStyleScreen("tonal_spot", {})
+                    }
+                }
+            }
+        }
+        for ((locale, groups) in listOf(
+            AppLanguage.ENGLISH to listOf("Mainland China", "Games", "Other apps"),
+            AppLanguage.CHINESE to listOf("中国大陆应用", "游戏", "其他应用"),
+            AppLanguage.JAPANESE to listOf("中国本土のアプリ", "ゲーム", "その他のアプリ"),
+        )) {
+            composeRule.runOnIdle { language.value = locale }
+            for (group in groups) {
+                composeRule.onNodeWithText(group).performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
+                val layouts = mutableListOf<TextLayoutResult>()
+                composeRule.onNodeWithText(group, useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertTrue("Missing text layout for $group", layouts.isNotEmpty())
+                for (layout in layouts) {
+                    assertTrue(
+                        "$group overflow at ${layout.layoutInput.style.fontSize} in ${layout.size}, " +
+                            "${layout.lineCount} lines, width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}",
+                        !layout.hasVisualOverflow,
+                    )
+                }
+            }
+        }
     }
 
     @Test
@@ -300,39 +521,19 @@ class IconStylePreferencesComposeTest {
     }
 
     @Test
-    fun colourEngineFollowsTheResolvedWallpaperSourceAndRetainsItsChoice() {
+    fun colourEngineRemainsSelectableAcrossWallpaperModes() {
         val originalMode = ConfigManager.wallpaperColorMode.value
-        val wallpaper = mutableStateOf(WallpaperSnapshot(null, null, WallpaperStatus.LOADING))
-        val engine = composeRule.onNodeWithTag("icon-color-engine")
-
         try {
-            ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_FIRST)
-            showStyleScreen(wallpaper)
-            engine.performScrollTo().assertIsNotEnabled().assert(hasText(strings.colorEngineRootRequired))
-
-            composeRule.runOnUiThread {
-                wallpaper.value = wallpaper.value.copy(systemColor = 0xFF123456.toInt(), systemColorsResolved = true)
+            ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_ONLY)
+            showStyleScreen()
+            val engine = composeRule.onNodeWithTag("icon-color-engine")
+            engine.performScrollTo().assertIsEnabled().performClick()
+            composeRule.onNodeWithText(strings.colorEngineMaterial3).performClick()
+            for (mode in WallpaperColorMode.entries) {
+                composeRule.runOnUiThread { ConfigManager.setWallpaperColorMode(mode) }
+                engine.performScrollTo().assertIsEnabled().assert(hasText(strings.colorEngineMaterial3))
+                composeRule.runOnIdle { assertEquals("material_3", ConfigManager.getColorEngineIdFromUi()) }
             }
-            engine.assertIsNotEnabled()
-
-            composeRule.runOnUiThread {
-                wallpaper.value = wallpaper.value.copy(systemColor = null, rootColorLoading = true)
-            }
-            engine.assertIsEnabled().performClick()
-            composeRule.onNodeWithText(strings.colorEngineAndroidWallpaper).performClick()
-            composeRule.runOnIdle { assertEquals("android_wallpaper", ConfigManager.getColorEngineIdFromUi()) }
-
-            composeRule.runOnUiThread {
-                wallpaper.value = wallpaper.value.copy(rootColor = 0xFFABCDEF.toInt(), rootColorLoading = false)
-                ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_ONLY)
-            }
-            engine.assertIsNotEnabled()
-
-            composeRule.runOnUiThread {
-                wallpaper.value = WallpaperSnapshot(null, null, WallpaperStatus.LOADING)
-                ConfigManager.setWallpaperColorMode(WallpaperColorMode.ROOT_ONLY)
-            }
-            engine.assertIsEnabled().assert(hasText(strings.colorEngineAndroidWallpaper))
         } finally {
             ConfigManager.setWallpaperColorMode(originalMode)
         }
@@ -356,6 +557,8 @@ class IconStylePreferencesComposeTest {
     fun eachParameterHasItsOwnPageWithLivePreviewAboveTheSlider() {
         // Every example on this page must actually use the adjustable generated mask.
         ConfigManager.setDefaultIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
+        ConfigManager.setMainlandIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
+        ConfigManager.setGameIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
         composeRule.setContent { MonoIconApp() }
         val tabRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         composeRule.onNode(tabRole and androidx.compose.ui.test.hasText(strings.iconStyle)).performClick()
@@ -394,6 +597,8 @@ class IconStylePreferencesComposeTest {
     @Test
     fun artworkEndpointsPersistAndFollowingTemporarilyDisablesIndependentControl() {
         ConfigManager.setDefaultIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
+        ConfigManager.setMainlandIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
+        ConfigManager.setGameIconSourceChain(IconSourceChain(enabled = setOf(IconSource.GENERATED)))
         val parameter = mutableStateOf(com.jerrey.monoicon.ui.screens.IconStyleParameter.ARTWORK_ROUNDNESS)
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
@@ -465,21 +670,23 @@ class IconStylePreferencesComposeTest {
     private fun defaultSourceControl(source: IconSource, action: String) =
         composeRule.onNodeWithTag("default-icon-source-${source.id}-$action")
 
-    private fun assertDefaultSourceOrder(expected: List<IconSource>) {
+    private fun assertDefaultSourceOrder(expected: List<IconSource>) = assertSourceOrder(expected, "default")
+
+    private fun assertSourceOrder(expected: List<IconSource>, group: String) {
         val positions = IconSource.entries.associateWith { source ->
-            composeRule.onNodeWithTag("default-icon-source-${source.id}").fetchSemanticsNode().positionInRoot.y
+            composeRule.onNodeWithTag("$group-icon-source-${source.id}").fetchSemanticsNode().positionInRoot.y
         }
         assertEquals(expected.size, positions.values.toSet().size)
         assertEquals(expected, IconSource.entries.sortedBy(positions::getValue))
     }
 
-    private fun showStyleScreen(wallpaper: State<WallpaperSnapshot>? = null, modifier: Modifier = Modifier) {
+    private fun showStyleScreen(modifier: Modifier = Modifier, onPreview: (Int?) -> Unit = {}) {
         val variant = mutableStateOf("tonal_spot")
         composeRule.setContent {
             MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
                 CompositionLocalProvider(LocalStrings provides strings) {
                     KernelPage(title = strings.iconStyle, modifier = modifier) {
-                        IconStyleScreen(variant.value, { variant.value = it }, wallpaperSnapshot = wallpaper?.value)
+                        IconStyleScreen(variant.value, { variant.value = it }, onCutoutPreview = onPreview)
                     }
                 }
             }
@@ -500,6 +707,13 @@ class IconStylePreferencesComposeTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun updateState() = updateField("mutableState").get(null) as MutableStateFlow<UpdateState>
+}
+
+internal fun SemanticsNodeInteraction.tapArtworkCutout(): SemanticsNodeInteraction {
+    val row = assertIsDisplayed().fetchSemanticsNode()
+    assertEquals("Cutout row fits the available width", row.size.width.toFloat(), row.boundsInRoot.width, 1f)
+    assertEquals("Cutout row scrolls fully into view", row.size.height.toFloat(), row.boundsInRoot.height, 1f)
+    return performTouchInput { click(Offset(right - 36.dp.toPx(), center.y)) }
 }
 
 /** Scroll past the floating bar as well as the list boundary before a touch click. */

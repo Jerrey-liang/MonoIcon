@@ -1,17 +1,38 @@
 package com.jerrey.monoicon.theme.render
 
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
+import com.jerrey.monoicon.theme.mask.MaskStrategy
+import java.util.Collections
+import java.util.WeakHashMap
 
 /** Shares immutable recipes across bindings. Each view needs its own bounds, callback and alpha. */
 object ThemedIconBuilder {
 
-    internal fun generatedArtwork(source: Int?, mask: Bitmap): GeneratedArtworkCache? =
-        if (source != null && adjustsGeneratedBorder(source)) GeneratedArtworkCache(mask) else null
+    // Launcher animations and SystemUI can feed a rasterized icon back into the hooks.
+    // Re-extracting a mask from it would lose its original source and qualify it as generated.
+    private val renderedBitmaps = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Bitmap, Boolean>()))
+
+    internal fun markRendered(bitmap: Bitmap) {
+        renderedBitmaps.add(bitmap)
+    }
+
+    internal fun isRendered(drawable: Drawable?): Boolean = drawable is ColoredMonochromeDrawable ||
+        (drawable is BitmapDrawable && drawable.bitmap in renderedBitmaps)
+
+    internal fun generatedArtwork(source: Int?, mask: Bitmap, identity: String? = null): GeneratedArtworkCache? {
+        if (source == null || !adjustsGeneratedBorder(source)) return null
+        val stock = source == MaskStrategy.SOURCE_HYPER_OS || source == MaskStrategy.SOURCE_HYPER_OS_LEGACY
+        val separated = source == MaskStrategy.SOURCE_HYPER_OS || source == MaskStrategy.SOURCE_SEPARATED
+        return GeneratedArtworkCache(mask, separated = separated,
+            live = if (stock && identity != null) LiveIconArtwork.forPackage(identity.substringBefore('/')) else null)
+    }
 
     /** A generated icon: the drawable handed to the launcher plus its mask. */
     class Result(
@@ -39,11 +60,13 @@ object ThemedIconBuilder {
         val source: Int,
         val tonal: Boolean = false,
         val identity: String? = null,
+        nonSystemApp: Boolean = isGeneratedSource(source) && IconSourceGroups.isNonSystemApp(identity),
     ) {
         // The same mask can be rebound many times while scrolling the launcher.
         // Share only geometry, never drawable state or the temporary alpha plane.
-        internal val artwork = generatedArtwork(source, mask)
+        internal val artwork = generatedArtwork(source, mask, identity)
         internal val perfectIcon = PerfectIconStyle.fromMask(source, mask)
+        internal val masks = ArtworkMasks(source, tonal, nonSystemApp, identity)
     }
 
     /**
@@ -64,7 +87,12 @@ object ThemedIconBuilder {
      * @return the reusable recipe, or null when no mask could be generated.
      */
     fun recipe(source: Drawable, identity: String?): Recipe? =
-        recipe(ThemeManager.currentTheme.generateIcon(source, identity, IconContext.DESKTOP), identity)
+        resolve(source, identity)?.let { recipe(it, identity) }
+
+    /** The mask stays private to the renderer until a launcher binding needs its own copy. */
+    internal fun resolve(source: Drawable, identity: String?): IconRenderResult? =
+        if (isRendered(source)) null
+        else ThemeManager.currentTheme.generateIcon(source, identity, IconContext.DESKTOP).takeIf { it.mask != null }
 
     internal fun recipe(iconResult: IconRenderResult, identity: String?): Recipe? {
         val mask = iconResult.mask ?: return null
@@ -102,6 +130,9 @@ object ThemedIconBuilder {
                 sharedArtwork = recipe.artwork,
                 tonal = recipe.tonal,
                 identity = recipe.identity,
+                cutoutTarget = preferences.activeCutout,
+                cutoutTransparency = preferences.artworkCutoutTransparency,
+                masks = recipe.masks,
             ),
             mask = recipe.mask,
             source = recipe.source,

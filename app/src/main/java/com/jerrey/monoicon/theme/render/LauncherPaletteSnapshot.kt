@@ -156,7 +156,10 @@ object LauncherPaletteSnapshot {
                 "lawnicons_disabled_packages", "circle_icons", "icon_roundness_percent", "icon_size_percent",
                 "generated_icon_border_percent", "generated_artwork_roundness_percent",
                 "generated_artwork_follow_icon_roundness", "default_icon_source_style",
-                ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, "app_icon_overrides")) {
+                ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN,
+                ConfigManager.KEY_GAME_ICON_SOURCE_CHAIN,
+                ConfigManager.KEY_ARTWORK_CUTOUT, ConfigManager.KEY_ARTWORK_CUTOUT_TARGET,
+                ConfigManager.KEY_ARTWORK_CUTOUT_TRANSPARENCY, "app_icon_overrides")) {
             ConfigManager.invalidateHookIconPreferences()
             invalidateObservedDrawables()
             refresh()

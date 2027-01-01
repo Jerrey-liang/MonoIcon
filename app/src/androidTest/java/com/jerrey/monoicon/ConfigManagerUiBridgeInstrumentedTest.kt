@@ -2,17 +2,23 @@ package com.jerrey.monoicon
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.jerrey.monoicon.cache.CacheManager
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.config.HyperOsPreinstalledApps
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.IconSourceGroup
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.config.legacyIconSourceChain
 import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.theme.render.IconShape
@@ -193,6 +199,9 @@ class ConfigManagerUiBridgeInstrumentedTest {
 
     @Test
     fun generatedArtworkAppearanceClampsPersistsAndResolvesPerAppOverrides() {
+        assertFalse(ConfigManager.getArtworkCutoutFromUi())
+        ConfigManager.setArtworkCutout(true)
+        assertTrue(ConfigManager.getEffectiveIconStyleFromUi(null).artworkCutout)
         assertEquals(0, ConfigManager.getGeneratedArtworkRoundnessPercentFromUi())
         assertFalse(ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi())
         ConfigManager.setIconRoundnessPercent(40)
@@ -207,10 +216,12 @@ class ConfigManagerUiBridgeInstrumentedTest {
             roundnessPercent = 80,
             generatedArtworkRoundnessPercent = -20,
             generatedArtworkFollowIconRoundness = false,
+            artworkCutout = false,
         ))
         val effective = ConfigManager.getEffectiveIconStyleFromUi(pkg)
         assertEquals(0, effective.generatedArtworkRoundnessPercent)
         assertFalse(effective.generatedArtworkFollowIconRoundness)
+        assertFalse(effective.artworkCutout)
         assertEquals(0f, effective.generatedArtworkRadiusFraction, 0f)
         assertTrue(ConfigManager.getAppIconOverridesFromUi(pkg).hasOverrides)
 
@@ -221,6 +232,135 @@ class ConfigManagerUiBridgeInstrumentedTest {
             remote.all["generated_artwork_roundness_percent"])
         assertEquals(local.all["generated_artwork_follow_icon_roundness"],
             remote.all["generated_artwork_follow_icon_roundness"])
+        assertTrue(remote.getBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, false))
+        assertFalse(ConfigManager.getEffectiveIconStyleFromUi(pkg).artworkCutout)
+    }
+
+    @Test
+    fun firstCutoutEnableStoresSolidFillBeforeSyncAndRestoresItAfterToggling() {
+        val solid = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID
+        val key = ConfigManager.KEY_ARTWORK_CUTOUT_TARGET
+        assertFalse(ConfigManager.getArtworkCutoutFromUi())
+        assertEquals(solid, ConfigManager.getArtworkCutoutTargetFromUi())
+        assertFalse(local.contains(key))
+        ConfigManager.setArtworkCutout(true)
+        assertEquals(solid.id, local.getString(key, null))
+        bindRemote()
+        assertEquals(solid.id, remote.getString(key, null))
+        ConfigManager.setArtworkCutout(false)
+        assertEquals(null, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        ConfigManager.setArtworkCutout(true)
+        assertEquals(solid, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+    }
+
+    @Test
+    fun enablingOfflineDoesNotReplaceAnExistingRemoteEffectWithTheDefault() {
+        val target = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT
+        val key = ConfigManager.KEY_ARTWORK_CUTOUT_TARGET
+        remote.edit().putString(key, target.id).putInt(ConfigManager.KEY_ARTWORK_CUTOUT_TRANSPARENCY, 32).commit()
+        val observed = mutableListOf<String?>()
+        listen { observed += it }
+        ConfigManager.setArtworkCutout(true)
+        assertEquals(listOf(ConfigManager.KEY_ARTWORK_CUTOUT), observed)
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        bindRemote()
+        assertEquals(target, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        assertEquals(32, ConfigManager.getArtworkCutoutTransparencyFromUi())
+        assertEquals(target.id, local.getString(key, null))
+        assertEquals(target.id, remote.getString(key, null))
+    }
+
+    @Test
+    fun offlineAppSwitchRespectsAnOlderWallpaperOnlyStoreOnFirstBind() {
+        remote.edit().putBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, true).commit()
+        val pkg = "app.offline"
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(artworkCutout = true))
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        bindRemote()
+        assertEquals(ArtworkCutoutTarget.WALLPAPER, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        assertEquals(ArtworkCutoutTarget.WALLPAPER.id, remote.getString(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET, null))
+    }
+
+    @Test
+    fun legacyCutoutWithoutATargetKeepsWallpaperUntilAnotherEffectIsSelected() {
+        val wallpaper = ArtworkCutoutTarget.WALLPAPER
+        val pkg = "app.legacy"
+        val custom = AppIconOverrides(artworkCutout = true)
+        local.edit().putString("app_icon_overrides", AppIconOverridesCodec.encode(mapOf(pkg to custom))).commit()
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        assertFalse(local.contains(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET))
+        local.edit().putBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, true).commit()
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides())
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        ConfigManager.setArtworkCutout(false)
+        ConfigManager.setArtworkCutout(true)
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        ConfigManager.setAppIconOverrides(pkg, custom)
+        ConfigManager.setArtworkCutoutTarget(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID)
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+    }
+
+    @Test
+    fun offlineCutoutTargetSurvivesBindingAndKeepsExplicitWallpaperChoice() {
+        val pkg = "app.custom"
+        val key = ConfigManager.KEY_ARTWORK_CUTOUT_TARGET
+        val wallpaper = ArtworkCutoutTarget.WALLPAPER
+        val background = ArtworkCutoutTarget.ICON_BACKGROUND
+        remote.edit().putString(key, wallpaper.id).putBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, true).commit()
+        // The remote store is still disconnected and this device has no local choice.
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, ConfigManager.getArtworkCutoutTargetFromUi())
+        val observed = mutableListOf<String?>()
+        listen { observed += it }
+        ConfigManager.setArtworkCutoutTarget(background)
+        assertEquals(listOf(key), observed)
+        assertFalse(ConfigManager.getArtworkCutoutFromUi())
+        val custom = AppIconOverrides(artworkCutoutTarget = wallpaper)
+        ConfigManager.setAppIconOverrides(pkg, custom)
+        bindRemote()
+        assertEquals(background.id, remote.getString(key, null))
+        assertEquals(background, ConfigManager.getEffectiveIconStyleFromUi(null).activeCutout)
+        assertEquals(custom, ConfigManager.getAppIconOverridesFromUi(pkg))
+        assertEquals(wallpaper, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides())
+        assertEquals(background, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        ConfigManager.setArtworkCutoutTarget(wallpaper)
+        assertEquals(wallpaper.id, remote.getString(key, null))
+        assertEquals(wallpaper.id, local.getString(key, null))
+    }
+
+    @Test
+    fun cutoutTransparencyClampsAndSyncsOfflineEditsWithoutLosingIndependentInheritance() {
+        val pkg = "app.custom"
+        val key = ConfigManager.KEY_ARTWORK_CUTOUT_TRANSPARENCY
+        val target = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT
+        assertEquals(50, ConfigManager.getArtworkCutoutTransparencyFromUi())
+        local.edit().putString(key, "bad").commit()
+        assertEquals(50, ConfigManager.getEffectiveIconStyleFromUi(null).artworkCutoutTransparency)
+        remote.edit().putInt(key, 31).putBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, true)
+            .putString(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET, target.id).commit()
+        val observed = mutableListOf<String?>()
+        listen { observed += it }
+        ConfigManager.setArtworkCutoutTransparency(-5)
+        assertEquals(listOf(key), observed)
+        assertEquals(0, local.getInt(key, -1))
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(artworkCutoutTransparency = 125))
+        bindRemote()
+        assertEquals(0, remote.getInt(key, -1))
+        assertEquals(target, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        assertEquals(100, ConfigManager.getEffectiveIconStyleFromUi(pkg).artworkCutoutTransparency)
+        ConfigManager.setArtworkCutoutTransparency(64)
+        assertEquals(64, local.getInt(key, -1))
+        assertEquals(64, remote.getInt(key, -1))
+        val solid = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID
+        ConfigManager.setArtworkCutoutTarget(solid)
+        assertEquals(solid.id, local.getString(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET, null))
+        assertEquals(solid.id, remote.getString(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET, null))
+        assertEquals(solid, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        assertEquals(100, ConfigManager.getEffectiveIconStyleFromUi(pkg).artworkCutoutTransparency)
+        ConfigManager.setArtworkCutoutTarget(target)
+        assertEquals(target, ConfigManager.getEffectiveIconStyleFromUi(pkg).activeCutout)
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides())
+        assertEquals(64, ConfigManager.getEffectiveIconStyleFromUi(pkg).artworkCutoutTransparency)
     }
 
     @Test
@@ -325,6 +465,174 @@ class ConfigManagerUiBridgeInstrumentedTest {
         assertEquals(1f, ConfigManager.getGeneratedIconBorderRatioFromUi(), 0f)
         assertEquals(100, local.getInt("generated_icon_border_percent", -1))
         assertEquals(local.all["generated_icon_border_percent"], remote.all["generated_icon_border_percent"])
+    }
+
+    @Test
+    fun offlineMainlandChangesMergeIndependentlyAndAnExplicitAppChainCanRevertToItsGroup() {
+        val pkg = "com.taobao.taobao"
+        val key = ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN
+        val regular = IconSourceChain(listOf(IconSource.NATIVE))
+        val localMainland = IconSourceChain.MAINLAND_DEFAULT.withEnabled(IconSource.LAWNICONS, true)
+            .move(IconSource.LAWNICONS, -4)
+        assertEquals(IconSourceChain.MAINLAND_DEFAULT, ConfigManager.getInheritedIconStyleFromUi("$pkg/Main").sourceChain)
+        assertFalse(local.contains(key))
+        ConfigManager.setMainlandIconSourceChain(localMainland)
+        assertEquals(localMainland, ConfigManager.getEffectiveIconStyleFromUi(pkg).sourceChain)
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getEffectiveIconStyleFromUi("com.microsoft.emmx").sourceChain)
+        remote.edit().putString(key, IconSourceChain.MAINLAND_DEFAULT.encode())
+            .putString(ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, regular.encode()).commit()
+        ConfigManager::class.java.getDeclaredMethod("reconcileUiPreferences", SharedPreferences::class.java)
+            .apply { isAccessible = true }.invoke(ConfigManager, remote)
+        field("uiRemotePrefs").set(null, remote)
+        for (prefs in listOf(local, remote)) {
+            assertEquals(regular.encode(), prefs.getString(ConfigManager.KEY_DEFAULT_ICON_SOURCE_CHAIN, null))
+            assertEquals(localMainland.encode(), prefs.getString(key, null))
+        }
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(regular))
+        assertEquals(regular, ConfigManager.getEffectiveIconStyleFromUi(pkg).sourceChain)
+        assertEquals(localMainland, ConfigManager.getInheritedIconStyleFromUi(pkg).sourceChain)
+        ConfigManager.setAppIconOverrides(pkg, AppIconOverrides())
+        assertEquals(localMainland, ConfigManager.getEffectiveIconStyleFromUi(pkg).sourceChain)
+        remote.edit().putString(key, "invalid").commit()
+        assertEquals(IconSourceChain.MAINLAND_DEFAULT, ConfigManager.getMainlandIconSourceChainFromUi())
+        assertEquals(regular, ConfigManager.getDefaultIconSourceChainFromUi())
+    }
+
+    @Test
+    fun pendingGameEditsSurviveRemoteMergeAndResetRestoresTheSameGroupForEveryRegion() {
+        val key = ConfigManager.KEY_GAME_ICON_SOURCE_CHAIN
+        val china = "com.tencent.tmgp.pubgmhd"
+        val overseas = "com.tencent.ig"
+        val disabled = IconSourceChain(emptySet())
+        val custom = IconSourceChain(listOf(IconSource.NATIVE))
+        val regional = IconSourceChain(listOf(IconSource.PERFECT_ICONS))
+        assertEquals(IconSourceChain.GAME_DEFAULT, ConfigManager.getGameIconSourceChainFromUi())
+        assertFalse(local.contains(key))
+        ConfigManager.setGameIconSourceChain(disabled)
+        remote.edit().putString(key, IconSourceChain.GAME_DEFAULT.encode())
+            .putString(ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN, regional.encode()).commit()
+        ConfigManager::class.java.getDeclaredMethod("reconcileUiPreferences", SharedPreferences::class.java)
+            .apply { isAccessible = true }.invoke(ConfigManager, remote)
+        field("uiRemotePrefs").set(null, remote)
+        for (prefs in listOf(local, remote)) {
+            assertEquals(disabled.encode(), prefs.getString(key, null))
+            assertEquals(regional.encode(), prefs.getString(ConfigManager.KEY_MAINLAND_ICON_SOURCE_CHAIN, null))
+        }
+        for (pkg in listOf(china, overseas)) {
+            assertEquals(IconSourceGroup.GAME, ConfigManager.getIconSourceGroupFromUi("$pkg/.Main"))
+            assertEquals(disabled, ConfigManager.getEffectiveIconStyleFromUi(pkg).sourceChain)
+            ConfigManager.setAppIconOverrides(pkg, AppIconOverrides(custom))
+            assertEquals(custom, ConfigManager.getEffectiveIconStyleFromUi(pkg).sourceChain)
+            assertEquals(disabled, ConfigManager.getInheritedIconStyleFromUi(pkg).sourceChain)
+            ConfigManager.setAppIconOverrides(pkg, AppIconOverrides())
+            assertEquals(disabled, ConfigManager.getEffectiveIconStyleFromUi(pkg).sourceChain)
+        }
+        remote.edit().putString(key, "invalid").commit()
+        assertEquals(IconSourceChain.GAME_DEFAULT, ConfigManager.getGameIconSourceChainFromUi())
+        assertEquals(regional, ConfigManager.getMainlandIconSourceChainFromUi())
+        assertEquals(IconSourceChain.DEFAULT, ConfigManager.getDefaultIconSourceChainFromUi())
+    }
+
+    @Test
+    fun removableSystemToolsStayExcludedWhenReinstalledAsDataApps() {
+        val tools = listOf(
+            "com.xiaomi.scanner", "com.miui.weather2", "com.miui.notes", "com.miui.compass",
+            "com.miui.calculator", "com.xiaomi.midrop", "com.android.soundrecorder",
+            "com.miui.screenrecorder", "com.miui.gallery", "com.android.deskclock",
+            "com.xiaomi.calendar", "com.android.providers.downloads.ui",
+        )
+        for (pkg in tools + listOf("com.miui.notes.extra", "org.example.notes", "com.xiaomi.example")) {
+            val app = ApplicationInfo().apply {
+                packageName = pkg
+                flags = ApplicationInfo.FLAG_INSTALLED
+                sourceDir = "/data/app/~~id/$pkg/base.apk"
+            }
+            try {
+                assertEquals(pkg, pkg !in tools, IconSourceGroups.isNonSystemApp(app))
+                IconSourceGroups.observe(pkg, app)
+                assertEquals(pkg, pkg !in tools, IconSourceGroups.isNonSystemApp("$pkg/.Main", allowLookup = false))
+            } finally {
+                IconSourceGroups.invalidate(pkg)
+            }
+        }
+        val incomplete = ApplicationInfo()
+        assertFalse(IconSourceGroups.isNonSystemApp(incomplete, "com.miui.notes"))
+        assertFalse(IconSourceGroups.isNonSystemApp(incomplete))
+        val other = ApplicationInfo().apply { packageName = "org.example.other" }
+        assertFalse(IconSourceGroups.isNonSystemApp(other, "org.example.different"))
+        for (path in listOf("/system/app", "/system_ext/priv-app", "/product/data-app", "/vendor/app", "/apex")) {
+            other.sourceDir = "$path/Tool/base.apk"
+            assertFalse(path, IconSourceGroups.isNonSystemApp(other))
+        }
+        other.sourceDir = "/data/app/Tool/base.apk"
+        other.publicSourceDir = "/product/app/Tool/base.apk"
+        assertFalse(IconSourceGroups.isNonSystemApp(other))
+        other.publicSourceDir = "/productivity/app/Tool/base.apk"
+        assertTrue(IconSourceGroups.isNonSystemApp(other))
+    }
+
+    @Test
+    fun removableListOnlyReadsTheRomsNamedPackageArray() {
+        val xml = """
+            <resources>
+                <string-array name="other"><item>org.example.other</item></string-array>
+                <string-array name="removable_apk_list">
+                    <item> com.example.romtool </item>
+                    <item>com.example.second</item>
+                    <item>com.example.second</item>
+                    <item></item>
+                </string-array>
+                <string-array name="removable_apk_path_list"><item>/product/data-app/Tool.apk</item></string-array>
+            </resources>
+        """.trimIndent()
+        assertEquals(setOf("com.example.romtool", "com.example.second"),
+            xml.byteInputStream().use(HyperOsPreinstalledApps::readRemovablePackages))
+    }
+
+    @Test
+    fun solidFillNeedsKnownNonSystemMetadataIndependentOfSourceGroup() {
+        for (identity in listOf(null, "", "unknown", "framework:123", "missing.example/.Launcher")) {
+            assertFalse(IconSourceGroups.isNonSystemApp(identity, allowLookup = false))
+        }
+        for (pkg in listOf("com.example.thirdparty", "com.tencent.tmgp.sgame", "com.taobao.taobao")) {
+            val app = ApplicationInfo().apply { packageName = pkg }
+            try {
+                val system = ApplicationInfo.FLAG_SYSTEM
+                val updated = ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+                for (flag in listOf(0, system, updated, system or updated, 0)) {
+                    app.flags = flag or ApplicationInfo.FLAG_INSTALLED
+                    IconSourceGroups.observe(pkg, app)
+                    assertEquals(flag == 0, IconSourceGroups.isNonSystemApp(app))
+                    assertEquals(flag == 0, IconSourceGroups.isNonSystemApp("$pkg/.Main", allowLookup = false))
+                }
+                CacheManager.invalidatePackage(pkg)
+                assertFalse(IconSourceGroups.isNonSystemApp(pkg, allowLookup = false))
+            } finally {
+                IconSourceGroups.invalidate(pkg)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun platformGameCategoryAndLegacyFlagAreRememberedOnlyUntilThePackageChanges() {
+        val pkg = "org.example.newgame"
+        val app = ApplicationInfo().apply { packageName = pkg }
+        try {
+            app.category = ApplicationInfo.CATEGORY_GAME
+            assertEquals(IconSourceGroup.GAME, IconSourceGroups.observe(pkg, app))
+            assertEquals(IconSourceChain.GAME_DEFAULT,
+                ConfigManager.getEffectiveIconStyleFromUi("$pkg/.Main", allowPackageLookup = false).sourceChain)
+            app.category = ApplicationInfo.CATEGORY_UNDEFINED
+            assertEquals(IconSourceGroup.OTHER, IconSourceGroups.observe(pkg, app))
+            app.flags = ApplicationInfo.FLAG_IS_GAME
+            assertEquals(IconSourceGroup.GAME, IconSourceGroups.observe(pkg, app))
+            assertEquals(IconSourceGroup.GAME, IconSourceGroups.resolve(pkg, allowLookup = false))
+            CacheManager.invalidatePackage(pkg)
+            assertEquals(IconSourceGroup.OTHER, IconSourceGroups.resolve(pkg, allowLookup = false))
+        } finally {
+            IconSourceGroups.invalidate(pkg)
+        }
     }
 
     @Test

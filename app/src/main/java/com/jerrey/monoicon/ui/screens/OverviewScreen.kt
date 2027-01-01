@@ -436,10 +436,7 @@ private fun HomeUpdateCard(labels: HomeLabels) {
             )
         },
     ) {
-        Text(
-            text = release?.notes.orEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ReleaseNotes(release?.notes.orEmpty())
     }
 }
 

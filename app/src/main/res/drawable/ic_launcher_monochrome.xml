@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The same M silhouette, with transparent surroundings, for themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,5 +6,14 @@
     android:viewportHeight="108">
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M28,71 L28,37 C28,33.13 31.13,30 35,30 C37.31,30 39.34,31.12 40.61,32.86 L54,51 L67.39,32.86 C68.66,31.12 70.69,30 73,30 C76.87,30 80,33.13 80,37 L80,71 C80,74.87 76.87,78 73,78 C69.13,78 66,74.87 66,71 L66,56 L59.64,64.55 C56.84,68.31 51.16,68.31 48.36,64.55 L42,56 L42,71 C42,74.87 38.87,78 35,78 C31.13,78 28,74.87 28,71 Z" />
+        android:pathData="M51.5,48 C51.5,50 50,51.5 48,51.5 L40,51.5 C33,51.5 29,47 29,40.5 C29,34 34,29 40.5,29 C47,29 51.5,33 51.5,40 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,56.5 C50,56.5 51.5,58 51.5,60 L51.5,68 C51.5,75 47,79 40.5,79 C34,79 29,74 29,67.5 C29,61 33,56.5 40,56.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M56.5,60 C56.5,58 58,56.5 60,56.5 L68,56.5 C75,56.5 79,61 79,67.5 C79,74 74,79 67.5,79 C61,79 56.5,75 56.5,68 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68,27 C70.7,27 69.3,35.2 79.5,37.5 C82.5,38.2 82.5,40.8 79.5,41.5 C69.3,43.8 70.7,52 68,52 C65.3,52 66.7,43.8 56.5,41.5 C53.5,40.8 53.5,38.2 56.5,37.5 C66.7,35.2 65.3,27 68,27 Z" />
 </vector>

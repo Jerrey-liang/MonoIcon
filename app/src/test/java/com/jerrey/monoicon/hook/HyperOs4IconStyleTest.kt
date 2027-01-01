@@ -1,6 +1,8 @@
 package com.jerrey.monoicon.hook
 
 import com.jerrey.monoicon.config.AppIconOverrides
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 
@@ -27,8 +29,27 @@ class HyperOs4IconStyleTest {
     }
 
     @Test fun preferenceSetIterationOrderDoesNotInvalidateAnOtherwiseIdenticalGeneration() {
-        val chain = IconSourceChain(enabled = IconSource.entries.reversed().toSet())
+        val chain = IconSourceChain(enabled = original.sourceChain.enabled.toList().reversed().toSet())
         assertEquals(original.signature(), original.copy(sourceChain = chain).signature())
+    }
+
+    @Test fun mainlandSortingAndEnabledSourcesInvalidateAnExportIndependently() {
+        val regional = original.mainlandSourceChain
+        val moved = original.copy(mainlandSourceChain = regional.move(IconSource.NATIVE, -2))
+        val disabled = original.copy(mainlandSourceChain = regional.withEnabled(IconSource.PERFECT_ICONS, false))
+        assertEquals(3, listOf(original, moved, disabled).map { it.signature() }.toSet().size)
+        assertEquals(IconSourceChain.DEFAULT, moved.sourceChain)
+        assertEquals(original.signature(), moved.copy(mainlandSourceChain = regional).signature())
+    }
+
+    @Test fun changingGamePriorityAloneRequiresANewExport() {
+        val games = original.gameSourceChain
+        val moved = original.copy(gameSourceChain = games.move(IconSource.LAWNICONS, 1))
+        val disabled = original.copy(gameSourceChain = games.withEnabled(IconSource.LAWNICONS, false))
+        assertEquals(3, listOf(original, moved, disabled).map { it.signature() }.toSet().size)
+        assertEquals(IconSourceChain.DEFAULT, moved.sourceChain)
+        assertEquals(IconSourceChain.MAINLAND_DEFAULT, moved.mainlandSourceChain)
+        assertEquals(original.signature(), disabled.copy(gameSourceChain = games).signature())
     }
 
     @Test fun switchingEngineOrVariantInvalidatesEvenVariantsWithMatchingColorOutput() {
@@ -63,10 +84,21 @@ class HyperOs4IconStyleTest {
         val disabled = original.sourceChain.withEnabled(IconSource.PERFECT_ICONS, false)
         assertNotEquals(original.signature(), original.copy(sourceChain = moved).signature())
         assertNotEquals(original.signature(), original.copy(sourceChain = disabled).signature())
-        for (override in listOf(AppIconOverrides(sourceChain = moved),
+        assertNotEquals(original.signature(), original.copy(artworkCutout = true).signature())
+        val solid = original.copy(artworkCutout = true)
+        assertEquals(ArtworkCutoutTarget.ICON_BACKGROUND_SOLID, solid.artworkCutoutTarget)
+        val targets = ArtworkCutoutTarget.entries
+        assertEquals(targets.size, targets.map { solid.copy(artworkCutoutTarget = it).signature() }.distinct().size)
+        val translucent = solid.copy(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT)
+        assertNotEquals(translucent.signature(), translucent.copy(artworkCutoutTransparency = 20).signature())
+        assertEquals(translucent.copy(artworkCutoutTransparency = 0).signature(),
+            translucent.copy(artworkCutoutTransparency = -1).signature())
+        for (override in listOf(AppIconOverrides(sourceChain = moved), AppIconOverrides(artwork = IconArtwork.HYPER_OS),
             AppIconOverrides(roundnessPercent = 10), AppIconOverrides(sizePercent = 0),
             AppIconOverrides(borderPercent = 0), AppIconOverrides(generatedArtworkRoundnessPercent = 50),
-            AppIconOverrides(generatedArtworkFollowIconRoundness = false))) {
+            AppIconOverrides(generatedArtworkFollowIconRoundness = false), AppIconOverrides(artworkCutout = false),
+            AppIconOverrides(artworkCutoutTransparency = 40),
+            AppIconOverrides(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND))) {
             assertNotEquals(original.signature(), original.copy(appOverrides = mapOf("com.example.a" to override)).signature())
         }
         val a = "com.example.a" to AppIconOverrides(sizePercent = 60)

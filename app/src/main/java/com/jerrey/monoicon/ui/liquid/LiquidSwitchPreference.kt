@@ -3,8 +3,8 @@ package com.jerrey.monoicon.ui.liquid
 import androidx.compose.animation.core.EaseOutBack
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,12 +42,48 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val Travel = 20.dp
+private const val ToggleMillis = 300
+private const val TapLiftMillis = 200
+
+private class SwitchMotion(initial: Float, private var fromDrag: Boolean = false) {
+    var fraction by mutableFloatStateOf(initial)
+        private set
+    var position by mutableFloatStateOf(initial)
+        private set
+    var crossing by mutableStateOf(false)
+        private set
+
+    suspend fun settle(target: Float) {
+        val start = fraction
+        val center = position
+        val dragged = fromDrag
+        fromDrag = false
+        val distance = maxOf(abs(target - start), abs(target - center)).coerceAtMost(1f)
+        val duration = (ToggleMillis * distance).roundToInt()
+        if (duration == 0) {
+            fraction = target
+            position = target
+            crossing = false
+            return
+        }
+        // Drive the glass, stretch and colour from the same clock, including motion scaling.
+        // A dragged thumb only travels the remaining distance, without a second bounce.
+        val lift = !dragged && abs(target - start) > 0.5f
+        crossing = lift
+        animate(0f, 1f, animationSpec = tween(duration, easing = LinearEasing)) { t, _ ->
+            fraction = start + (target - start) * t
+            val along = if (dragged) t else EaseOutBack.transform(t)
+            position = center + (target - center) * along
+            crossing = lift && t * ToggleMillis < TapLiftMillis
+        }
+    }
+}
 
 @Composable
 internal fun LiquidSwitchPreference(
@@ -102,36 +139,21 @@ private fun LiquidSwitch(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val colors = MiuixTheme.colorScheme
     val change by rememberUpdatedState(onChange)
-    var drag by remember(checked, enabled, rtl) { mutableStateOf<Float?>(null) }
     val destination = if (checked) 1f else 0f
-    val immediate = drag != null || accessibility.reduceMotion || !enabled
-    // The track's colour and the thumb's stretch follow time linearly. Only its centre overshoots.
-    val fraction by animateFloatAsState(
-        targetValue = drag ?: destination,
-        animationSpec = if (immediate) snap() else tween(300, easing = LinearEasing),
-        label = "Switch track",
-    )
-    val position by animateFloatAsState(
-        targetValue = drag ?: destination,
-        animationSpec = if (immediate) snap() else tween(300, easing = EaseOutBack),
-        label = "Switch centre",
-    )
-    // A row tap, keyboard toggle or external change can happen without a press. A drag
-    // that already crossed the midpoint should settle immediately instead of lifting twice.
-    var crossing by remember { mutableStateOf(false) }
-    LaunchedEffect(checked, enabled, accessibility.reduceMotion) {
-        crossing = enabled && !accessibility.reduceMotion && abs(destination - fraction) > 0.5f
-        if (crossing) {
-            delay(200)
-            crossing = false
-        }
+    val animated = enabled && !accessibility.reduceMotion
+    var motion by remember(animated, rtl) { mutableStateOf(SwitchMotion(destination)) }
+    var drag by remember(checked, enabled, rtl, animated) { mutableStateOf<Float?>(null) }
+    if (animated && drag == null) {
+        LaunchedEffect(motion, checked) { motion.settle(destination) }
     }
-    val held = enabled && (pressed || drag != null || crossing)
-    val lift by animateFloatAsState(
-        targetValue = if (held && !accessibility.reduceMotion) 1f else 0f,
-        animationSpec = if (accessibility.reduceMotion || !enabled) snap() else tween(150, easing = EaseOutCubic),
+    val fraction = drag ?: if (animated) motion.fraction else destination
+    val position = drag ?: if (animated) motion.position else destination
+    val held = pressed || drag != null || motion.crossing
+    val lift = if (!animated) 0f else animateFloatAsState(
+        targetValue = if (held) 1f else 0f,
+        animationSpec = tween(150, easing = EaseOutCubic),
         label = "Switch lift",
-    )
+    ).value
     val track = rememberControlBackdrop(lift > 0f && !accessibility.highContrast, colors.surfaceContainer)
     val stretch = if (accessibility.reduceMotion) 0f else sin(PI * fraction).toFloat()
     val diameter = 24.dp + 16.dp * lift
@@ -145,17 +167,25 @@ private fun LiquidSwitch(
         modifier = Modifier
             .size(60.dp, 40.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .pointerInput(enabled, checked, rtl) {
+            .pointerInput(enabled, checked, rtl, animated) {
                 if (!enabled) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragCancel = { drag = null },
-                    onDragEnd = {
-                        drag?.let { change(it >= 0.5f) }
-                        drag = null
-                    },
-                ) { pointer, _ ->
-                    val x = if (rtl) size.width - pointer.position.x else pointer.position.x
-                    drag = ((x - size.width / 2f) / Travel.toPx() + 0.5f).coerceIn(0f, 1f)
+                fun finish(commit: Boolean) {
+                    val end = drag ?: return
+                    if (animated) motion = SwitchMotion(end, fromDrag = true)
+                    drag = null
+                    if (commit) change(end >= 0.5f)
+                }
+                try {
+                    detectHorizontalDragGestures(
+                        onDragCancel = { finish(false) },
+                        onDragEnd = { finish(true) },
+                    ) { _, delta ->
+                        val start = drag ?: if (animated) motion.position else destination
+                        val step = (if (rtl) -delta else delta) / Travel.toPx()
+                        drag = (start.coerceIn(0f, 1f) + step).coerceIn(0f, 1f)
+                    }
+                } finally {
+                    drag = null
                 }
             },
     ) {

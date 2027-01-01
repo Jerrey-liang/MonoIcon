@@ -1,6 +1,7 @@
 package com.jerrey.monoicon
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,23 +13,27 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.jerrey.monoicon.cache.CacheManager
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.color.IconDrawableCache
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.hook.SystemUiIconHooks
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
-import com.jerrey.monoicon.theme.render.GeneratedTonePalette
 import com.jerrey.monoicon.theme.render.IconShape
 import com.jerrey.monoicon.theme.render.LauncherPaletteSnapshot
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +83,8 @@ class SystemUiIconInstrumentedTest {
         assertEquals(192, bitmap.width)
         assertEquals(96, bitmap.height)
         assertEquals(320, bitmap.density)
+        assertNull(ThemedIconBuilder.recipe(themed.drawable, null))
+        assertNull(ThemedIconBuilder.recipe(BitmapDrawable(context.resources, bitmap), null))
 
         // Content is present (the centre column of a themed icon is never empty).
         var opaque = 0
@@ -151,7 +158,7 @@ class SystemUiIconInstrumentedTest {
 
     @Test
     @Suppress("UNCHECKED_CAST")
-    fun notificationBitmapCacheRefreshesBorderWithTheSamePackageSizeAndColors() {
+    fun notificationBitmapCacheTracksStyleAndResolvedSourceForTheSamePackageSizeAndColors() {
         val prefs = context.getSharedPreferences("notification_border_cache_test", Context.MODE_PRIVATE)
         val configFields = listOf("fallbackPrefs", "uiRemotePrefs", "remotePrefsProvider")
             .map { runtimeField(ConfigManager::class.java, it) }
@@ -165,7 +172,7 @@ class SystemUiIconInstrumentedTest {
             as MutableSet<(String?) -> Unit>
         val savedListeners = listeners.toSet()
         val bitmapCache = runtimeField(SystemUiIconHooks::class.java, "bitmapCache").get(null)
-            as MutableMap<String, java.lang.ref.WeakReference<Bitmap>>
+            as MutableMap<String, Any>
         val savedBitmaps = bitmapCache.toMap()
         val rawLock = checkNotNull(runtimeField(IconDrawableCache::class.java, "lock").get(null))
         val rawStore = runtimeField(IconDrawableCache::class.java, "store").get(null)
@@ -175,10 +182,12 @@ class SystemUiIconInstrumentedTest {
             as LruCache<String, Bitmap>
         val savedMasks = maskCache.snapshot()
         val ownedBitmaps = mutableListOf<Bitmap>()
+        val pkg = "com.example.notificationborder"
 
         // This test must not export temporary preferences or leave runtime state
         // behind, even when an assertion fails before the second render.
         restoreNotificationState = {
+            IconSourceGroups.invalidate(pkg)
             savedFields.forEach { (field, value) -> field.set(null, value) }
             listeners.clear()
             listeners.addAll(savedListeners)
@@ -219,7 +228,8 @@ class SystemUiIconInstrumentedTest {
             Canvas(it).drawRect(22f, 22f, 42f, 42f, Paint().apply { color = Color.WHITE })
             ownedBitmaps += it
         }
-        val pkg = "com.example.notificationborder"
+        val app = ApplicationInfo().apply { packageName = pkg }
+        IconSourceGroups.observe(pkg, app)
         IconDrawableCache.put(pkg, BitmapDrawable(context.resources, source))
         val original = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also {
             it.density = 320
@@ -245,13 +255,49 @@ class SystemUiIconInstrumentedTest {
         val withoutBorder = renderNotification()
         assertNotSame("border changes cannot return the warm old bitmap", withBorder, withoutBorder)
         assertFalse("border changes must alter the rendered pixels", withBorder.sameAs(withoutBorder))
-        val whiteTone = GeneratedTonePalette.endpoints(colors.foreground, colors.background).light
-        assertEquals("white artwork keeps the launcher's light tone", whiteTone, withoutBorder.getPixel(48, 48))
+        assertEquals("white artwork uses the foreground tint", colors.foreground, withoutBorder.getPixel(48, 48))
         assertEquals("white artwork is independent of border width", withBorder.getPixel(48, 48), withoutBorder.getPixel(48, 48))
         assertEquals(original.width, withoutBorder.width)
         assertEquals(original.height, withoutBorder.height)
         assertEquals(original.density, withoutBorder.density)
         assertSame("the new border result is cached too", withoutBorder, renderNotification())
+        assertTrue(prefs.edit().putBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, true).commit())
+        val cutout = renderNotification()
+        assertNotSame(withoutBorder, cutout)
+        assertEquals(0, Color.alpha(cutout.getPixel(48, 48)))
+        assertSame(cutout, renderNotification())
+
+        // Keep the first result alive while the same package gains a native monochrome layer.
+        assertTrue(prefs.edit().putString(ConfigManager.KEY_ARTWORK_CUTOUT_TARGET,
+            ArtworkCutoutTarget.ICON_BACKGROUND_SOLID.id).commit())
+        val generated = renderNotification()
+        assertEquals(colors.foreground, generated.getPixel(48, 48))
+        assertSame(generated, renderNotification())
+        app.flags = ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        IconSourceGroups.observe(pkg, app)
+        val system = renderNotification()
+        assertNotSame("the same source can no longer use solid fill", generated, system)
+        assertTrue(withoutBorder.sameAs(system))
+        MonochromeCache.shared.clear()
+        assertSame(system, renderNotification())
+        assertEquals("system notifications skip mask extraction on a hit", 0, MonochromeCache.shared.size)
+        app.flags = 0
+        IconSourceGroups.observe(pkg, app)
+        assertSame(generated, renderNotification())
+        val layer = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawRect(22f, 22f, 42f, 42f, Paint().apply { color = 0x80ffffff.toInt() })
+            ownedBitmaps += it
+        }
+        CacheManager.invalidatePackage(pkg)
+        IconSourceGroups.observe(pkg, app)
+        IconDrawableCache.put(pkg, AdaptiveIconDrawable(ColorDrawable(Color.WHITE),
+            BitmapDrawable(context.resources, source), BitmapDrawable(context.resources, layer)))
+        val native = renderNotification()
+        assertNotSame("package update must not reuse the old solid bitmap", generated, native)
+        assertSame(native, renderNotification())
+        assertNotEquals("native coverage is preserved", colors.foreground, native.getPixel(48, 48))
+        assertTrue(prefs.edit().putBoolean(ConfigManager.KEY_ARTWORK_CUTOUT, false).commit())
+        assertTrue("solid fill must match disabled for native icons", native.sameAs(renderNotification()))
     }
 
     private fun runtimeField(owner: Class<*>, name: String) = owner.getDeclaredField(name).apply {

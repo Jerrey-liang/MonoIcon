@@ -3,6 +3,8 @@ package com.jerrey.monoicon.hook
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY
 import com.jerrey.monoicon.config.IconSourceChain
 import java.security.MessageDigest
 
@@ -19,13 +21,21 @@ internal data class HyperOs4IconStyle(
     val appOverrides: Map<String, AppIconOverrides> = emptyMap(),
     val generatedArtworkRoundnessPercent: Int = 0,
     val generatedArtworkFollowIconRoundness: Boolean = false,
+    val artworkCutout: Boolean = false,
+    val mainlandSourceChain: IconSourceChain = IconSourceChain.MAINLAND_DEFAULT,
+    val gameSourceChain: IconSourceChain = IconSourceChain.GAME_DEFAULT,
+    val artworkCutoutTarget: ArtworkCutoutTarget = ArtworkCutoutTarget.DEFAULT,
+    val artworkCutoutTransparency: Int = DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
 ) {
     fun signature(): String {
-        val fields = listOf("icon-style-v13-source-chain", theme, engine, variant, circle.toString(),
+        val fields = listOf("icon-style-v19-cutout-effects", theme, engine, variant, circle.toString(),
             roundnessPercent.coerceIn(0, 100).toString(), sizePercent.coerceIn(0, 100).toString(),
-            generatedBorderPercent.coerceIn(0, 100).toString(), sourceChain.encode(),
+            generatedBorderPercent.coerceIn(0, 100).toString(), sourceChain.encode(), mainlandSourceChain.encode(),
+            gameSourceChain.encode(),
             generatedArtworkRoundnessPercent.coerceIn(0, 100).toString(),
-            generatedArtworkFollowIconRoundness.toString(), AppIconOverridesCodec.encode(appOverrides))
+            generatedArtworkFollowIconRoundness.toString(), artworkCutout.toString(), artworkCutoutTarget.id,
+            artworkCutoutTransparency.coerceIn(0, 100).toString(),
+            AppIconOverridesCodec.encode(appOverrides))
         val encoded = fields.joinToString("") { "${it.length}:$it" }
         return MessageDigest.getInstance("SHA-256").digest(encoded.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
@@ -40,12 +50,17 @@ internal data class HyperOs4IconStyle(
             // intermediate corners and padding in the return-animation bitmap.
             circle = true,
             sourceChain = ConfigManager.getDefaultIconSourceChainFromUi(),
+            mainlandSourceChain = ConfigManager.getMainlandIconSourceChainFromUi(),
+            gameSourceChain = ConfigManager.getGameIconSourceChainFromUi(),
             roundnessPercent = ConfigManager.getIconRoundnessPercentFromUi(),
             sizePercent = ConfigManager.getIconSizePercentFromUi(),
             generatedBorderPercent = Math.round(ConfigManager.getGeneratedIconBorderRatioFromUi() * 100),
             appOverrides = ConfigManager.getAllAppIconOverridesFromUi(),
             generatedArtworkRoundnessPercent = ConfigManager.getGeneratedArtworkRoundnessPercentFromUi(),
             generatedArtworkFollowIconRoundness = ConfigManager.getGeneratedArtworkFollowIconRoundnessFromUi(),
+            artworkCutout = ConfigManager.getArtworkCutoutFromUi(),
+            artworkCutoutTarget = ConfigManager.getArtworkCutoutTargetFromUi(),
+            artworkCutoutTransparency = ConfigManager.getArtworkCutoutTransparencyFromUi(),
         )
     }
 }

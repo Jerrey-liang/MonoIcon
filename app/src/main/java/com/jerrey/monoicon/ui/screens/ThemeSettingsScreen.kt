@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.DesignServices
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Swipe
-import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -266,24 +265,6 @@ fun ThemeSettingsScreen(modifier: Modifier = Modifier) {
                 },
                 checked = uiState.swipeDismiss,
                 onCheckedChange = actions::onSetEnableSwipeDismiss,
-            )
-            LiquidDropdownPreference(
-                title = settingsText("settings_pager_gesture_mode"),
-                items = listOf(
-                    settingsText("settings_pager_gesture_native"),
-                    settingsText("settings_pager_gesture_cross_axis"),
-                    settingsText("settings_pager_gesture_ios_like"),
-                ),
-                startAction = {
-                    Icon(
-                        Icons.Rounded.ViewCarousel,
-                        modifier = Modifier.padding(end = 6.dp),
-                        contentDescription = settingsText("settings_pager_gesture_mode"),
-                        tint = colorScheme.onBackground,
-                    )
-                },
-                selectedIndex = uiState.pagerGestureMode.coerceIn(0, 2),
-                onSelectedIndexChange = actions::onSetPagerInterceptionMode,
             )
 
             var sliderValue by remember(uiState.pageScale) { mutableFloatStateOf(uiState.pageScale) }
@@ -544,7 +525,6 @@ private class ThemeActions(private val activity: android.app.Activity?) {
         if (activity != null && PredictiveBackPreference.apply(activity, value)) activity.recreate()
     }
     fun onSetEnableSwipeDismiss(value: Boolean) = UiPreferences.update { it.copy(swipeDismiss = value) }
-    fun onSetPagerInterceptionMode(value: Int) = UiPreferences.update { it.copy(pagerGestureMode = value) }
     fun onSetPageScale(value: Float) = UiPreferences.update { it.copy(pageScale = value) }
 }
 

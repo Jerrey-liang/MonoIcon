@@ -83,6 +83,7 @@ internal object ThemeIconZip {
             }
         }
         require(files.size < MAX_FILES) { "Theme patch contains too many icon files" }
+        validateLiveResources(files.keys, requireFace = true)
         val names = storageNames(files.keys)
         val entries = mutableMapOf<Resource, String>()
         var total = 0L
@@ -96,12 +97,20 @@ internal object ThemeIconZip {
         ZipOutputStream(file.outputStream().buffered()).use { zip ->
             zip.setLevel(1)
             for ((resource, image) in files) {
-                val size = if (image == lastFile) lastSize.toLong() else image.length()
-                require(size in 57..MAX_PNG) { "Invalid rendered PNG for ${resource.name}" }
+                val manifest = resource.name.endsWith(LiveIconManifest.XML)
+                val size = if (!manifest && image == lastFile) lastSize.toLong() else image.length()
+                require(size in 57..MAX_PNG) { "Invalid rendered icon for ${resource.name}" }
                 total += size
                 require(total <= MAX_ARCHIVE) { "Rendered icons exceed the theme patch size limit" }
                 zip.putNextEntry(ZipEntry(names.getValue(resource)))
-                if (size <= buffer.size) {
+                if (manifest) {
+                    require(image.isFile && size <= LiveIconManifest.MAX_BYTES)
+                    val bytes = image.inputStream().use { it.readNBytes(LiveIconManifest.MAX_BYTES + 1) }
+                    require(bytes.size.toLong() == size)
+                    LiveIconManifest.validate(resource.pkg, bytes)
+                    zip.write(bytes)
+                    entries[resource] = hex(sha.digest(bytes))
+                } else if (size <= buffer.size) {
                     if (image != lastFile) {
                         require(image.isFile)
                         DataInputStream(image.inputStream()).use { input ->
@@ -135,9 +144,9 @@ internal object ThemeIconZip {
 
     fun merge(original: File?, active: File?, patch: File, full: Boolean, output: File): Change =
         ZipFile(patch).use { updates ->
-            val incoming = readIndex(updates)
+            val incoming = readIndex(updates, validateTemplates = true)
             active?.let(::ZipFile).use { previous ->
-                val oldIndex = previous?.let(::readIndex)
+                val oldIndex = previous?.let { readIndex(it, validateTemplates = false) }
                 val old = oldIndex?.hashes.orEmpty()
                 val retained = if (full) emptyMap() else old.filterKeys { it.pkg !in incoming.packages }
                 val wanted = retained + incoming.hashes
@@ -219,7 +228,7 @@ internal object ThemeIconZip {
         zip.closeEntry()
     }
 
-    private fun readIndex(zip: ZipFile): Index {
+    private fun readIndex(zip: ZipFile, validateTemplates: Boolean): Index {
         require(zip.size() <= 2 * MAX_FILES + 2) { "MonoIcon theme archive contains too many files" }
         val index = requireNotNull(zip.getEntry(INDEX)) { "Missing MonoIcon theme metadata" }
         require(index.size in 0..MAX_INDEX) { "MonoIcon theme metadata has an invalid size" }
@@ -244,21 +253,60 @@ internal object ThemeIconZip {
                 }
             }
         }
+        validateLiveResources(entries.keys, requireFace = validateTemplates)
         val result = Index(packages, entries)
-        for (name in result.names.values) {
-            require(zip.getEntry(name)?.size in pngHeader.size.toLong()..MAX_PNG) {
+        for ((resource, name) in result.names) {
+            val entry = requireNotNull(zip.getEntry(name)) { "Missing icon resource" }
+            require(entry.size in pngHeader.size.toLong()..MAX_PNG) {
                 "MonoIcon theme archive contains a missing or invalid icon file"
+            }
+            if (resource.name.endsWith(LiveIconManifest.XML)) {
+                require(entry.size <= LiveIconManifest.MAX_BYTES)
+                // The active archive is already fingerprinted by ThemeArchiveStore. Permit
+                // old recipes there across upgrades, but verify every new descriptor.
+                if (validateTemplates) {
+                    val bytes = zip.getInputStream(entry).use { it.readNBytes(LiveIconManifest.MAX_BYTES + 1) }
+                    LiveIconManifest.validate(resource.pkg, bytes)
+                }
             }
         }
         return result
     }
 
+    fun validPackage(pkg: String): Boolean = pkg.length in 1..255 && packagePattern.matches(pkg)
+
     private fun validatePackage(pkg: String) {
-        require(pkg.length in 1..255 && packagePattern.matches(pkg)) { "Invalid theme package name" }
+        require(validPackage(pkg)) { "Invalid theme package name" }
+    }
+
+    /** Stock artwork and exported icons use the same case-sensitive launcher aliases. */
+    fun activityIconFileName(pkg: String, activity: String): String {
+        val cls = if (activity.startsWith('.')) pkg + activity else activity
+        return if (cls.startsWith("$pkg.")) "$cls.png" else "$pkg#$cls.png"
     }
 
     private fun validateName(pkg: String, name: String) {
-        require(isValidIconPath(pkg, name)) { "Invalid icon path in MonoIcon theme archive for $pkg" }
+        require(isValidIconPath(pkg, name) || LiveIconManifest.validPath(pkg, name)) {
+            "Invalid icon path in MonoIcon theme archive for $pkg"
+        }
+    }
+
+    private fun validateLiveResources(resources: Set<Resource>, requireFace: Boolean) {
+        val directories = mutableMapOf<String, MutableSet<String>>()
+        for (entry in resources) {
+            if (entry.name.startsWith(DRAWABLES)) continue
+            val directory = entry.name.substringBeforeLast('/')
+            val owned = directories.getOrPut(entry.pkg) { mutableSetOf() }
+            if (!owned.add(directory)) continue
+            // One package and its primary launcher alias. Previously installed templates
+            // drew all geometry in XML and remain readable during an incremental migration.
+            require(owned.size <= 2) { "Too many live icon resources" }
+            fun has(suffix: String) = Resource(entry.pkg, directory + suffix) in resources
+            require(has(LiveIconManifest.XML) && has(LiveIconManifest.QUIET)) { "Incomplete live icon" }
+            if (requireFace && LiveIconManifest.needsFace(entry.pkg)) {
+                require(has(LiveIconManifest.FACE)) { "Missing live icon face" }
+            }
+        }
     }
 
     fun isValidIconPath(pkg: String, name: String): Boolean {

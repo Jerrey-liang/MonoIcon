@@ -29,13 +29,18 @@ internal object MaskBitmapIO {
     }
 
     fun read(bitmap: Bitmap): ByteArray {
-        val width = bitmap.width
-        val height = bitmap.height
-        val alpha = ByteArray(width * height)
-        if (bitmap.config == Bitmap.Config.ALPHA_8 && bitmap.rowBytes == width) {
+        if (bitmap.config == Bitmap.Config.ALPHA_8 && bitmap.rowBytes == bitmap.width) {
+            val alpha = ByteArray(bitmap.width * bitmap.height)
             bitmap.copyPixelsToBuffer(ByteBuffer.wrap(alpha))
             return alpha
         }
+        return coverage(bitmap) { it ushr 24 }
+    }
+
+    inline fun coverage(bitmap: Bitmap, value: (Int) -> Int): ByteArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val alpha = ByteArray(width * height)
         // getPixels handles color conversion and row padding. Bound the scratch
         // space for large APK resources instead of allocating a second full image.
         val rows = (16384 / width).coerceIn(1, height)
@@ -45,7 +50,7 @@ internal object MaskBitmapIO {
             val count = minOf(rows, height - y)
             bitmap.getPixels(pixels, 0, width, 0, y, width, count)
             val offset = y * width
-            for (i in 0 until width * count) alpha[offset + i] = (pixels[i] ushr 24).toByte()
+            for (i in 0 until width * count) alpha[offset + i] = value(pixels[i]).toByte()
             y += count
         }
         return alpha

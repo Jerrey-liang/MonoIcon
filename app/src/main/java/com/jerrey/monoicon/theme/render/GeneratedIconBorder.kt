@@ -1,7 +1,6 @@
 package com.jerrey.monoicon.theme.render
 
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 /** Uniform artwork zoom inside a fixed outer plate; source pixels are never edited. */
 internal class GeneratedIconBorder private constructor(
@@ -9,6 +8,8 @@ internal class GeneratedIconBorder private constructor(
     private val sourceWidth: Int,
     private val sourceHeight: Int,
     private val defaultExtent: Float,
+    val offsetX: Float,
+    val offsetY: Float,
 ) {
     private data class Geometry(val width: Float, val height: Float, val radius: Float)
     // Publish one immutable result: different views can use the same recipe
@@ -24,8 +25,7 @@ internal class GeneratedIconBorder private constructor(
         val fit = lastFit?.takeIf { it.geometry == geometry } ?: run {
             val baseScale = minOf(width / sourceWidth, height / sourceHeight)
             val limit = fitArtwork(geometry)
-            // Keep each app's authored center and proportions. The common 100%
-            // margin must also respect faint edges outside the visible extent.
+            // Fit the full outline, including faint edges outside the visible extent.
             val default = minOf(limit,
                 DEFAULT_ARTWORK_FRACTION * minOf(width, height) / (2f * defaultExtent * baseScale))
             Fit(geometry, limit, default).also { lastFit = it }
@@ -46,8 +46,8 @@ internal class GeneratedIconBorder private constructor(
         val halfHeight = height / 2f
         var fit = Float.POSITIVE_INFINITY
         for (i in outline.indices step 2) {
-            val dx = abs(outline[i] - sourceWidth / 2f) * baseScale
-            val dy = abs(outline[i + 1] - sourceHeight / 2f) * baseScale
+            val dx = abs(outline[i] - sourceWidth / 2f + offsetX) * baseScale
+            val dy = abs(outline[i + 1] - sourceHeight / 2f + offsetY) * baseScale
             var high = minOf(if (dx > 0f) halfWidth / dx else Float.POSITIVE_INFINITY,
                 if (dy > 0f) halfHeight / dy else Float.POSITIVE_INFINITY)
             if (!high.isFinite()) continue
@@ -69,21 +69,24 @@ internal class GeneratedIconBorder private constructor(
     }
 
     companion object {
-        // AOSP's 0.7 legacy inset times the solid-square normalizer scale.
-        private val DEFAULT_ARTWORK_FRACTION = 0.7f * sqrt(375f / 576f)
+        // The visible motif (excluding transparent padding) spans about two thirds of the plate.
+        const val DEFAULT_ARTWORK_FRACTION = 0.65f
 
         fun normalizeRatio(ratio: Float): Float = if (ratio.isFinite()) ratio.coerceIn(0f, 1f) else 1f
 
         /** Each source's real alpha footprint determines its no-border size. */
-        fun fromAlpha(alpha: ByteArray, width: Int, height: Int): GeneratedIconBorder? {
+        fun fromAlpha(alpha: ByteArray, width: Int, height: Int, separated: Boolean = false): GeneratedIconBorder? {
             require(width > 0 && height > 0 && alpha.size == width * height)
+            // A removed plate often leaves an asymmetric cast shadow. Use the solid
+            // mark for alignment while retaining all shadow pixels for edge fitting.
+            val cutoff = if (separated) 192 else 32
             var maximumAlpha = 0
             for (byte in alpha) {
                 maximumAlpha = maxOf(maximumAlpha, byte.toInt() and 255)
-                if (maximumAlpha >= 32) break
+                if (maximumAlpha >= cutoff) break
             }
             if (maximumAlpha == 0) return null
-            val threshold = minOf(32, maximumAlpha)
+            val threshold = if (maximumAlpha >= cutoff) cutoff else minOf(32, maximumAlpha)
             var visibleLeft = width
             var visibleTop = height
             var visibleRight = -1
@@ -119,9 +122,12 @@ internal class GeneratedIconBorder private constructor(
                     outline[size++] = edgeY.toFloat()
                 }
             }
-            val defaultExtent = maxOf(width / 2f - visibleLeft, visibleRight + 1f - width / 2f,
-                height / 2f - visibleTop, visibleBottom + 1f - height / 2f)
-            return GeneratedIconBorder(outline.copyOf(size), width, height, defaultExtent)
+            val centerX = if (separated) (visibleLeft + visibleRight + 1) / 2f else width / 2f
+            val centerY = if (separated) (visibleTop + visibleBottom + 1) / 2f else height / 2f
+            val defaultExtent = maxOf(centerX - visibleLeft, visibleRight + 1f - centerX,
+                centerY - visibleTop, visibleBottom + 1f - centerY)
+            return GeneratedIconBorder(outline.copyOf(size), width, height, defaultExtent,
+                width / 2f - centerX, height / 2f - centerY)
         }
     }
 }

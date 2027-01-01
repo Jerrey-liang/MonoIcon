@@ -1,7 +1,7 @@
 package com.jerrey.monoicon.ui.liquid
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,8 +32,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Keep Compose's slider gestures, keyboard and range semantics underneath the glass. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,12 +67,18 @@ internal fun LiquidSlider(
     val interaction = remember { MutableInteractionSource() }
     val dragging by interaction.collectIsDraggedAsState()
     var pressed by remember(enabled) { mutableStateOf(false) }
-    val active = enabled && (pressed || dragging)
-    val activation by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
-        animationSpec = if (accessibility.reduceMotion || !enabled) snap() else tween(100),
-        label = "Slider activation",
-    )
+    val active = if (enabled && (pressed || dragging)) 1f else 0f
+    val activation = if (accessibility.reduceMotion || !enabled || accessibility.highContrast) active else {
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(active) {
+            // Reverse at the same speed even when the finger lifts halfway through the press.
+            val remaining = abs(active - progress.value)
+            if (remaining > 0f) {
+                progress.animateTo(active, tween((100 * remaining).roundToInt(), easing = LinearEasing))
+            }
+        }
+        progress.value
+    }
     val track = rememberControlBackdrop(
         activation > 0f && !accessibility.highContrast && !accessibility.reduceMotion,
         colors.surfaceContainer,
@@ -128,7 +138,11 @@ internal fun LiquidSlider(
                         track = track,
                         lift = activation,
                         fill = Color.Transparent,
-                        modifier = Modifier.requiredSize(24.dp + 14.dp * activation),
+                        // A transparent thumb has no resting fill to mask its opaque backdrop.
+                        modifier = Modifier.requiredSize(24.dp + 14.dp * activation).graphicsLayer {
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                            alpha = activation
+                        },
                     )
                 }
                 Spacer(Modifier.size(markerWidth, 44.dp).background(colors.primary, CircleShape))

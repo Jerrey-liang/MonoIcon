@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -87,11 +88,7 @@ internal fun LiquidDropdownPreference(
     val engaged = available && (expanded || pressed)
     val colors = MiuixTheme.colorScheme
     val accessibility = LocalLiquidAccessibility.current
-    val openAmount by animateFloatAsState(
-        if (expanded) 1f else 0f,
-        if (accessibility.reduceMotion) snap() else spring(0.754f, 400f, 0.001f),
-        label = "Dropdown arrow",
-    )
+    val menu = remember { MenuMotion() }
     val track = rememberControlBackdrop(available && !accessibility.highContrast, colors.surfaceContainer)
     val ink = if (available) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant
     val open = { expanded = true }
@@ -118,12 +115,12 @@ internal fun LiquidDropdownPreference(
         endActions = {
             Box(contentAlignment = Alignment.CenterEnd) {
                 Box(
-                    Modifier.matchParentSize().menuTrigger(expanded).recordControlTrack(track)
+                    Modifier.matchParentSize().menuTrigger(menu).recordControlTrack(track)
                         .background(colors.onSurface.copy(alpha = if (engaged) 0.14f else 0.08f), CircleShape),
                 )
                 Row(
                     modifier = Modifier
-                        .menuTrigger(expanded)
+                        .menuTrigger(menu)
                         .elasticPress(interaction, available)
                         .then(if (track != null) Modifier.liquidGlass(
                             CircleShape, backdrop = track, engaged = engaged, profile = LiquidProfile.Button,
@@ -147,12 +144,17 @@ internal fun LiquidDropdownPreference(
                     )
                     Icon(
                         MiuixIcons.Regular.ExpandMore, null,
-                        Modifier.size(18.dp).graphicsLayer { rotationZ = 180f * openAmount },
+                        Modifier.size(18.dp).graphicsLayer {
+                            rotationZ = 180f * if (accessibility.reduceMotion) {
+                                if (expanded) 1f else 0f
+                            } else menu.pose.progress
+                        },
                         tint = ink,
                     )
                 }
                 LiquidOptionsPopup(
                     show = available && expanded,
+                    motion = menu,
                     items = items,
                     selectedIndex = selectedIndex,
                     onSelectedIndexChange = onSelectedIndexChange,
@@ -166,10 +168,11 @@ internal fun LiquidDropdownPreference(
 @Composable
 internal fun LiquidRadioPreference(
     title: String,
-    summary: String,
+    summary: String? = null,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    startAction: @Composable (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -184,6 +187,7 @@ internal fun LiquidRadioPreference(
     BasicComponent(
         title = title,
         summary = summary,
+        startAction = startAction,
         modifier = modifier.selectable(
             selected = selected,
             interactionSource = interaction,
@@ -229,6 +233,7 @@ internal fun LiquidSegmentedPicker(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    adaptLabels: Boolean = false,
 ) {
     if (tabs.isEmpty()) return
     val colors = MiuixTheme.colorScheme
@@ -253,7 +258,12 @@ internal fun LiquidSegmentedPicker(
     )
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val inset = 4.dp
-        val cellWidth = maxOf((maxWidth - inset * 2) / tabs.size, with(density) { 72.sp.toDp() })
+        // Scale the minimum with the label font, including Android's nonlinear
+        // font scaling. Leave room for the longest word before enabling scroll.
+        val minimumCell = with(density) {
+            if (adaptLabels) 12.sp.toDp() * 5 + 12.dp else 72.sp.toDp()
+        }
+        val cellWidth = maxOf((maxWidth - inset * 2) / tabs.size, minimumCell)
         val width = cellWidth * tabs.size + inset * 2
         val overflow = width > maxWidth + 0.5.dp
         val cellPx = with(density) { cellWidth.toPx() }
@@ -326,6 +336,7 @@ internal fun LiquidSegmentedPicker(
                                 drag = Float.NaN
                             }
                         },
+                    verticalAlignment = if (adaptLabels) Alignment.CenterVertically else Alignment.Top,
                 ) {
                     tabs.forEachIndexed { index, label ->
                         val isSelected = selected == index
@@ -353,7 +364,12 @@ internal fun LiquidSegmentedPicker(
                             val underThumb by remember(indicator, index) {
                                 derivedStateOf { abs(index - indicator.value) <= 0.5f }
                             }
-                            Text(label, style = MiuixTheme.textStyles.body2,
+                            val style = MiuixTheme.textStyles.body2
+                            Text(label, style = style,
+                                modifier = if (adaptLabels) Modifier.fillMaxWidth() else Modifier,
+                                autoSize = if (adaptLabels) TextAutoSize.StepBased(
+                                    minFontSize = 12.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp,
+                                ) else null,
                                 color = if (underThumb && (track == null || lift < 0.5f)) colors.onPrimary else colors.onSurface,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

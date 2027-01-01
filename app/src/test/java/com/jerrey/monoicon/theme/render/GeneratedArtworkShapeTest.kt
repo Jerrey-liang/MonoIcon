@@ -53,6 +53,75 @@ class GeneratedArtworkShapeTest {
         assertEquals(100, result[50 * 140 + 71].toInt() and 255)
     }
 
+    @Test fun calculatorBarsRoundAtTheirOwnEndsWithoutShorteningOrClosingTheGap() {
+        val source = ByteArray(120 * 100)
+        for (top in listOf(10, 70)) for (y in top until top + 20) {
+            source.fill(255.toByte(), y * 120 + 10, y * 120 + 110)
+        }
+        val shape = requireNotNull(GeneratedArtworkShape.fromAlpha(source, 120, 100))
+        val rounded = shape.roundedAlpha(0.5f)
+        for (top in listOf(10, 70)) {
+            for (x in listOf(10, 109)) {
+                assertEquals(255, rounded[(top + 10) * 120 + x].toInt() and 255)
+                assertEquals(0, rounded[top * 120 + x].toInt())
+                assertEquals(0, rounded[(top + 19) * 120 + x].toInt())
+            }
+        }
+        assertTrue(rounded.sliceArray(30 * 120 until 70 * 120).all { it.toInt() == 0 })
+        assertArrayEquals(source, shape.roundedAlpha(0f))
+    }
+
+    @Test fun preservesDiagonalStrokesAndSmallDetachedMarksAtEveryRadius() {
+        val side = 81
+        val source = ByteArray(side * side)
+        for (y in 0 until side) {
+            val x = side - 1 - y
+            source[y * side + x] = 255.toByte()
+            if (x > 0) source[y * side + x - 1] = 96
+        }
+        source[0] = 127
+        source[source.lastIndex] = 24
+        val shape = requireNotNull(GeneratedArtworkShape.fromAlpha(source, side, side))
+        for (percent in 0..100) {
+            assertArrayEquals(source, shape.roundedAlpha(percent / 200f))
+        }
+    }
+
+    @Test fun preRoundedBarsCanBecomeRounderWithoutMovingTheirEdges() {
+        val source = ByteArray(100 * 80)
+        for (top in listOf(0, 56)) for (row in 0 until 24) {
+            val start = (top + row) * 100
+            val inset = maxOf(0, 2 - minOf(row, 23 - row))
+            source.fill(255.toByte(), start + inset, start + 100 - inset)
+        }
+        val shape = requireNotNull(GeneratedArtworkShape.fromAlpha(source, 100, 80))
+        val half = shape.roundedAlpha(0.25f)
+        val full = shape.roundedAlpha(0.5f)
+        assertTrue((half[3].toInt() and 255) > (full[3].toInt() and 255))
+        for (x in listOf(0, 99)) for (y in listOf(12, 68)) {
+            assertEquals(255, full[y * 100 + x].toInt() and 255)
+        }
+    }
+
+    @Test fun faintShadowDoesNotTurnSeparateMarksIntoASolidTile() {
+        val source = ByteArray(80 * 80) { 6 }
+        for (i in 0 until 80) source[i * 80 + i] = 255.toByte()
+        val shape = requireNotNull(GeneratedArtworkShape.fromAlpha(source, 80, 80))
+        assertArrayEquals(source, shape.roundedAlpha(0.5f))
+    }
+
+    @Test fun roundingAFrameKeepsItsSidesConnectedAndItsCenterTransparent() {
+        val source = rectangle(100, 100, 10, 10, 90, 90)
+        for (y in 18 until 82) source.fill(0, y * 100 + 18, y * 100 + 82)
+        val rounded = requireNotNull(GeneratedArtworkShape.fromAlpha(source, 100, 100)).roundedAlpha(0.5f)
+        assertEquals(0, rounded[10 * 100 + 10].toInt())
+        for (i in 14..85) for (edge in listOf(14, 85)) {
+            assertEquals(255, rounded[edge * 100 + i].toInt() and 255)
+            assertEquals(255, rounded[i * 100 + edge].toInt() and 255)
+        }
+        for (y in 18 until 82) for (x in 18 until 82) assertEquals(0, rounded[y * 100 + x].toInt())
+    }
+
     @Test fun roundedArtworkStillFitsOuterPlateAtAllBorderValues() {
         val source = rectangle(100, 100, 10, 10, 90, 90)
         val shape = requireNotNull(GeneratedArtworkShape.fromAlpha(source, 100, 100))

@@ -20,7 +20,6 @@ data class UiSettings(
     val navigationBadge: Boolean = true,
     val predictiveBack: Boolean = true,
     val swipeDismiss: Boolean = true,
-    val pagerGestureMode: Int = 1,
     val pageScale: Float = 1f,
 ) {
     // These manager features are always enabled, including for older installs.
@@ -46,6 +45,7 @@ object UiPreferences {
             .remove("blur")
             .remove("floating_bar")
             .remove("glass_bar")
+            .remove("pager_gesture")
             .apply()
         mutableState.value = UiSettings(
             themeMode = prefs.getInt("theme_mode", 0).coerceIn(0, 2),
@@ -55,7 +55,6 @@ object UiPreferences {
             navigationBadge = prefs.getBoolean("navigation_badge", true),
             predictiveBack = prefs.getBoolean("predictive_back", true),
             swipeDismiss = prefs.getBoolean("swipe_dismiss", true),
-            pagerGestureMode = prefs.getInt("pager_gesture", 1).coerceIn(0, 2),
             pageScale = prefs.getFloat("page_scale", 1f).coerceIn(0.8f, 1.1f),
         )
     }
@@ -71,12 +70,10 @@ object UiPreferences {
             putBoolean("navigation_badge", value.navigationBadge)
             putBoolean("predictive_back", value.predictiveBack)
             putBoolean("swipe_dismiss", value.swipeDismiss)
-            putInt("pager_gesture", value.pagerGestureMode.coerceIn(0, 2))
             putFloat("page_scale", value.pageScale.coerceIn(0.8f, 1.1f))
         }?.apply()
         mutableState.value = value.copy(
             themeMode = value.themeMode.coerceIn(0, 2),
-            pagerGestureMode = value.pagerGestureMode.coerceIn(0, 2),
             pageScale = value.pageScale.coerceIn(0.8f, 1.1f),
         )
     }

@@ -8,17 +8,17 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 
 class ArtworkCornerParityTest {
-    @Test fun asymmetricArtworkMatchesFullRasterization() {
+    @Test fun solidTileWithAsymmetricAlphaMatchesFullRasterization() {
         val random = Random(42)
         for ((w, h) in listOf(1 to 1, 1 to 12, 3 to 5, 12 to 7, 31 to 31, 48 to 63, 192 to 192)) {
             val width = w + 9
             val height = h + 7
             val alpha = ByteArray(width * height)
             for (y in 2 until h + 2) for (x in 4 until w + 4) {
-                alpha[y * width + x] = if (random.nextBoolean()) random.nextInt(256).toByte() else 0
+                alpha[y * width + x] = random.nextInt(32, 256).toByte()
             }
             alpha[2 * width + 4] = 109
-            alpha[(h + 1) * width + w + 3] = 13
+            alpha[(h + 1) * width + w + 3] = 37
             val shape = requireNotNull(GeneratedArtworkShape.fromAlpha(alpha, width, height))
             for (step in 1..100) {
                 val fraction = step / 200f

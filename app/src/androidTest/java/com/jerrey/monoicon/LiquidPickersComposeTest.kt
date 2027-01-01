@@ -1,6 +1,7 @@
 package com.jerrey.monoicon
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -32,10 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.ui.liquid.LiquidAccessibility
 import com.jerrey.monoicon.ui.liquid.LiquidDialog
 import com.jerrey.monoicon.ui.liquid.LiquidDropdownPreference
+import com.jerrey.monoicon.ui.liquid.LiquidOptionsPopup
 import com.jerrey.monoicon.ui.liquid.LiquidOverlayHost
 import com.jerrey.monoicon.ui.liquid.LiquidSegmentedPicker
 import com.jerrey.monoicon.ui.liquid.LiquidTextButton
 import com.jerrey.monoicon.ui.liquid.LocalLiquidAccessibility
+import com.jerrey.monoicon.ui.liquid.MenuMotion
+import com.jerrey.monoicon.ui.liquid.MenuPose
+import com.jerrey.monoicon.ui.liquid.menuTrigger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -113,6 +119,62 @@ class LiquidPickersComposeTest {
             .performSemanticsAction(SemanticsActions.Dismiss) { assertTrue(it()) }
         rule.onNodeWithText("Dark").assertDoesNotExist()
         rule.onNodeWithTag("appearance").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+    }
+
+    @Test
+    fun reopeningDuringTheReturnKeepsTheGlassAndRestoresTheTriggerAfterDismissal() {
+        var open by mutableStateOf(true)
+        val menu = MenuMotion()
+        show {
+            CompositionLocalProvider(
+                LocalLiquidAccessibility provides LiquidAccessibility(reduceMotion = false, reduceTransparency = true),
+            ) {
+                LiquidOverlayHost {
+                    Box {
+                        Box(Modifier.size(48.dp).menuTrigger(menu))
+                        LiquidOptionsPopup(
+                            show = open,
+                            motion = menu,
+                            items = listOf("First", "Second"),
+                            onSelectedIndexChange = { error("No option was selected") },
+                            onDismissRequest = { open = false },
+                        )
+                    }
+                }
+            }
+        }
+        rule.runOnIdle { assertEquals(MenuPose.Open, menu.pose) }
+        rule.mainClock.autoAdvance = false
+        try {
+            fun setOpen(value: Boolean) = rule.runOnIdle {
+                open = value
+                Snapshot.sendApplyNotifications()
+            }
+            setOpen(false)
+            // A host may schedule the first animation frame after layout.
+            // Pause on the actual hand-off instead of assuming its start time.
+            val samples = mutableListOf<Float>()
+            for (i in 1..48) {
+                rule.mainClock.advanceTimeByFrame()
+                samples += rule.runOnIdle { menu.pose.glassAlpha }
+                if (samples.last() < 0.85f) break
+            }
+            val returning = samples.last()
+            assertTrue("Return opacity samples $samples", returning in 0.2f..0.85f)
+            setOpen(true)
+            rule.mainClock.advanceTimeByFrame()
+            // One more 16 ms frame of the 215 ms fade may run before recomposition.
+            rule.runOnIdle { assertEquals(returning, menu.pose.glassAlpha, 0.09f) }
+            rule.mainClock.advanceTimeBy(600)
+            rule.runOnIdle { assertEquals(MenuPose.Open, menu.pose) }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.onNodeWithText("Second").assertExists()
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .performSemanticsAction(SemanticsActions.Dismiss) { assertTrue(it()) }
+        rule.onNodeWithText("Second").assertDoesNotExist()
+        rule.runOnIdle { assertEquals(MenuPose.Closed, menu.pose) }
     }
 
     @Test

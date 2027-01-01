@@ -10,8 +10,10 @@ import android.graphics.drawable.VectorDrawable
 import com.jerrey.monoicon.cache.MonochromeCache
 import com.jerrey.monoicon.color.IconDrawableCache
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.image.DrawableConverter
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logw
@@ -24,6 +26,7 @@ class AospMonochromeMaskStrategy(
     /** Offline rendering supplies the raw drawable and the actual destination resolution. */
     private val apkRenderSize: Int? = null,
     private val resourceContext: Context? = null,
+    private val artwork: IconArtwork? = null,
 ) : MaskStrategy {
 
     private data class SourceMask(
@@ -52,22 +55,44 @@ class AospMonochromeMaskStrategy(
             ConfigManager.getEffectiveIconStyle(identity) else null
         val borderRatio = generatedBorderRatio ?: checkNotNull(preferences).generatedBorderRatio
         val chain = sourceChain ?: checkNotNull(preferences).sourceChain
+        val choice = artwork ?: preferences?.artwork
 
         // HyperOS may already have themed the display drawable. Prefer the captured APK
         // layers because another profile can overwrite the component-only cache entry.
         val rawCached = when {
             captured -> d
             apkRenderSize == null && identity != null -> IconDrawableCache.get(identity)
+                ?: if (choice == IconArtwork.APK) loadUncapturedApk(identity) else null
             else -> null
         }
         val preferred = rawCached ?: d
-        val rawUsed = rawCached != null && rawCached !== d
         val size = apkRenderSize ?: preferred?.let {
             runCatching { aospTargetSize(it, d ?: it) }.getOrNull()
         } ?: 192
-        val resolved = chain.enabledInOrder.firstNotNullOfOrNull { source ->
+        // An explicit choice temporarily takes precedence over authored masks. Preserve the
+        // user's whole chain for automatic mode and for missing or unusable artwork.
+        fun stockMask(): SourceMask? {
+            val original = identity?.let(HyperOsIconArtwork::load) ?: return null
+            val drawable = BitmapDrawable((resourceContext ?: processContext)?.resources, original)
+            val stockSize = if (size < 16) original.width else minOf(size, 512)
+            val mask = generatedMask(drawable, drawable, stockSize, rawCached = true) ?: return null
+            val source = if (mask.source == MaskStrategy.SOURCE_SEPARATED) MaskStrategy.SOURCE_HYPER_OS
+                else MaskStrategy.SOURCE_HYPER_OS_LEGACY
+            return mask.copy(source = source)
+        }
+        val chosenMask = choice?.let { selected ->
+            runCatching {
+                when (selected) {
+                    IconArtwork.APK -> preferred?.let { generatedMask(it, it, size, rawCached = true) }
+                    IconArtwork.HYPER_OS -> stockMask()
+                }
+            }.onFailure { logw(TAG, "icon=$identity artwork=$selected failed, trying automatic sources", it) }
+                .getOrNull()
+        }
+        val resolved = chosenMask ?: chain.enabledInOrder.firstNotNullOfOrNull { source ->
             runCatching {
                 when (source) {
+                    IconSource.HYPER_OS -> if (choice == IconArtwork.HYPER_OS) null else stockMask()
                     IconSource.NATIVE -> preferred?.let { nativeMask(it, size) }
                     IconSource.PERFECT_ICONS -> perfectMask(identity, packageDefault, size)
                     IconSource.LAWNICONS -> lawniconsMask(identity, size)
@@ -87,14 +112,15 @@ class AospMonochromeMaskStrategy(
         }
 
         val (mask, source, keyBitmap, tonal) = resolved
-        logd(TAG) { "[AospMask] source=$source raw=$rawUsed identity=$identity" }
+        val rawUsed = rawCached != null && rawCached !== d && MaskStrategy.iconSource(source) != IconSource.HYPER_OS
+        logd(TAG) { "[AospMask] source=$source raw=$rawUsed identity=$identity artwork=$choice selected=${chosenMask != null}" }
         // Offline PNGs already have a versioned package cache. Reuse the actual mask just
         // computed, even when an updated APK matches the launcher's sampled bitmap fingerprint.
         // Captured requests already have a profile/configuration-aware recipe cache.
         // Avoid fingerprinting and retaining a second copy after doing all the work.
         if (captured || apkRenderSize != null) return GenerateResult(mask, source, rawUsed, cacheHit = false, tonal = tonal)
         val cacheKey = MonochromeCache.shared.buildKey(
-            "generated_v7_visible_plate_${borderRatio.toBits()}_$themeId", contextStr, identity, keyBitmap, source)
+            "generated_v10_perfect_${borderRatio.toBits()}_${choice?.id.orEmpty()}_$themeId", contextStr, identity, keyBitmap, source)
         if (cacheKey != null) {
             val cached = MonochromeCache.shared.get(cacheKey)
             if (cached != null) {
@@ -105,9 +131,14 @@ class AospMonochromeMaskStrategy(
         return GenerateResult(mask, source, rawUsed, cacheHit = false, tonal = tonal)
     }
 
-    /**
-     * Closest available equivalent to AOSP's BaseIconFactory.iconBitmapSize.
-     */
+    /** A folder or recent task can be drawn before the first launcher capture. */
+    private fun loadUncapturedApk(identity: String): Drawable? {
+        val pm = (resourceContext ?: processContext)?.packageManager ?: return null
+        return runCatching { ApkIconArtwork.load(pm, identity) }.getOrNull()
+            ?.also { IconDrawableCache.put(identity, it) }
+    }
+
+    /** Closest available equivalent to AOSP's BaseIconFactory.iconBitmapSize. */
     private fun aospTargetSize(source: Drawable, display: Drawable): Int {
         val bitmap = (source as? BitmapDrawable)?.bitmap
         if (bitmap != null && !bitmap.isRecycled) {
@@ -151,6 +182,19 @@ class AospMonochromeMaskStrategy(
                     usableMask(bitmap, source)
                 }
             } else if (apkRenderSize != null || rawCached || display is BitmapDrawable || display is VectorDrawable) {
+                // Work at the original resolution, before the legacy wrapper scales
+                // the whole square down and smears the edges of a small motif.
+                val separated = if (preferred is BitmapDrawable) {
+                    SeparatedArtwork.fromBitmap(preferred.bitmap, minOf(size, 512))
+                } else if (preferred.intrinsicWidth == preferred.intrinsicHeight) {
+                    val side = size.coerceIn(16, 512)
+                    AospMonochromeFactory.renderLayer(preferred, side)?.let { raster ->
+                        try { SeparatedArtwork.fromBitmap(raster, side) } finally { raster.recycle() }
+                    }
+                } else null
+                if (separated != null) {
+                    usableMask(separated, MaskStrategy.SOURCE_SEPARATED)?.let { return it }
+                }
                 val wrapped = DrawableConverter.wrapAospLegacyIcon(preferred, size)
                 wrapped?.let { AospMonochromeFactory.wrap(it, size) }?.let { mask ->
                     usableMask(mask, MaskStrategy.SOURCE_AOSP_LEGACY, keyBitmap = (preferred as? BitmapDrawable)?.bitmap ?: mask)
@@ -187,6 +231,7 @@ class AospMonochromeMaskStrategy(
 
         internal fun initialize(context: Context) {
             processContext = context.applicationContext ?: context
+            IconSourceGroups.initialize(context)
         }
 
         private const val TAG = "MonoIcon.AospMask"

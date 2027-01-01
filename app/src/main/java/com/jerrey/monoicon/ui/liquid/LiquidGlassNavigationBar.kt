@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -107,6 +107,9 @@ import kotlin.math.sign
 import kotlin.math.sin
 
 val LocalFloatingBottomBarTabScale = staticCompositionLocalOf { { 1f } }
+
+private val BarPadding = 4.dp
+private val MinTabWidth = 76.dp
 
 private val iosIndicatorSpecular: Highlight = Highlight(
     width = 1.dp,
@@ -235,6 +238,7 @@ fun FloatingBottomBar(
 
     val tabsBackdrop = rememberLayerBackdrop()
     val density = LocalDensity.current
+    val barPaddingPx = with(density) { BarPadding.roundToPx() }
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
 
@@ -259,9 +263,8 @@ fun FloatingBottomBar(
 
     fun indexAt(positionX: Float): Int {
         if (tabWidthPx == 0f) return currentIndex
-        val horizontalPaddingPx = with(density) { 4.dp.toPx() }
         val logicalX = if (isLtr) positionX else totalWidthPx - positionX
-        return ((logicalX - horizontalPaddingPx) / tabWidthPx)
+        return ((logicalX - barPaddingPx) / tabWidthPx)
             .toInt()
             .coerceIn(0, tabsCount - 1)
     }
@@ -327,15 +330,13 @@ fun FloatingBottomBar(
         dampedDragAnimation.animateToValue(index.toFloat())
     }
 
-    val interactiveHighlight = remember(animationScope, tabWidthPx, dampedDragAnimation) {
+    val interactiveHighlight = if (!isBlurEnabled) null else remember(animationScope, dampedDragAnimation) {
         InteractiveHighlight(
             animationScope = animationScope,
             position = { size, _ ->
-                Offset(
-                    if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
-                    else size.width - (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset,
-                    size.height / 2f
-                )
+                // Both rows already translate with the panel. Keep the spot in local coordinates.
+                val center = barPaddingPx + (dampedDragAnimation.value + 0.5f) * tabWidthPx
+                Offset(if (isLtr) center else size.width - center, size.height / 2f)
             }
         )
     }
@@ -345,14 +346,14 @@ fun FloatingBottomBar(
     val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
 
     Box(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.width(IntrinsicSize.Min),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
             Modifier
                 .onGloballyPositioned { coords ->
                     totalWidthPx = coords.size.width.toFloat()
-                    val contentWidthPx = totalWidthPx - 2 * with(density) { 4.dp.roundToPx() }
+                    val contentWidthPx = totalWidthPx - 2 * barPaddingPx
                     tabWidthPx = (contentWidthPx / tabsCount).coerceAtLeast(0f)
                 }
                 .selectableGroup()
@@ -376,13 +377,13 @@ fun FloatingBottomBar(
                     }
                 )
                 .then(
-                    if (isBlurEnabled) {
+                    if (interactiveHighlight != null) {
                         interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier)
                     } else Modifier
                 )
                 .then(dampedDragAnimation.modifier)
                 .height(64.dp)
-                .padding(4.dp),
+                .padding(BarPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CompositionLocalProvider(LocalContentColor provides tabContentColor) {
@@ -390,7 +391,7 @@ fun FloatingBottomBar(
             }
         }
 
-        if (isBlurEnabled) {
+        if (interactiveHighlight != null) {
             CompositionLocalProvider(
                 LocalFloatingBottomBarTabScale provides {
                     lerp(1f, 1.16f, dampedDragAnimation.pressProgress)
@@ -406,7 +407,7 @@ fun FloatingBottomBar(
                         .liquidGlass(shape = pillShape, backdrop = backdrop, profile = LiquidProfile.Pill)
                         .then(interactiveHighlight.modifier)
                         .height(56.dp)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = BarPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     content = { content(::activateTab) }
                 )
@@ -418,7 +419,7 @@ fun FloatingBottomBar(
             if (isBlurEnabled) {
                 Box(
                     Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = BarPadding)
                         .graphicsLayer {
                             val progressOffset = dampedDragAnimation.value * tabWidthPx
                             translationX = if (isLtr) progressOffset + panelOffset else -progressOffset + panelOffset
@@ -465,7 +466,7 @@ fun FloatingBottomBar(
             } else {
                 Box(
                     Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = BarPadding)
                         .graphicsLayer {
                             val progressOffset = dampedDragAnimation.value * tabWidthPx
                             translationX = if (isLtr) progressOffset + panelOffset else -progressOffset + panelOffset
@@ -481,7 +482,7 @@ fun FloatingBottomBar(
                             Modifier
                                 .clearAndSetSemantics {}
                                 .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                                .requiredWidth(with(density) { (totalWidthPx - 8.dp.toPx()).toDp() })
+                                .requiredWidth(with(density) { (totalWidthPx - 2 * barPaddingPx).toDp() })
                                 .height(56.dp)
                                 .graphicsLayer {
                                     val progressOffset = dampedDragAnimation.value * tabWidthPx
@@ -522,17 +523,27 @@ fun LiquidGlassNavigationBar(
     badges: Map<Int, Int> = emptyMap(),
     compactLabel: (Int) -> String = { items[it].label },
 ) {
-    BoxWithConstraints(modifier.widthIn(max = 440.dp).fillMaxWidth()) {
+    if (items.isEmpty()) return
+    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomCenter) {
         val measurer = rememberTextMeasurer()
         val style = MiuixTheme.textStyles.main.copy(fontSize = 11.sp)
-        // Both the resting and refracted layers must switch labels together.
-        val available = with(LocalDensity.current) {
-            (constraints.maxWidth - 8.dp.roundToPx()) / items.size - 8.dp.roundToPx()
+        val density = LocalDensity.current
+        val contentWidth = constraints.maxWidth - 2 * with(density) { BarPadding.roundToPx() }
+        // Give back KernelSU's outer margins first when split-screen space is tight.
+        val marginPx = with(density) {
+            val minimumTouchWidth = items.size * 48.dp.roundToPx()
+            ((contentWidth - minimumTouchWidth) / 2).coerceIn(0, 28.dp.roundToPx())
+        }
+        // The screen can be wider than the intrinsic bar. Leave room for the curved
+        // ends of the indicator when choosing labels for both copies of the row.
+        val available = with(density) {
+            minOf(MinTabWidth.roundToPx(), (contentWidth - 2 * marginPx) / items.size) - 12.dp.roundToPx()
         }
         val compact = remember(items, available, measurer, style) {
             items.any { measurer.measure(it.label, style, softWrap = false).size.width > available }
         }
         FloatingBottomBar(
+            modifier = Modifier.padding(horizontal = with(density) { marginPx.toDp() }),
             selectedIndex = selectedIndex,
             onSelected = onItemClick,
             backdrop = backdrop,
@@ -543,7 +554,8 @@ fun LiquidGlassNavigationBar(
                 FloatingBottomBarItem(
                     selected = selectedIndex == index,
                     onClick = { activateTab(index) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    // Equal weighted tabs use KernelSU's intrinsic width and shrink on narrow screens.
+                    modifier = Modifier.defaultMinSize(minWidth = MinTabWidth),
                 ) {
                     val count = badges[index]
                     if (count != null) {
@@ -560,6 +572,7 @@ fun LiquidGlassNavigationBar(
                         text = if (compact) compactLabel(index) else item.label,
                         // Announce the full destination once, including in compact mode.
                         modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(item.label) },
+                        style = style,
                         autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 1.sp),
                         lineHeight = 14.sp,
                         maxLines = 1,

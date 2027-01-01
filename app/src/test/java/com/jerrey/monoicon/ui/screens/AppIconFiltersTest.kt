@@ -1,6 +1,8 @@
 package com.jerrey.monoicon.ui.screens
 
 import com.jerrey.monoicon.config.AppIconOverrides
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import kotlinx.coroutines.CancellationException
@@ -17,9 +19,14 @@ class AppIconFiltersTest {
 
     @Test
     fun artworkFieldsDistinguishExplicitZeroAndFalseFromInheritance() {
-        val explicit = AppIconOverrides(generatedArtworkRoundnessPercent = 0, generatedArtworkFollowIconRoundness = false)
+        val explicit = AppIconOverrides(generatedArtworkRoundnessPercent = 0, generatedArtworkFollowIconRoundness = false,
+            artworkCutout = false)
         for (filter in OverrideFilter.entries) {
-            for (filters in listOf(AppIconFilters(artworkRoundness = filter), AppIconFilters(artworkFollowRoundness = filter))) {
+            val targetOnly = AppIconOverrides(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND)
+            assertEquals(filter != OverrideFilter.DEFAULT, AppIconFilters(artworkCutout = filter).matches(app, targetOnly, ""))
+            for (filters in listOf(AppIconFilters(artworkRoundness = filter), AppIconFilters(artworkFollowRoundness = filter),
+                AppIconFilters(artworkCutout = filter))) {
+                assertEquals(filter != OverrideFilter.ALL, filters.needsOverrides)
                 assertEquals(filter != OverrideFilter.CUSTOM, filters.matches(app, AppIconOverrides(), ""))
                 assertEquals(filter != OverrideFilter.DEFAULT, filters.matches(app, explicit, ""))
             }
@@ -90,14 +97,31 @@ class AppIconFiltersTest {
     }
 
     @Test
+    fun hyperOsArtworkFilterUsesAvailabilityRegardlessOfTheSelectedArtwork() = runBlocking {
+        val dual = app.copy(packageName = "com.example.dual", hasHyperOsArtwork = true)
+        val apps = listOf(app, dual)
+        val filter = AppIconFilters(hyperOsArtwork = ResourceFilter.AVAILABLE)
+        assertEquals(1, filter.activeCount)
+        assertFalse(filter.needsOverrides)
+        assertEquals(listOf(dual), filter.filterApps(apps, emptyMap(), ""))
+        assertEquals(listOf(app), filter.copy(hyperOsArtwork = ResourceFilter.UNAVAILABLE)
+            .filterApps(apps, emptyMap(), ""))
+        assertSame(apps, filter.copy(hyperOsArtwork = ResourceFilter.ALL).filterApps(apps, emptyMap(), ""))
+        assertTrue(filter.matches(dual, AppIconOverrides(artwork = IconArtwork.APK), ""))
+        assertFalse(filter.matches(app, AppIconOverrides(artwork = IconArtwork.HYPER_OS), ""))
+    }
+
+    @Test
     fun settingsAndResourceFiltersIntersectInsteadOfReplacingEachOther() {
         val filters = AppIconFilters(sourcePriority = OverrideFilter.CUSTOM, roundness = OverrideFilter.DEFAULT,
             size = OverrideFilter.CUSTOM, border = OverrideFilter.DEFAULT,
+            hyperOsArtwork = ResourceFilter.UNAVAILABLE,
             native = ResourceFilter.AVAILABLE, lawnicons = ResourceFilter.UNAVAILABLE,
             perfectIcons = ResourceFilter.UNAVAILABLE)
         val value = AppIconOverrides(sourceChain = IconSourceChain(enabled = emptySet()), sizePercent = 35)
-        assertEquals(7, filters.activeCount)
+        assertEquals(8, filters.activeCount)
         assertTrue(filters.matches(app, value, "相机"))
+        assertFalse(filters.matches(app.copy(hasHyperOsArtwork = true), value, "相机"))
         assertFalse(filters.matches(app.copy(hasLawnicons = true), value, ""))
         assertFalse(filters.matches(app.copy(hasNativeMonochrome = false), value, ""))
         assertFalse(filters.matches(app.copy(hasPerfectIcons = true), value, ""))

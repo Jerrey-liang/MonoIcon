@@ -10,53 +10,809 @@
     "rsvg": "2.63.2"
   },
   "assets": {
+    "_0h_h1": {
+      "svgSha256": "3f628148253701bef2b1d54a24517dc5889cf8b19c6d8247f618f0f08acdc80d",
+      "pngSha256": "0ddd1bf5d9da75d3bfadb0d15807ef8e9f205b239a18ae6e3019529980597abd"
+    },
+    "_100_plus_offline_games": {
+      "svgSha256": "e39642277f2ac0dad9aca715c1b5bbbc8f74ff8c9882d4ecf570e7c5f5334582",
+      "pngSha256": "bf8c90e96fb0c68b5435fb607fdd44d766fa65f97bd930e4b9a57837af4a0a7b"
+    },
+    "_1010_klooni": {
+      "svgSha256": "0fee03a6002b440cf701deadf3b2d99818af6e5d626249bbb92c1e7fc0ee458a",
+      "pngSha256": "fe66f1a22ac03a2f2eb94e76eb56cdf52e3ff828c6d35c8a5dc510b97be7e207"
+    },
+    "_1_2_3_4_player_games": {
+      "svgSha256": "026ef97b3345d2bacb1af7dcefb97b3dd9ed63ec2e150e9f3c714254c05e0ff9",
+      "pngSha256": "e1bfbbd2d60bb8678d3fe128bbcee35594a45ed478d0cc17a84bc09fb0ea6385"
+    },
+    "_1v1_lol": {
+      "svgSha256": "b0478734687a5696716bd3e76351f5c993bac37891fbe247dbd61ec950aacc0e",
+      "pngSha256": "5b55897de42244a4aa35a933b9f3a07085b5179faada3747c85d6d48ac86a86b"
+    },
+    "_2048": {
+      "svgSha256": "4661ce09ac077e51697c4bf30f5c9569e8329f2994433c84386f298b80b65a1a",
+      "pngSha256": "6c704ddc39e4f0be4901f82f62b62ce57f7a52b8d35aae87638b39062bc6e521"
+    },
+    "_2248": {
+      "svgSha256": "016305f76010aed523b24e5a59c966dbf1eb46e56abef63f13cd28d4ec16d56f",
+      "pngSha256": "767ee9ca7c114ed640215c81da342890b8452d86c73648e894d951b1666d2859"
+    },
+    "_2_3_4_player_mini_games": {
+      "svgSha256": "276d159df7fc94750882f007fef23cdd28b84c53cb5161b204506e79f7650b17",
+      "pngSha256": "c8f4ec0160d33918dd0ca24836c82cf0a26d21de9f30ad12ed2772171392944e"
+    },
+    "_2_player_games_the_challenge": {
+      "svgSha256": "6f76f478bd61e422921c6a066cdf9fdd1daa8267e035148f768138a6a2114a7e",
+      "pngSha256": "8da28435509408807f51ab74c053fd8d90a173f717c8bffee15fa19dfd54d96b"
+    },
+    "_4_fotos_1_palabra": {
+      "svgSha256": "bd915b7ef4a851647803ea8b1b4526a13b99a31144877a131a23955a13e6c0e2",
+      "pngSha256": "d6a1ba0b4c663d5f62bddc38005362c94c9af1d5cecb9fa6a7d2b0fda4b99dad"
+    },
+    "_4_is_10": {
+      "svgSha256": "160ddfb78dff48b675d8c7f21a61d614209ea6e471498ebac2caf5a43bc0fdb7",
+      "pngSha256": "13716a970ea02a1629a061dbe2bd190b49e444c4750f8f3dafee53dec9f24672"
+    },
+    "_4_pics_1_word": {
+      "svgSha256": "cb879b2aedb05b4fcc8c9580468a0b82ece91a0136e2380d4ffb60d7a04d8df9",
+      "pngSha256": "629dfffe91f9a2e48b39e35443dc5427891c466ad91d63b579e57c1e73bdbce0"
+    },
+    "_50_tiny_room_escape": {
+      "svgSha256": "069128169ac621451130d4e4a64245d3cc4e30750389271018c29015a08d5916",
+      "pngSha256": "58cbcdba9f386cad813e31afa6a1756721aee1e168394c5d037e4c9181cc0195"
+    },
+    "_8_ball_pool": {
+      "svgSha256": "889a364de6b3f2b4322fc79499d4d7f679dc7fe99c9f9dc68901ad47b1c4d37b",
+      "pngSha256": "da6128863c043542c9d78233f37ff7dc624ccab5012d0d4d654c2a720eb5195c"
+    },
+    "a_dance_of_fire_and_ice": {
+      "svgSha256": "a8e2edff9f89141447e52bff97285e6f7c47697587649cac81d1b7fb2abc2c7f",
+      "pngSha256": "374a82974c8c4051aa8f51d62ca754098e347be57b75a77e4cf500fcd27c363f"
+    },
+    "ace_racer": {
+      "svgSha256": "081235a8783fa3d109cbe6a0c85b924dce141a3bc29f91c421457cfc6d98de8e",
+      "pngSha256": "d1632d8bb6b1256672c0dadea6b8fbf3e0f027e60783ffd5c879b9b9bcbef03c"
+    },
+    "adventure_capitalist": {
+      "svgSha256": "0d553676d7f23d602382a59417131ad499e0386ca4b4f4d97417c54653dcb94c",
+      "pngSha256": "8fc2901e7bf1073e90291b86f7164399ef434d68d1994f4317aa53691366b295"
+    },
+    "afk_arena": {
+      "svgSha256": "109774c6f8cc95a1e8c6a8ce1bc9221c5b802c7f635c29d4ede8ad2538e30f7a",
+      "pngSha256": "2cc56cfd9bc8afb9eb312d3e2aaed29d855f81ad162c4cc8dff692e4f38d2336"
+    },
+    "after_inc": {
+      "svgSha256": "a33b9b94d3c65ab8b0794fe5595249b14f0f1cef1d0e7530fe961a8b8dd70258",
+      "pngSha256": "585c5a498c7325a91e1636ad891dc6e59e276e46ab5d9a48d32150362ee60924"
+    },
+    "agar_io": {
+      "svgSha256": "e4d97a4be3d87438a7d680b834a6af35d4406d62680f354fea6a42d34362116c",
+      "pngSha256": "aa00782e267aea4dc35c61788dea3ac15ca07cd90583609c648a94d9291cc58e"
+    },
+    "ai_dungeon": {
+      "svgSha256": "47cc4a4dbaf18401040bb5ef197e13dd113c44473eb0b9a4c2939c816616d883",
+      "pngSha256": "7bb5421ae4439042265f99b978d84995b74d9246dc95c22c99842e0913ac6627"
+    },
+    "air_hockey_challenge": {
+      "svgSha256": "46e9effcb39e08fde214b833478931a582bfaa15ec54b0f7627623c0d1ed9c1a",
+      "pngSha256": "60b7314b13dd03dc2fb82c816075d0394062c833480455c414f3591463874261"
+    },
+    "akinator": {
+      "svgSha256": "8d64be3b924c1ee6311376cf6478fa5298df218e4672c44b9484acbb1c687d13",
+      "pngSha256": "edb544365e417aba0ef17c76c1ec099121c4e2a4b8254ca857d22d844dd66e4a"
+    },
+    "albion": {
+      "svgSha256": "bbde0706e7e483ecdb2bf217f66d77774e9b9f8bd1413ffd41aaf6d8fdbec4c7",
+      "pngSha256": "b7ec4625894ef3e73f3da2c311b483fcc0e6f785a618e4363f3503b1f68cea92"
+    },
+    "alien_invasion": {
+      "svgSha256": "ba1ab7e5c2654acb1e0cc901689f3d76f9471d7db5a085ce44f8089d914b7441",
+      "pngSha256": "12c05101c513a95a8433a710fa1835c2a82dc6589c9e030e30494300a17e6634"
+    },
     "alipay": {
       "svgSha256": "98d7f6d4d10bad2f884a6e6796924348f961078a8f743edd4cc81a8ab5282c09",
       "pngSha256": "6dbf0edba1719c673e923e308068c4eba0e445c39c7ce2cbe498377c3c15fcf8"
+    },
+    "altos_adventure": {
+      "svgSha256": "41e675f125d8dad71cc49929909b7028e3885bab69ccc2d4f88279aac719263c",
+      "pngSha256": "05ab5a7e73f7f74e1bf495b9940dd7bf9023594328ef019f05740820332b6c63"
+    },
+    "altos_odyssey": {
+      "svgSha256": "6af8e1c35b799605ca792500236ccb29a756cb24d8d4e93507e3983a27bedf37",
+      "pngSha256": "8e19ca1fef2928a6e7c85e156a63ed214dc8c73ecaf88186bac4b94046495db3"
     },
     "amap": {
       "svgSha256": "36a2c08c468ce3bd99ef191a3aaa1f5d4385b5a189b49ae26dd8233c552e0562",
       "pngSha256": "ca16ff5af354715586986bc45b4b75354f9c0b78615c9dfd03ee5168f338b698"
     },
+    "amaze": {
+      "svgSha256": "b3368e800048b64cd9492d74111bd44c0892a85ae5774b45a3ca321e2a9c7764",
+      "pngSha256": "6605dcf2dc88422ba35fee578aa0b212e6e7d213e7725e055aa734fdeed5b325"
+    },
+    "among_us": {
+      "svgSha256": "2f4ff4dec8166fb3b254c930136ee45e2265e06829c0d6171e5dad621dcc3961",
+      "pngSha256": "d622cb1e309f911225ea9308e5a69813db21bdbd581d6348ab2c89085bd0d94d"
+    },
+    "angry_birds_2": {
+      "svgSha256": "fc5d7dda78f07a8df7f4c184a5ffaae15014be59cb74e89066e3cb36d7266070",
+      "pngSha256": "4c800f7f29fb9b7b79d4146edc68babe166b4ec849f8d82e5ae6725ff883c053"
+    },
+    "angry_birds_journey": {
+      "svgSha256": "b3cc5c15f84f3b4da502b1ef48fb529d986fa6fc065534b0199c988b6bd1a0bc",
+      "pngSha256": "47ab230602df69770bb925e547edc1a4f4683cf392b9e067ea64ea64e737ab4c"
+    },
+    "animal_crossing": {
+      "svgSha256": "13ebf3a426f450cbdfcef60ee1bde374b56799da2a29c4baf47b17286621c686",
+      "pngSha256": "3332862d050934cc1347635cbcc4d947d84ff8280d1f947bb8b71c99c911a630"
+    },
+    "animal_crossing_pocket_camp_complete": {
+      "svgSha256": "7b1cebfe5fa7ca743c15d7438cea145ae15dd270eb99416a6b035899881bac54",
+      "pngSha256": "4e81a1525d2f21f171f63e8f38f15b429f75cd3f94ba9fcdc2e9c986cb2bf0f4"
+    },
+    "another_life": {
+      "svgSha256": "3e7393ede04daac548c7bdd98ac55341c4c63d769dfdc20c6e86a39fd5e3914f",
+      "pngSha256": "be1bfb6b8af15f645d956325dcfd31980b429205b6a853c358931919d86b92ba"
+    },
+    "antimine": {
+      "svgSha256": "32db4ad7fba34c28ff29a2a8f4a1c43c190f413ce2e4d3dda472c0054def3939",
+      "pngSha256": "36a1534bb0b39c7e741dcdb2f3365f9a6107d4016ff56dabb2309c09530b4fda"
+    },
+    "antistress": {
+      "svgSha256": "09cf5f6c5689ced50f49cf19378fb0f8a003822581e41191ff65656d95856d61",
+      "pngSha256": "da6bb40611c483f41c3f0d273d9d76f92b7d2833243abc1633b6d72436b5304e"
+    },
+    "antiyoy_online": {
+      "svgSha256": "886ef2e34e3b23df2ff8566091b569334b620043df1d19311e9234b756bdfe24",
+      "pngSha256": "46b2ee4fea2d9405738ef781eb8faa1a24d232d4619ba050c4bb4eb1375b462e"
+    },
+    "apex_legends": {
+      "svgSha256": "230c79a16aabd67f8803984028954b6a8ded6a7af9d68462598a8fdbbbc403cb",
+      "pngSha256": "50675ba26ebb5b62d89660de586fc2c8a7556e95fa5b78ffdfcca8320e436aa4"
+    },
+    "apple_flinger": {
+      "svgSha256": "8e89a6f2a48eb8c9fb589996dd41b2da712ec33f5afe5f14344b53f7b230c285",
+      "pngSha256": "a5256dae2723562272c979c51b587f4e5c221dbaa7f254d0eb3fbb08fc786313"
+    },
+    "aquavias": {
+      "svgSha256": "6e035fbf9fa8b51121c00235d2dbfc93878506eafe508ec3f7cee11cbb6c6075",
+      "pngSha256": "7872803c91d4b81a72c3a858528a1d68aa84a5682c7d11c13fd7253048cd258b"
+    },
+    "arcaea": {
+      "svgSha256": "1d527d1b8f4c9da61d1f4fe7d4c679f72b4f79fc2da88d5925d68d6f1c6e1f6d",
+      "pngSha256": "008ebbf1d5569b3faca5b929b23efa739e75618425fdfb6c1bbd36b3d8f2795e"
+    },
+    "archero": {
+      "svgSha256": "0d390012aa99ece87ddefae296712532d54f03ac88210123f87647765fba62e2",
+      "pngSha256": "fc245783e2677dd04f2abbc43ab683105ef627fa2295766bfb45ab0787d6d1b9"
+    },
+    "arena_breakout": {
+      "svgSha256": "69674461114236eb12ff7d55b9ef94089892f600a60211b096bcc35262fd93ab",
+      "pngSha256": "f235448b841ed8d605dd9356337bf04dfea36100332799075cac179515c5de74"
+    },
+    "arena_of_valor": {
+      "svgSha256": "cfe01d07de37ff55daf835f7ec9ba5963c5f54a03c397475d2fcc29e23c240b2",
+      "pngSha256": "8cbc6b2b7a38ab192a311370f765fe7dc726bb26875bce950bb2b02fd095f7ef"
+    },
+    "arknights": {
+      "svgSha256": "813bd49896d2205e130d83b6724742995c84e33fa514a5e54c081044e9dd9ad6",
+      "pngSha256": "03c1f2a5d467488a66ecbb4bb08c5ec48631c9746cd4c8f04fe3eb09f9e3fd70"
+    },
+    "arrows": {
+      "svgSha256": "204f0a71cd2732788d66a4f468fdcbacf49d2648b49ef0430db9efff2e93081d",
+      "pngSha256": "be5ebb1900475b5056d8172f21a4bc84481ca7adeefb083a9533404ec2de16eb"
+    },
+    "asphalt_8_airborne": {
+      "svgSha256": "74b50a395a2800ef54a2ff5a06da2bf7d9c693258d9171e1b5123d55ceab9d47",
+      "pngSha256": "296c76990e07c8026fc06f75972c090a0c76b0db0379581f6b6c6506bdfb049e"
+    },
+    "asphalt_9_legends": {
+      "svgSha256": "3ef935ca0d2f936362eb766cfe1d7a1e1fc0a4beaaf2de26cd82a66ef4886d80",
+      "pngSha256": "b13e6fb207f832078ef133352984ea3dba6388d077de66abf73f0530afc16264"
+    },
+    "asphalt_legends": {
+      "svgSha256": "5320ebb69ff5e1ce8349457c3078b44d8c656abd848f9fdf6cbe6e5e27ae9f23",
+      "pngSha256": "72fdb7b33501f3fe34722315d9dccd17e5da85e6330eba4b1d3c0b3cc0399ba1"
+    },
+    "assoluto_racing": {
+      "svgSha256": "cb7d97d1ae1a8f5ad836cc99eb2216f34ef0fc3c6c346c572cb45b6b917c92f6",
+      "pngSha256": "7eeb74ca1e9853ad65c0e3ba304719cf37d30cc1a9f71939149ba4638c537cf3"
+    },
+    "astrodx": {
+      "svgSha256": "4b8dcafeb93bc7eaaf73cb9082f9ff6dcb8249edb6093aa8592632f5b4b32371",
+      "pngSha256": "19ff31b47653a7673002b578a5f73411422f2bf87fe06bb5fbbb1a255dd943a9"
+    },
+    "atomas": {
+      "svgSha256": "2e1905b81b197786d55b233ba5e31be096f5e5d288c644e107e654057baeb97f",
+      "pngSha256": "66eff964e69386a3e154be38fc736c36ac058dc03a81f50e00236bbc959b50a4"
+    },
+    "automatoys": {
+      "svgSha256": "3ec95aa8983990b68870d5eaa3f6c4b86c54bdaf89d021ecd48c16fe67c4b2d3",
+      "pngSha256": "4a7c7b93594da0531e5de90d5de0836c03fffd97a1dae9314767d6547dbf5d3e"
+    },
     "ayugram": {
       "svgSha256": "af604db56ced012323dadf6ed2df147dc12687306f7cdfde4ea256a7a3e037c5",
       "pngSha256": "d89cc1f5f39e1ab832ff00348ecf904be13f38618505a05c2cf29c4a20d90be5"
+    },
+    "bacon": {
+      "svgSha256": "4728fc1138186185f697de74ded5f939ddf31b8090a98011bc0ed284b5cb6ab9",
+      "pngSha256": "770e175de882909acf2b1597fac1373b0a5345183553dcacdccd700091d03e9b"
+    },
+    "bad_game": {
+      "svgSha256": "a19d4b2c4aa5f1e7317b0379dbbd67dcf78d664e7ee3680245745998ef521b53",
+      "pngSha256": "5940c13ea01ddcbfd201de3dca47775166cc144b7ff04c2dd31509708e2d4162"
+    },
+    "bad_piggies": {
+      "svgSha256": "060890f56232e6818ec2a430c05b6b66cff21fa8b59f0da795af999b079d9d09",
+      "pngSha256": "8ddda99f0989b8c707c1c1108017b629fc144d5d22230383914e0831716b0fdb"
+    },
+    "badminton_league": {
+      "svgSha256": "2531bcbf5006cdb2b94016ae344c3d1c10b6b84096d39ef279408ab23bea57ce",
+      "pngSha256": "e852dc77d92c400aa72e3b69908c2e0106114124af2cc6de8e8452f1f2e6772a"
     },
     "baidu_netdisk": {
       "svgSha256": "e3132f5b34f3d216867f9adfb925610b6e60a18086be518624d23d4ba04a525b",
       "pngSha256": "1773435a462359956d76f423bba581324d88dc47b20e0e3c3aaf049c7054c367"
     },
+    "balatro": {
+      "svgSha256": "b97526fb7153b29b40a45e37c64b6e2d66d3bcb8c70c20ea39f618e7d0c15a2c",
+      "pngSha256": "c3f790cb1291bb741e9c0e11d91c1c41e22c26e72b06c8e74fb2f60f6389dd72"
+    },
+    "ball_blast": {
+      "svgSha256": "f6564615651b7c73cf8c7acfd06b5b83dbc86db9e832a3b34bef4df255cf4395",
+      "pngSha256": "142acf12f261f041f6f14c4f1eed3268b182c8537498ea75440567bd40bc9af3"
+    },
+    "balls": {
+      "svgSha256": "16292d5d61d637907390d2ffb391bd0b357366f47ced1ce182114f91ac27e6c3",
+      "pngSha256": "bedd4cef78b10645e4e671ceadebe9d3db70dcc82898a8cbe012ad5c65da3c8b"
+    },
+    "ballz_ketchapp": {
+      "svgSha256": "67f88ce4e2c1aed824ac3c0609c0de61fd5ad0e36efdf55b3225a0f3b12027fd",
+      "pngSha256": "346548825490e6a25400f3e9033aa8e29e53a5d30d869347005ed7b6c0da96f7"
+    },
+    "banana_kong": {
+      "svgSha256": "74b733a4687c8b8d17ba7fe67c599a97cfe0ab21e3cfbcc629d1dc3cb2d46de5",
+      "pngSha256": "0c20ac81b99c0e982451f80f83af73a3daf7c2d357fe7de55a96219217314952"
+    },
+    "bandido": {
+      "svgSha256": "c601204405e4ffaea5164ecf129213b2632ae7749da8f32e5b1a17a58f70dade",
+      "pngSha256": "10ed532c1e0cbc62b44094a4e6cb2715645a93bda35c03675b678adefb70a93c"
+    },
+    "battlegrounds_india": {
+      "svgSha256": "ce8d1e94227272cedb1d27ea96c9562aa0c810d4a9865e11ff44f26d58988f27",
+      "pngSha256": "c7339cd469b5938a0beeec3cfa662d1aa75b75fec2f84f04ff8d66f43c1c4a23"
+    },
+    "be_funny_now": {
+      "svgSha256": "0b66651a4d3142d43ebe4f857c1bf54e0229c1974891f523e4f4c767ef550a39",
+      "pngSha256": "0667b22c21077cc2722bbdc79c6206c53ee28088003c1b47176339008b621c96"
+    },
+    "beach_buggy_racing_2": {
+      "svgSha256": "4286747fb26d09500a9683a7b3bbc885d375fb1ae67d6864e289b90bb2faefe0",
+      "pngSha256": "f5005d9bd43b10fdea0b5ceeab13a3cb6883b21996a846fefa1f8f1e83c12379"
+    },
+    "beat_stomper": {
+      "svgSha256": "5cf1aa509ece8a5dee812d118b14eaa74442148f970ab0312956c33f7c389343",
+      "pngSha256": "cd5646f744df8b004a3af6c7b2ccb55d3d2d59d1caa33d2b79d0dd8b684af7f4"
+    },
+    "beatstar": {
+      "svgSha256": "6286d9e3e9ba7ac6d43274386ded8508fd3e8cd8c794153d1fc300baea32b7f9",
+      "pngSha256": "bf769b89fb986c1d3a40c997e45302cf79deaf7843cfde7d92e7b742202ec9af"
+    },
+    "beatx": {
+      "svgSha256": "13030c328d5f62a04bb751fee4229b3d675e7dc25e8bcfe7a8535072ebc91110",
+      "pngSha256": "adb36eb5008f04ead774a4d40baee05aeba243271fe4fabcd5faad215aed1d53"
+    },
+    "bejeweled_classic": {
+      "svgSha256": "b2bb714a1ae647f12c93d873aed1c9311027045cb0846a87abd5855328dded8a",
+      "pngSha256": "42c47b456ccf4d9363fa4424fa18ef23b923e6ce3940151f38a27f1177d86c34"
+    },
     "bilibili": {
       "svgSha256": "992c5c5d25ba3283dc01c311dbeb437f51fe2fbe008812e450f4660474198860",
       "pngSha256": "e774cf493c58c4c1bb711e2681ae04847858c5f437c1d8ec2ec3669587f2eefb"
+    },
+    "bitlife": {
+      "svgSha256": "206d8ff032f6cb68dd4868f2c14dd36457035f57246ae3e29d48957b607077f5",
+      "pngSha256": "aedfd1116795c063330bfb53786186af05806e95cdde0f63c4f2b33269149fa9"
+    },
+    "blend_it_3d": {
+      "svgSha256": "639b02232e52ecc852c11b2d61745948ae5b1dd97993dd66cb79c1172649fbc9",
+      "pngSha256": "703ac48687661ec1c4ac983884f2efacd2f499da8c52a9e9e35679b6914ab8bf"
+    },
+    "block_blast": {
+      "svgSha256": "1fa5408514d836c25893eb58e5747b2406c4067342d522cfa9d0ff524645d805",
+      "pngSha256": "854f84ca990958f0d288669c81e181ae8898fdbb0c5061a93ce9b7df8f3cbdd6"
+    },
+    "block_craft_3d": {
+      "svgSha256": "73784b72b010a17c8d6bca32a8edd3fd9fd7916ddff5e5a98f4bffe108009867",
+      "pngSha256": "7c457a14918537e972634c63c449107f6e442d11e034df1d39672791cd929d15"
+    },
+    "block_puzzle": {
+      "svgSha256": "3db7de5c2e92da383576a1a95cf6d72b84f72a41c88afae8892a6ab83646a81e",
+      "pngSha256": "ff24d0c9c05442ce2db147a4fd221492f02e5a83ee4b7288ba9d4304ed9eac9a"
+    },
+    "blockinger": {
+      "svgSha256": "0062924157666e325b499698d4492bff6dd68bcce79692daf833c0df440ad6f8",
+      "pngSha256": "fa5411c25b066a60f707a56df416af4092773549e47fe1ab6769dcaaf5ba803f"
+    },
+    "blockman_go": {
+      "svgSha256": "045b0bc0053cc7c531bb8b683bc9e0cf35e8bda86e93b37cbfd26942d7376c53",
+      "pngSha256": "bb36be74294b6165b90a3c5690292fb3e031afe8b60459206e3a5c6e75c5260c"
+    },
+    "blocks": {
+      "svgSha256": "639e971fa479bbb247fa13652ccb11b7b70013be7fe6d8f1cad5b1ee3cb10e84",
+      "pngSha256": "ce75aa78743ae28f512e86971f813075738e907b5015cd8fdc31ee0cd2689087"
+    },
+    "blockudoku": {
+      "svgSha256": "0430f92f00a55431a50485c31cd9bb79ffe96428072a76b7c08f5bb50b0e550f",
+      "pngSha256": "e292fe6b4ab602f538283f27d1718da6684c967625c90fd7574b4d51ae3cf540"
+    },
+    "blood_strike": {
+      "svgSha256": "a544d71f18340a3411771bcd2271eebb4bfb3a64eda2ec5540cf542ecb759e27",
+      "pngSha256": "f01eb20981d63c2d6d43f10e648fcf0dee815451d38e31ffbd48ad7f4dbe4622"
+    },
+    "bloons_pop": {
+      "svgSha256": "0dbaa3b6e3a4a2fcd780afb2ae92fbf6f884a1874e6066bfa59fb15b4eae0e2b",
+      "pngSha256": "890c394de2a64c34cfc0653cbe36af0aa113b6be476c0fa7365c756a8760a4a9"
+    },
+    "bloons_td_6": {
+      "svgSha256": "cd5314754941af8a30e7508bff73e2a79fdc67ca78a9316fe4fcf3385c8f7c23",
+      "pngSha256": "9debd10134a7c5d4cf5c814d0816242ec37894dab076961c6e2077b4d74b2184"
+    },
+    "bloons_td_battles_2": {
+      "svgSha256": "7af1ae84eb16969cefa837a262f070df5b92ac0a2c347d01ae8ae704b92491e0",
+      "pngSha256": "bb4654c5d52d17e4cb197afc54cc621acbd225fa86a9d0da0447d6f3b7efbdc3"
     },
     "blue_archive": {
       "svgSha256": "984a3bd9b3fb398fa6520bc73ceca135f0b1086be5c638a4efd46515716c5bfa",
       "pngSha256": "92fa62fe3f6c73c69b586b7821f994fab849c81a663e6efddc5c1b8ea641460d"
     },
+    "bluk": {
+      "svgSha256": "f565acb5a2ab9cfbad2d5ec02808f2967464674f4711492d4b2381380773c8ce",
+      "pngSha256": "a2c1ef74be0f12038d34bbcba704ce39e337ffa71388e8ce2a9b91eee510a722"
+    },
+    "boba_diy": {
+      "svgSha256": "b445ce2a6031fb7ef5666dbe5775d6f1c03fcad8ba792a9d43db2cfedfdc9c1a",
+      "pngSha256": "ffba1da741e93c8ace3b6b44b4717b8b9ef0286494da7713d7a3df3ad50bdc39"
+    },
+    "bombsquad": {
+      "svgSha256": "edf0c11196993046a901e4d0c72fa2f827d0aee89b6c96e2622faff8c1531720",
+      "pngSha256": "83425c9b6d68c1e053a43c8f284a4385c3c5d9f194ffa84bfa8b3b67f37b03b9"
+    },
+    "bonza_word_puzzle": {
+      "svgSha256": "30810a816bfef0b821c508aaf48aa7214e84a7f8d4f110a595279459edb9f22c",
+      "pngSha256": "c92ef46fc17e84c64074f981b44fb9c724d01796abe52e9f605179a466e64a2c"
+    },
+    "boom_beach": {
+      "svgSha256": "e952474beaf82fda825c950ea3dc5e1f66390ceaf5cb17bc8d9b12cd28b0c333",
+      "pngSha256": "7012300bebfb8218dbd61a529f2df1cf9c5c89999b17cdef8547c3a7d251a6f4"
+    },
+    "bottle_flip_3d": {
+      "svgSha256": "117c9eb3e1300094aa4e04f0bec8228696d4cd95d4ecff07c062f6ca0f3072e8",
+      "pngSha256": "0056b1994484129dc14e5dd7cd1bd08773d28e36cc840f936dd4019fa655a04a"
+    },
+    "bottle_jump_3d": {
+      "svgSha256": "36c5ea055edfdee398960ec6b2c35391337f54b5680051b1b70abc591899a722",
+      "pngSha256": "13b63edc5ad6065575f873ec051cc4ed2779afbed889100b692957cc1ce41fd9"
+    },
+    "bounce_defense": {
+      "svgSha256": "f69020d5faa38f73fb2afdd6aa5f1a496a36cfc9b740b0c3b93811511dc69983",
+      "pngSha256": "389b03d09aed230f018a9d2f9a2cdb0d2e7cceeb97e4b23c197990e3ecca4508"
+    },
+    "bowmasters": {
+      "svgSha256": "32d94ecdeefa33a6f51139fb230880b6ef5a1a077fa21f999010eae0ed8ddb5e",
+      "pngSha256": "27e14412b675e219249c9af41f6655ed053376440458da1ba87c28a589c22d9e"
+    },
+    "brain_code": {
+      "svgSha256": "7a4f57114f8cef159731af3d0dc8175a2bdfa2bf7acde19de6c12d02e26f8940",
+      "pngSha256": "ea08f4d3ddbbde9bf3a24f7c64490d4408f7cd6667ec752e7613b1fedbde5b3d"
+    },
+    "brain_dots": {
+      "svgSha256": "bfd2c13d7c60093f11d8668081e234bd2c110b02aa5532f336d636e0c4b5e4f0",
+      "pngSha256": "0146795b8f0e48e1a4edff29d5e9e436f70163f8b079be759f6d5c1d218a3d8d"
+    },
+    "brain_it_on": {
+      "svgSha256": "68591327970cbee82f8fdcfa5d7fe1c35d5a155334dc97faa04819c0d88748bf",
+      "pngSha256": "6c7d8b4066a72ce5a00bce97f64328719dd9de8a427d2b7e783999c0be981090"
+    },
+    "brain_out": {
+      "svgSha256": "58b8d0d72c98e39ca131e9e055939425ef2ed08a2ee5e7ee58ff712f734a195f",
+      "pngSha256": "e9a33c6c8506e4b1a4f12ef72e643690ea5f77be7992af04e116717af6bbd744"
+    },
+    "brain_test": {
+      "svgSha256": "50ad64264d7c01527034b350bdabf7e7256e4a6ed668a9ee609b409ff9f96624",
+      "pngSha256": "9afe1b00dba5089d003d38947d491429b76f123aa9ba6214ff3413acb455c09f"
+    },
+    "brain_test_2": {
+      "svgSha256": "26fab2f1e813ea5c2313d73562bf9f9cd785eadff09466591243933afa9badb2",
+      "pngSha256": "c071a24d0e2242e000da09741ba53d8b722fa369a615f0e75486f0d1fc0eb076"
+    },
+    "brain_test_3": {
+      "svgSha256": "0b1a6c5b0bf38f542c6b05f0772a7f0175a6f6fda8cade153c1f27964e893c61",
+      "pngSha256": "9980641ba2f6af5977d143a4122cfa909cccac07fe30a219102da684014fa102"
+    },
+    "brain_test_4": {
+      "svgSha256": "a3bafb3ae3a7360ea79959c9ecbc998ca5b49a1a1303a92324e3f6dd077bd649",
+      "pngSha256": "5e361f699b565680eb350dc66df7423fa3a38f0075a4d6daf8ee1dd1eef6298b"
+    },
+    "brain_test_tricky_words": {
+      "svgSha256": "0251f7b467c3928b63c4277107fb6163a21d022fd411cc58ef13665af25d2505",
+      "pngSha256": "a7cdec15e691ab6754c75d62e1285e3147517049316113a7fa02182cb6bbd7de"
+    },
+    "braindom": {
+      "svgSha256": "84b381c32053e3af639e85d66d61e9436ad865f128a5cfb09ce6266d5f598e3b",
+      "pngSha256": "382c91ade23ad1d131be50b06015e58473aaf00925df9aa8abf5d1df63a11f54"
+    },
+    "brawl_stars": {
+      "svgSha256": "33cd35fce22829b4ec2ef517cc1ffc6b6531fc480c736da20ec7208e36aec8bb",
+      "pngSha256": "44ae5795538db41c1ec68ea1b2f2ede5660be7420a550c2e077f4c427276824b"
+    },
+    "brawlhalla": {
+      "svgSha256": "8c3dbceff685930a8e00236d30d52a64667ba8c648cabaa83fba0cfdd91f5dbe",
+      "pngSha256": "d54af6d9e1af6269b9ea888b60b70f90dbb2bbda43a3ea8762581c2fadab56e4"
+    },
+    "breakout_71": {
+      "svgSha256": "c7605baf9a9ab3d3acd9e82f2786749217fdd0b9bff12666533669a563b3349f",
+      "pngSha256": "ba9ce5d945e49ce89a51ace501c2e3aab2883927fa784be0a22ff076832e571e"
+    },
+    "bricky_boy": {
+      "svgSha256": "30d9d5e7db6b8d7f4f3422f8e82c45d127688d2a9a49f052f7fb373f513f2036",
+      "pngSha256": "9fd667a9bc0b2e556040f2521968a5ede41e6a775912a23ba9340d7753a231be"
+    },
+    "brotato": {
+      "svgSha256": "7cd3fe93859263a20d04308ee7951da061bc4cfd9f523aaabfd51d1347bf0006",
+      "pngSha256": "19774d08d1779fff417853e9c183851e72ad0f4b7634757b7f598ec99b5c6552"
+    },
+    "browndust_ii": {
+      "svgSha256": "006d368a7a6bc8582e6959f88091e4632d9356eb806af965e29ff12165f7aa31",
+      "pngSha256": "a5fa5d1384c46a7bb1f47a28e5b2efeca6c67158821f3faa3936abb4b0fa5c00"
+    },
+    "bsd_brawl": {
+      "svgSha256": "6a612de8b1bd8d518374099deba2459516fb61ada48b3435c960c25804d9173c",
+      "pngSha256": "abcf957d17028142cf6ade0897109e846471e71e446d495a15f1812c3f74c341"
+    },
     "buff": {
       "svgSha256": "18cee370f0574f75dd810fe361717f268f21f18a872a589da19a45f96d00d538",
       "pngSha256": "8daf06ad80e8932d77360f8a6a9b11912aa538d31142cfa1bb73a5bf90879fb8"
+    },
+    "bus_simulator_indonesia": {
+      "svgSha256": "ed1b178756ef5baf37c2ef7368d770b7164efc45e0f3e22f1977556e75c2b3ba",
+      "pngSha256": "4d0d599a139e7bda599a2427e44d22c65f12bfe92c34c189e1bdb9583c10841b"
+    },
+    "call_of_duty": {
+      "svgSha256": "14351e4633ac90f9573bcbc28b2e35ac066c4e91dd0f190cc447d88693589819",
+      "pngSha256": "07423f9326c77e8dd07e503554cc98401574ed7216577d5348d6f805b41a839d"
+    },
+    "call_of_duty_warzone": {
+      "svgSha256": "27a9944065ed71b9cba655274b160b812c1b3e9009330eea5a0734814bb27fa2",
+      "pngSha256": "05828ca372ec819bdfe5eeecfd504bdc47e9e6652591a77af49bb0becaf4dff0"
+    },
+    "callbreak_com": {
+      "svgSha256": "1a4095800e374387f60c9d6dd6aafc29a56a0f0473fda3c0227aa2c9cc1236fe",
+      "pngSha256": "11f247949361dd380da24b0cd751e13d73b553612020503e2ad1b37297c72e65"
+    },
+    "candy_crush_saga": {
+      "svgSha256": "b175b5049c9914141730551219afcba5d6e65adafc14ee6783e30c36ccfa2b27",
+      "pngSha256": "3f86f0b82d1a984fcf32b79a98432f08d4bb29d476bdf5d9d39b709d086ebc6c"
+    },
+    "car_parking_multiplayer": {
+      "svgSha256": "c17287abab19d367744726b7f9976fde3cdd4f08553de0eb5a48d5baaca7ddab",
+      "pngSha256": "15bbbaac8271fad6e6dcebd267f183f9c3c56bc0c066c328cd7b68228e345698"
+    },
+    "carrom_pool_disc_game": {
+      "svgSha256": "1aff6851816668d64d5560c46504b34a9690ec19a11be05b8796b4343fe40a76",
+      "pngSha256": "6cc510e2d17a904e47e30df3c1d9dbbd1fd596f928055ec36d724a9042d17c8d"
+    },
+    "carx_street": {
+      "svgSha256": "a03d72b31f25e0a19f65b728f3cabc724fc0bce7d44fff0d37f39cf43f98ded1",
+      "pngSha256": "dc9098a8ebe514ce3455808ce638bed1200fd2df694af36331dfce914ce2bb13"
+    },
+    "cats_are_liquid_a_better_place_abp": {
+      "svgSha256": "faf1acee9550d593c9f764a4211274f6e1f6f5553387c8ae1ecc63bb49f55f9c",
+      "pngSha256": "2fe403f960a3f3a8344c77cd609075add0008469859f5eefd07bc08336a0f4a7"
+    },
+    "cats_are_liquid_a_light_in_the_shadow_alits": {
+      "svgSha256": "aa9f71d8db7924a9e231ba4e3a45dfcd4c895db5a23f102f57c7a515684f25bd",
+      "pngSha256": "292837b3d95223acddb18ed1c528832c67ed875b859993050caafa4dafc9d45f"
+    },
+    "cats_crash_arena_turbo_stars": {
+      "svgSha256": "38abc35f4548a9f18cb41a8a01d2e1d6499c6037185d87324d549338be37ad58",
+      "pngSha256": "b869ae60299a310bf074a6c44dbd65a749ba135aaca5c180568c5c05a06cba1f"
+    },
+    "caves_roguelike": {
+      "svgSha256": "8c2524b7d170d0ea9f18d802cc4ae6e5dd688cf78373d92e13ffd79fcccf1809",
+      "pngSha256": "79f0176ebab84774288ce86976a89670713876e93add112e2a9e16ca4e4c45ad"
+    },
+    "cell_to_singularity_evolution": {
+      "svgSha256": "befcf35d4bf705b5acd14ec248919f9f1a2062ab0f615ff9ea13ad0686bbfeef",
+      "pngSha256": "ceea2b36f8c05f59aa89abfd74e81637933c7577aa823796b8a351c1fde676b5"
     },
     "chatgpt": {
       "svgSha256": "24e3381c47c2a87226d535edeadad6887b103fc33dd867b7a61b373309db053a",
       "pngSha256": "10a885a4cc963cf9685035cadcfd3cea69e0b9f30c59c7fadf1971b0a7f58981"
     },
+    "chikis_chase": {
+      "svgSha256": "a5d07c61b6fadbb517660fae07a3f13a91a9968a015de385106ecb5482fce23b",
+      "pngSha256": "bf7630b5ddd75c354e93c8be7608aab644d0a0c5670519b618f423299ec68517"
+    },
     "china_mobile": {
       "svgSha256": "7fa0897e4c562a750198453002a8c0f4894836d40986988be1385ab2a93b63c7",
       "pngSha256": "b27224f6ec55ef5679290584b69d072f6fb41007ebf373b94aa6f3179d72d620"
+    },
+    "chip_defense": {
+      "svgSha256": "47d202dde4f8658b6119e0b9db35ec615e906dab9330d3823e439c181eacde75",
+      "pngSha256": "1b2f74f1926d4ac9dd0357a624e66ded8f71a286745644fceb1528e6b65465df"
+    },
+    "clash_of_clans": {
+      "svgSha256": "6f9f7001713e8d98e6cb25f421e6d1473bdae6cc803ae7871192ddfefe95afdb",
+      "pngSha256": "3fe09eb47079d8fe62b60cee5728da78abff2e85cd488b3d1ca65e0b77f6d04c"
+    },
+    "clash_royale": {
+      "svgSha256": "42ac76ee3d133937ac6d2737dddbc9b58710110b37b9204c0c1d0b82bac6d316",
+      "pngSha256": "0666d4d42cade375122f0836f33f1bcfa4aa86ff28c9b7c6a5b31b2d2c3fec3f"
+    },
+    "classic_words_with_friends": {
+      "svgSha256": "42de559f36959bbf7f8d811b014adee3648db355b4ffd93e7f5af0d4c73725a4",
+      "pngSha256": "5087048593ab22fdabefda49bd2721b848c12e76f2b3fa75f9c7be1441c83867"
+    },
+    "clone_hero": {
+      "svgSha256": "719ba4873f05be8174eb1c5e4f0d0ab29754ad889220d04b7a0956ab666ea2b7",
+      "pngSha256": "11f66ca62cb146e44ad9a19d4962251ddd28b2541ba80436b88ff03c7b31c9f8"
+    },
+    "clusterduck": {
+      "svgSha256": "e1730a91abb55b1f60ad472beb4954aada4bdde1ec032d7d91879b16f609552b",
+      "pngSha256": "d5e1a4d5a00377498413dc0f057b8f954055bb9162859694ee9c71856a56e5a3"
     },
     "codex": {
       "svgSha256": "eabf8321a21b89c638d00f13f808c4428ed014245325a35bedf95b3cd44b63ed",
       "pngSha256": "a2d10fdff67ca51f36ba9d29c766eda3b3d2b8c4115dd87bfa5c328b29e1edbb"
     },
+    "codycross": {
+      "svgSha256": "89ff57ada554452682e639e526aa60c108e765067d7788888d551712f19fe760",
+      "pngSha256": "361a02fbb2074e4f1f52980cf74ca77fb651ea4c68c3058a17a6d0a5b1e975f1"
+    },
+    "coin_master": {
+      "svgSha256": "0bf034ec04ae3ed5554e8b8f24551e19f9dcd55efc3c9c0c2f015b96462e6f57",
+      "pngSha256": "dc73f39c3d2899d022c11e04182aee82ea540f3747c53b49b42ba9d7a8fe2e5e"
+    },
+    "collectcoin": {
+      "svgSha256": "dd142cee2acba37edea710c7f2d6930eebc9d5a8c2a2b7530a1bfe6738541ab9",
+      "pngSha256": "54cdb807abdf609e980f5266ea9d93cf696643b8dd32049fdc9ce47fd6b99dde"
+    },
+    "color_asmr": {
+      "svgSha256": "6a2802df825bc6c2dcf4c6b324a4fa2546d040eb99464eb324ff22bfbffdb54f",
+      "pngSha256": "061648ab6b3a04383c28d6d37c12a26d4666902358d5a0b76775d8895314b306"
+    },
+    "color_hole_3d": {
+      "svgSha256": "23e75a055bcf3de80729756d9b7d1d0a03a600131918f16ab8fb48bfce4fa375",
+      "pngSha256": "6cfc1d6bb5c19cd3ecd2de03cdb29d41a278cb4eb74caa68a50f0b390dcff4ae"
+    },
+    "color_page_asmr": {
+      "svgSha256": "05b0f731cd8bc0af83fd81b3e1f6a06ccfcb34010688068d4f83d7ac46717687",
+      "pngSha256": "717a26c1f8f14ba681ab331d663cb1cf8339c8a56dab6219060b3fe423d86fa6"
+    },
+    "color_puzzle": {
+      "svgSha256": "27c5f8677842874ae7db538f4d1c979548ea8ffe9fb6a7fa21276dc4a8692924",
+      "pngSha256": "7d26894247a2eb505777e7ae63c0231adeb9567730c5a8c6a2230f4859d9be31"
+    },
+    "color_switch": {
+      "svgSha256": "d2448473a5881d5dd96b56d4152360bb63d1213c094028265e0f088417aaa0f0",
+      "pngSha256": "5a7c4c78fe59096cae5cf9915570935e6b514fad8fa9b6db7f6be6b741fe8b94"
+    },
+    "combined": {
+      "svgSha256": "5e5598093a5ed60ffdfcedb76cc24c2a5d92cae1be278fd42701c6e53259d4d9",
+      "pngSha256": "afa064ec448bc56a8d786fe8d572413ed280ebfa51231c32bdfb158a994ecaec"
+    },
+    "construction_set": {
+      "svgSha256": "20b2db60d129d64c97ef9646f7b85d7b183afa5581d25df6d5aac9c0268dc757",
+      "pngSha256": "ce437743288bf0dbbd34f45b645b635ec27cff23ab76ef81a1afd9f226ae4e4c"
+    },
+    "cookie_clicker": {
+      "svgSha256": "012e525b9c618dcd6e78b3aa40b9345cb93ab7cdb181d7a2b5a8609477847680",
+      "pngSha256": "82c43faa10db7b47656f0bb2b0b722780c61c45beff6d6ba037f4cdf8a1fa449"
+    },
+    "cookierun": {
+      "svgSha256": "d34e0e355c5ee144b20b32c231b941be3cb90bff40285c659b8f2472933850a7",
+      "pngSha256": "c8a7870da40f169cc738fe0010b6ed60c96cc6602187290585571425ad6f6544"
+    },
     "coolapk": {
       "svgSha256": "239fa1691f963ec1370e38336a89681cd31628638c04344d60230bad93bdd443",
       "pngSha256": "b202758d1dafad224552264fdb97d73d8b184556abfdc101ef684688c02eb21d"
     },
+    "crafting_and_building": {
+      "svgSha256": "3554ca4fdb82271eb395624f2287401183df9ca3f74dff1c54e42bd93a2c238c",
+      "pngSha256": "0f582980a19b5b682ae287e916a5e06fff122146b16d5631171ef58acea4da7e"
+    },
+    "crazy_taxi_classic": {
+      "svgSha256": "9707fcf70b9542a5a4aa78fde68c099626e2e619536c2cece625dbd411f4f5a5",
+      "pngSha256": "cd697515346d5cead6cc23ff8504d374653e375a754cf167dbf4c69bcadaf330"
+    },
+    "crosswords": {
+      "svgSha256": "d3928b116dad4d0dfe3d9baebae66d11910f8fbacd55261ad06efb3a9c535505",
+      "pngSha256": "5e35a9e145624eabe3e060a6e25325ec8ba8e10d49e35f0fa8b2c0a584762c5b"
+    },
+    "crossy_road": {
+      "svgSha256": "bb500d69f1b5c940177794142b9a885d12b7c5bb838dfc6b3fd60bb15d2693d6",
+      "pngSha256": "0677444a26e3f7b69b19806aad6b35ec25065ebd644b3966e4a89d94268673fd"
+    },
+    "cube_escape_collection": {
+      "svgSha256": "fc0794ad70d2f266e2f7aa10c3c48d2811879950e30ecdfbb5f686ce6a89177c",
+      "pngSha256": "8f33f7e1575281207a918192c85ed195e2854823c6d2dc9121e3bd1f4ca85e28"
+    },
+    "curse_of_aros": {
+      "svgSha256": "9f418c98b83a85c1fdb1613078482d2c1c698ea2489826ad02c7a02625e9bc04",
+      "pngSha256": "dfd3f896f63b92e3d4950482f1cd96068e57a5fb980773a576c326d81c99f94d"
+    },
+    "cut_the_rope": {
+      "svgSha256": "1a60234889e87ca11989af5c9c224de72b35c7531841e7bc2ec0c4208f349f6c",
+      "pngSha256": "c9a4af99dfc4ca2290b7c9cd3b6d8f7e508f92e03aec8094d03d1fea7b1e4622"
+    },
+    "cut_the_rope_2": {
+      "svgSha256": "4f21b0a7273b956af9a2e9e5a9c8c402b68a889f9767051608e77b3855445ff1",
+      "pngSha256": "10ca3408716a184f19276c6295e86635dfe5529212b185e777e0b64925e6517b"
+    },
+    "cytoid": {
+      "svgSha256": "01650e7c841d657a5c53c3488e14c64ae9342520b3ea652e422b40ff2b3fc8b1",
+      "pngSha256": "6924a760ba7d839a1f9cbc681ba4b7cc99393833d6ce43a26cd8ed03c845360e"
+    },
+    "cytus_ii": {
+      "svgSha256": "9bb9d5907e26bc6509a832b893c6a4cb1c445164363e4a76e895d71f3751de35",
+      "pngSha256": "2094a387dad30ed3b87d59c9b7cdbde900efda6681055bc994a4ec9cdf2f3b0f"
+    },
+    "dancing_road_color_ball_run": {
+      "svgSha256": "9c627ec733360b04e210b5fbab0c93dc0ef029bdad586e1169288502a09c2406",
+      "pngSha256": "02ef0f586ee0a2a468614c087c978094a346f69c9ffb77806fb91fccfd690463"
+    },
+    "darkrise": {
+      "svgSha256": "6b016c4954a707b3ff7ca2783945b751c7abe4c9470eb3d1d2b465f0ba7a3ad6",
+      "pngSha256": "1bd103da5ab4d44ffe879b796765dae9606240d3d2431583d59e24de10fa363a"
+    },
+    "data_defense": {
+      "svgSha256": "c59fb8d257b54e2d9c495bc54ac303ea69e559a44df5c404e1fc84d915dc192f",
+      "pngSha256": "086d0661079ef744f55dfe65d54b4305a4eea7803c5a0707da0788a54c504e7c"
+    },
+    "data_wing": {
+      "svgSha256": "76aff132c0d6cca69df0a3c84f907f301343dc048b0b2678916b6bb6910f1a0d",
+      "pngSha256": "958f193f208d4f6642958f6c3d4821bbf8b298f46b2afcc438c4c4123b038905"
+    },
+    "dead_by_daylight": {
+      "svgSha256": "a5d956058850ad2ccb8edd891ce13ee239428b0a931b41921b3caf9732f18aa2",
+      "pngSha256": "a734729cda1cc629a6f159966eae604514926be9eeb2c1ab0f788501c86888e2"
+    },
+    "dead_cells": {
+      "svgSha256": "fc8f608839a417d9487a78064bd252dcc6549b1fb5e9c2b100ac6d543b98160d",
+      "pngSha256": "8ccd0e60728f66255a2742bef171c295d4baa7220f0b920919ca5e3c880cf788"
+    },
     "deepseek": {
       "svgSha256": "65b45f459d98e4c2d2dbdcb4a3aec8329b605bcb3188c741ba6a71278b94dfe9",
       "pngSha256": "276c45676933c12ad7f7503a4fd0311e690cd2508351e5c9dbe26560677a6f16"
+    },
+    "delta_force": {
+      "svgSha256": "721fa527617544d838e40c4af4830d9b0f03845b2a7574a58a850978bdcf7b07",
+      "pngSha256": "676d641c74f6b3ddc5de24070dfac0841bc618cef0fcc5d5128dd4a7ae384e42"
+    },
+    "deltarune": {
+      "svgSha256": "c945badb608576309d3162460ea9428df8d0be99b820af6ae220e906aae09f1e",
+      "pngSha256": "42808cfbc3fda929db1bfc2b21817aaadd93a4669870b1ff6e6b3751326cbb2e"
+    },
+    "despotism_3k": {
+      "svgSha256": "f1cede8703f64f0d651d429cc8c1d88c3a49e718ef84d6737c238fc168fabc26",
+      "pngSha256": "112c76e494963be71204566663a0200077ee9b85e82d13f8b74cfa096d8cda7a"
+    },
+    "disco_zoo": {
+      "svgSha256": "6a97135d4e062c31851f4e3e49dc52bf87b9dd1a6f201f2875fe740181701da4",
+      "pngSha256": "21f03bfcb7f2c794cc52446f4266476da271da7bc11dce4ab6158c7c6406f9fd"
+    },
+    "dislyte": {
+      "svgSha256": "b10ad36e8c9aaf47e9d0b455756042f1a692b17c7ed22b36ce47cc0fcea93e0c",
+      "pngSha256": "9b42730a894f732beeaac86693caf7df77c27e81250b790a249dee27abb9c175"
+    },
+    "does_not_commute": {
+      "svgSha256": "6355961a8e57b66e4b8a61f1cdc1c8fee268f307da1318ea4df1b49729b28401",
+      "pngSha256": "8999881795071abd64a98fd2a03432852d9040c5d86f378cb935236a83a9d603"
+    },
+    "doglife": {
+      "svgSha256": "e56a591db1eac33cf1e7a6e6ec5cc1b1cee5ac3ded5e4ec911b0215d86140a26",
+      "pngSha256": "467c6b8aa44c97c0d986e5b8096d2b94fe80cbc46d06d631986602ba0e40c0df"
+    },
+    "dominoes": {
+      "svgSha256": "30c8c006b53a38f611d9324f4f10b621ffc3623147fe9f62b3b7f407e7077781",
+      "pngSha256": "faace01b957b404507e5a12562718ee99a04e27aa66fb91ae2ea28c282df22bd"
+    },
+    "dont_touch_the_spikes": {
+      "svgSha256": "d1a6d16427e822b8d5fd385b8136c7f4aa7bcca969258672a11899421e31b255",
+      "pngSha256": "29c31d0ca5342d9a3bf7a29fd9d358a29b2b892aac367de947a04b47b0f41e70"
+    },
+    "doodle_jump": {
+      "svgSha256": "0cf023e97d0f78868d88ab879a2a83557ae5d0570c119cc213160e562224fb9b",
+      "pngSha256": "6d59f757400af55b299c2f829f46bca18dab1ac9b89ee8c41fb9e6f1d4ac343c"
+    },
+    "doodle_jump_2": {
+      "svgSha256": "ba0e7fbd69f5e51433de8b79430fa85f1c2c7066b0b1e0b775ac7b06f016fb59",
+      "pngSha256": "bb090a0d42eebd3be2fcfc401366c8d8468ca5f94a2adcef7488145f2661ceef"
+    },
+    "dota_underlords": {
+      "svgSha256": "8a36ffb7d509094c331af6a0970476f1b3aef697d847b23e8e22e54f5be9a62a",
+      "pngSha256": "efa9cdce13a6c9b1b9c7e4fba30d7c78bcc9ff95f674c84a97a5a85709f5aaf6"
+    },
+    "dr_driving": {
+      "svgSha256": "46916eabed8e304b2903a806e60b27053d117836282c20cdd51b281d41d89a0b",
+      "pngSha256": "6467dceabdc347b10d521a3f4a8982747e63a48291fbd16e7c4d7abd0a97ed34"
+    },
+    "dragon_ball_legends": {
+      "svgSha256": "686d990f20f7a97c3c7e3558b5b3c6c369bec60b722d64503fdf6f44201e0980",
+      "pngSha256": "8ba56b4d0df85308b9deb01cb79be31fd064ff6a2f08776bbeccd05e926ec580"
+    },
+    "dragon_ball_z_dokkan_battle": {
+      "svgSha256": "28446260985c2fc4821de881f24c441de6ed99b634622c2e677ab5f0ab574a42",
+      "pngSha256": "d9e895205dcf5720286cf7752319370d7411b9f7e13d187c01b470feb03c11af"
+    },
+    "dream_league_soccer": {
+      "svgSha256": "b6d1879b58aa1f26288620182c1b6164f8d69f8460ff3929fa4b91fcb030d8d1",
+      "pngSha256": "ddbd9bd73e459702976be700a825b5853fb6019dbad1f5d2894c99717347a98e"
+    },
+    "dream_piano": {
+      "svgSha256": "2e26bbe9869fdfc18398610ee8dc8e6906790a4be2cd3788880a5e09521f94af",
+      "pngSha256": "afb044e4fd06d0c6e9d0f6be45ce4a5478cd56bcf6a5d4bf2d4be797dfa32435"
+    },
+    "droidfish": {
+      "svgSha256": "8ef7020eac2c6de25b44da336d07798ee3026e40cbe1bdef21907ad9d90db8e8",
+      "pngSha256": "a72ccd52eaea3ad3d4298bb782c1ca59451e5823d7839d17f2d68462d5ca5921"
+    },
+    "dropeee": {
+      "svgSha256": "d410a83f9b4fe034980f9a41b118e7f0269664ea0bdca85e506c725a58d525fe",
+      "pngSha256": "eb8c6c13346187e0fbb68f9f8e284ae1aed660ee0883fdea1a62cdf163f69fd0"
+    },
+    "dual": {
+      "svgSha256": "b8b4e19587bd9658c96bd1a102a0fc180e2e8d48db1912bd94c97577572aa7eb",
+      "pngSha256": "802211c05a36cf2c197c3caa7ce27d1774c7343ed356a657c11ad2caba4d74f4"
+    },
+    "duelyst": {
+      "svgSha256": "b650b463a71ee948c899f8f551f4ef6a8823460a49ded0927d2a34fd16fbb685",
+      "pngSha256": "17b466ad0b8e394a8e90575db80b70ce93d116b12ec82290713a2bcd50b214aa"
+    },
+    "duet": {
+      "svgSha256": "47b9aee4e6ce3e2f7bfe314abf057dc8a35294d10bcabc266b57b182086d8def",
+      "pngSha256": "50cc3f9325d14ebdd7e2e7464e779b5daaf7b53765176b74526e724a96b98648"
+    },
+    "dumb_ways_to_die": {
+      "svgSha256": "cd0d515d3b9b38f080c49c4cd57a1013c796c15fa2cd2fa97694c83efd82dc05",
+      "pngSha256": "611acbfd3fef113c9deea38585e90823adbf5b6be6b971aee036d58d08d9291d"
+    },
+    "dumb_ways_to_die_2": {
+      "svgSha256": "dcca06957d9079573aa717bff0036365e77f17f139e561c80084f4b90138ca9e",
+      "pngSha256": "fd034c0c751fbf9d91e14f2fb125696af5fd2380dbfd6c8e8ac812908d649ddc"
+    },
+    "dune_imperium": {
+      "svgSha256": "511bd5a684e311e243ff7937d6fb972b83b5b1d42001ae35f31ce2ff77afd111",
+      "pngSha256": "f5f3fe45c683500f98dcb5751b4370b66f0d1a350eefaced1d34c7951d5c4f53"
+    },
+    "dunk_shot": {
+      "svgSha256": "6d327e8e67033500474ba62b7505911676411ef74af5ba969838a4faca20f2ad",
+      "pngSha256": "7162e793825bdf213d648ba8a24fec943679fc983c1eeae171b2985d3ecb1b21"
+    },
+    "durak_online": {
+      "svgSha256": "c8fec9c1734198401193609aac55b77b543cc6adeee86d8318ab208117113d91",
+      "pngSha256": "7537f0515271cd42565153db4cfc37e8e296c8bc4afe9b964a4abbd96fac3edb"
+    },
+    "dynasty_legends_2": {
+      "svgSha256": "d8479c0a21c9365da626ddc09469fc9da6114483b0858098261e8e831067efee",
+      "pngSha256": "5620848c485acda6e0f760a6b3fa139b2023f87d4222bbe8092bfd261fd4a6e1"
+    },
+    "ea_sports_fc": {
+      "svgSha256": "bbf61ec5e6484c9730f224507d0a8b20191c85fa394c7cc592d6a12c30661873",
+      "pngSha256": "8f52fa5016bd0d62e5d8b73491680d71ddd4b4b5241fd53b689da69c0f94b4fd"
+    },
+    "eatventure": {
+      "svgSha256": "f8d180dfe0b2f32860a405166054b5bf00214e8971918c7044900dfdbaf82f88",
+      "pngSha256": "b065618f8f94bdd276f0754f86baf29eaa27f83fc3350d7e3c59738398ff6ba1"
+    },
+    "efootball": {
+      "svgSha256": "00b03a59c55e89f92f4b6e5e4d0f7d6056a7a3bfec7c7718b5c93d191bc17e3a",
+      "pngSha256": "8a83a8e94b98f0bc7c42c131869d1b2218f322842daf800890ef5c31fd0ae3de"
+    },
+    "egg_inc": {
+      "svgSha256": "a28714b66c03582ee47f19f9949966808bbf1a799f242edc9e774b848f515a81",
+      "pngSha256": "be356d9f5f02eb6995bc939f155f96b80bbe6fd7a9191b599d831c96a5e26ae3"
     },
     "ehviewer": {
       "svgSha256": "8e0645145c34bc528d94fc3b81edf93869c61d65e4e30286319d88c5cb5a70e6",
@@ -66,25 +822,193 @@
       "svgSha256": "b7be84d75bdbcf92dfc8c62c7bae539bf7db4a2270bd3b516da803672079cfeb",
       "pngSha256": "0bdfc4f192d62d8d55f11b3a0f41fadd26329a54e884d55ce4fb132cdb89356d"
     },
+    "emoji_pop": {
+      "svgSha256": "e023b0ffdd18796e814a8bf30155e94cc964dd9babeb49c3b314c86bcfd3a10b",
+      "pngSha256": "8afe8e9030e7e12ca96a75f640752851248a32fbe473024f7ab46eba316fa5b5"
+    },
+    "empty": {
+      "svgSha256": "7353ce602394fb8ede9b050a4f3903b68915dd0c867bfc3fad4f2d37d7f7fb48",
+      "pngSha256": "2c242f9b1945cd14c1d35bf298c07ca7d57117c468c16286330b7f2c5c5c5af2"
+    },
+    "endless_quiz": {
+      "svgSha256": "f770898bbf075ae04cc8ad01fd58c311ec5fa4e0df60c53f557a915848fea1d2",
+      "pngSha256": "87ef01da2700c6127b18230c7c2a2ca010b183465c3c46150044163a62bab755"
+    },
+    "energy": {
+      "svgSha256": "411b68f3e9b8d224a1b8b7005073dc7b19a176f5363ce7bdc3a6d7805947f2af",
+      "pngSha256": "b267513abd824ff16dba25eca0f1c1f077402753d4d83328ac46c79423fc1bfc"
+    },
+    "euclidea": {
+      "svgSha256": "3c289f23166934bb0edbb330104688c1487c1e2e83e84ddb79d09ac7b37001a0",
+      "pngSha256": "ef25694d39279effebbe36c7a6bffed8c54dde7d79bd57f8762f216a4cc53b21"
+    },
+    "evoland": {
+      "svgSha256": "c44e706cb76f2e620bea786efcc1c3b517f1ad035a7bc573255c2aba60ec31f3",
+      "pngSha256": "2f07b98940e7ffb7e16b3a76307bc07ceac5d544ef38a8adebb32ae4c3c7da5f"
+    },
+    "evoland_2": {
+      "svgSha256": "594567c26471f104d062d10bbe1bab2fd27625b665c6fae8b7647a4f585b0795",
+      "pngSha256": "13d416eff4eaa620c2c4351d8a0f170a8a712e878108a43645097b00cc147aa5"
+    },
+    "exponential_idle": {
+      "svgSha256": "0d094444520cae397dd9fbcadfe29bb2fac305b3a5b9715933beaeeb70f16a86",
+      "pngSha256": "0255b40cd94f203b5d754012c03d4b3e7dd1c9763cb7fb6cd3740c2b3798e003"
+    },
     "exteragram": {
       "svgSha256": "de6467782d183f537eb53fcf802a43d2610a894bb914144320f5a200cd58a3d0",
       "pngSha256": "4ae9c9251dcf40966b09443df799cd8c821f260f1bde46d4f92ccdd15560d70d"
+    },
+    "extreme_balancer_3": {
+      "svgSha256": "88cd7acd55089af742ccfc51041712ca888f9b247f62fa344d31f6088f154318",
+      "pngSha256": "10f4865ce218a4c2814ed66c0ff0b51650196e77a1621b159cf52c1e8614b9d8"
+    },
+    "extreme_car_driving_simulator": {
+      "svgSha256": "ef975e9363d0fb1833551a5ea4e26ed4ad7b6e5056b6c3e46e18a47bf1474654",
+      "pngSha256": "cb3d57f53fce47c36ccf0aa87f6b6966656cf926048ef91e6ab661cbb42305c7"
+    },
+    "eyes": {
+      "svgSha256": "9d5605b47d4a769ef71a2c57d0a6ef68aef7233aed911c9d9a0e53ed4354b517",
+      "pngSha256": "751cef7209b3ede18bbf9e948a3bc8cff91176568832b91c3d75234c3f21b90d"
     },
     "facebook": {
       "svgSha256": "638058e9fc75c77778b481438b56fc0f9803dce375f9ff1712b0e1992e3c4fd6",
       "pngSha256": "60641de3d3c02a497a8fdaf678562fa902c616c382a248a436e13934f98195bf"
     },
+    "factory_escape": {
+      "svgSha256": "cba8172fc8926138dc7da7f80d6553d78bebd4fdd459ed6514dfdea3f0d0b293",
+      "pngSha256": "feb65438122796ec5255af2bbe40cff2bec38c039d7d284e746e0add074c3935"
+    },
+    "fall_guys": {
+      "svgSha256": "04e218100e69333e743dc6fd2c33013a240b1adb735e49a1689985a4e6695246",
+      "pngSha256": "77f4e5f3b94d27dfac7412fe5f39a374e34ab9b4f4b0c5f8c86e3ba357fe8f97"
+    },
+    "fallout_shelter": {
+      "svgSha256": "4d40309a80e47545e6d931371128a1d645d7822a83a0543bbcb0a3f5eaa744c2",
+      "pngSha256": "a204a800d32b5e9653005b0942b23cbf4fcd14206dc853219bcb41d1793cf872"
+    },
+    "fancade": {
+      "svgSha256": "1c47c3b8285600ae23e495aa67af9603096c9853147e927f0da6eb68fc422d38",
+      "pngSha256": "f29ffc119f0fd571a44d5254189ad3305550141d21b71dd13226b78531b8ff7e"
+    },
+    "farlight_84": {
+      "svgSha256": "d6ab216d69c063c9a71619bd8f98f777a3229fe3b50ede19c9ee8d390c43a4ad",
+      "pngSha256": "b2a4c5c5d4e92811ac977a370bcba3d3f54fd73eac251f44cc1c56a361e4a51b"
+    },
+    "faststair": {
+      "svgSha256": "020edcee94a3818cd1ca0d522ff329be5a7d81086e780841b3f4801762c308dc",
+      "pngSha256": "23927a1da43beca2bf63cf5d513d80847c476fa9b0535cca11efaae4ba0b0858"
+    },
+    "fate_grand_order": {
+      "svgSha256": "89d34ad75e7630585a352bcfd0d6517a02b87c71ee24694852494c860886687e",
+      "pngSha256": "f1b9c9fcaf919c39bb49bca0abd0a3b93b94742c365a2f4859c434a1acdf36ef"
+    },
+    "feudal_tactics": {
+      "svgSha256": "d29f3dc07fa4beb45e449c10aef3809286d8ba1c721a967fac7e96c425b24746",
+      "pngSha256": "b4169db8d6fd457ccc8640e09ad286a867644a8b4dd5a6da6ae1b60b08800db1"
+    },
+    "find_out": {
+      "svgSha256": "425f2f4121a42f94f4d3483c7bceea311a844bbf3ce4ee984f012a59cc4e5597",
+      "pngSha256": "2cb56026d8154216c28fabdf9f3728f3af40c145cc4bd4553108b43f4f27540c"
+    },
+    "fire_emblem_heroes": {
+      "svgSha256": "4a39fbdfa7d95f5832bd140f5f4a8024be978a71cd1b7f70edc01a7440450db4",
+      "pngSha256": "0d476fc04ba1ab1c0b0347b8850e8d44b3c9101532f235dceb880ec02f32ad47"
+    },
+    "flags_of_the_world": {
+      "svgSha256": "f2769c8625f426f025c418fc1ce28cff410184be047e9e2289676f1f4f8c2ace",
+      "pngSha256": "4485c6fa6f6d8e48e39453b7697cc35deb2a1d36a38cb4831e28da730ffe05b0"
+    },
+    "flappy_bird": {
+      "svgSha256": "01c0628076a261ccd79f822635848e780c2e10d610ed7e7591ceaa82a6f5422f",
+      "pngSha256": "d4a43b1e75bb07dad0ef437d29854f73ea69612e69df7dabe398f6d7fc32e50d"
+    },
     "flclash": {
       "svgSha256": "5131e402c1b1535c2242cc76a43758f2e403b0477ab9d978bbb5783653ee9393",
       "pngSha256": "5937a7d503c30e7be5e4796d983d3676952aaefa5e96bb12c74b1163f2f7c7b2"
+    },
+    "flow_free": {
+      "svgSha256": "e839d7e686db095967edc0ccda221499b5483d3537474afa5580d902d4e0eb02",
+      "pngSha256": "39db275e721a0fd9e688290f0a9d80eadbd0f4064d45ea667c9dd2ddfa6428af"
+    },
+    "flow_free_hexes": {
+      "svgSha256": "528e123da29bc4bc63a5597eaf16f8043d938fb40f2f24f6a5f26b91ec8555e9",
+      "pngSha256": "48f5ba93dae892080d55d2c4025286d16e64d92c370dc0eaea00e66f0719e9ea"
+    },
+    "flowit": {
+      "svgSha256": "f760c4e50e54b346a41eb0d76b55bb30387a0cebb7c3f59a628d2c138c026f39",
+      "pngSha256": "1c362fb36acd4964197ac27e879714cf0e348c2610888ae57fdc324f746b648c"
+    },
+    "fly_corp": {
+      "svgSha256": "79db7cc728255be5cc828671c25947d35ab543b48c6b7dbe4937e7d5b0ad4875",
+      "pngSha256": "05a7629d8177a3315a128252b126c88caf2f49fa6dce588481c92c55074206d1"
+    },
+    "football_league": {
+      "svgSha256": "0ef6a098dcd050498ddff5608c66371239c3d5e9d65b9d72130119a79db57185",
+      "pngSha256": "f5c5a54dcb19813cfe7ab72139ede6c05896a59b838c9a0b5a13836a61c5cad6"
+    },
+    "forkyz": {
+      "svgSha256": "17fda73e11c03e612be635c42752c9a76332a91a2090d0ad8514793e2c56f40f",
+      "pngSha256": "a24ca0f86c567cb954a311df328c630fc7caa00f928db6e98aea1054dab6f53f"
+    },
+    "fortnite": {
+      "svgSha256": "914e1676a40bc001f9ae09f6956b97aad80c44f79a3fc6e2f07b7a057928fb34",
+      "pngSha256": "9d08f876132e2907712017419537f2a1dbb9c39b77bd1d21c1e9266397b3239f"
+    },
+    "fotonica": {
+      "svgSha256": "f641214b2d2b03fb29e6d43e385274f5bc1e5524016c066ceca82b73a598f8df",
+      "pngSha256": "9aa6465d9974921bdbaef11c817d3acd7a890d46795ca45db902554bc79a233d"
+    },
+    "fr_legends": {
+      "svgSha256": "d45c6e678e44b50b816b5b1e9b9761d8f35f74fc8b878cd570bc806888c55cbe",
+      "pngSha256": "10657f7442e3b81ef77a7088a8b63aede8e6cae6f211b6427e60945135bbfe1e"
+    },
+    "free_fire": {
+      "svgSha256": "72c5675b5fe2e2ab1cd79d5ce69ac34b801dd4db71d017d6e5f0e641ecd380ff",
+      "pngSha256": "5223348ee6179e5d4f1085b6e900d63fa9e69702b7becaee573f4a6516a65bc3"
+    },
+    "free_fire_max": {
+      "svgSha256": "5d1b923ff0e3c2a4671bba8e39c268a55f2422baf72889988a3122017ab4654d",
+      "pngSha256": "f1179243cb9060225183fc456c56f06c57e7cb3a3b8656039a3f26dd5096f7d1"
+    },
+    "fruit_ninja": {
+      "svgSha256": "26304c6c9ad72d025b39ae2d031e3bd97846b866cbd1f6e371e37b5a4eb03ec5",
+      "pngSha256": "acc16ddb83b857371de1edd28680e8ac334b7ce4f13646b78fed69c9aef59618"
+    },
+    "game_dev_tycoon": {
+      "svgSha256": "e0684c7bbbe87f7c6bdf9a5371843738b6bbc9718e24a2c2816e332eca43d8f7",
+      "pngSha256": "c2c7feeda3557125083c036c95ada505c1dc5bf9f930d88b4451df70333a1661"
+    },
+    "gardenscapes": {
+      "svgSha256": "9acf9315eedebc61a297cd6acda716e545002ad03665c3f290878a18d1b0e27a",
+      "pngSha256": "555f22a834db6874119fd854522e23ae0bc8ed84362350b230269052b997e938"
+    },
+    "gartic": {
+      "svgSha256": "17806117162e0df93b8dacc25cf7002fe41c614dd6e011024b1c59eda972c23a",
+      "pngSha256": "f0ea1efbab85bbd93b50136dc7ca49d33d07a6cdcb301b10d5d3151c6854d4c7"
+    },
+    "gauguin": {
+      "svgSha256": "a161a11ba6a4474201d604969c6982d43911593b78fb795c3e53f026b670aa6d",
+      "pngSha256": "3fc4e0701cf9deeca22396ab8b77824a0ef807219c41ddd10a8a38a2e7f26135"
     },
     "gboard": {
       "svgSha256": "a5a043383df5f1869fb8372a874b059cee903ebacc914fa1751b42e45dc21c22",
       "pngSha256": "859576cc67b970c4aec0faa114f4b24fa00f51616c40ba520515eeb858122c47"
     },
+    "generic_bubble_shooter": {
+      "svgSha256": "92376fbcc2d0f9cdcb42093e8d9d8bc34ff26fae6dfe3fcefcb4bd5d1dd87121",
+      "pngSha256": "6ff35d69746f1cbc48b2290a78c1f11801de3a60f3caf5e6cf5169f94e6a86ce"
+    },
     "generic_camera": {
       "svgSha256": "7d5e797239a549ea3e0423d567c06d93e0508727c98e1c6886673e585bf61e20",
       "pngSha256": "5a3ec4dc3e66b03d77c83d828915d0c1db0ee2f1ea101ab4ef4e0043ad7f2df9"
+    },
+    "generic_checkers": {
+      "svgSha256": "e7b34ed8e17f75a69a5709db526e4d6695e9a8ce0dd974d86b121cab31a10af9",
+      "pngSha256": "748586830658058fdcc5469984955c8d894706b1ba57e94e13ee3d73f9b84c99"
+    },
+    "generic_chess": {
+      "svgSha256": "d12d4e6e9bc0ae6af195ae593edf7a067166bc811c0d76bbe4a4a459ce2e7166",
+      "pngSha256": "4c88fdd330fa2d05e61e16f0115b5c5eaa9943951e4f3f181093b73913aeeb2c"
     },
     "generic_clock": {
       "svgSha256": "180f59bfef3d42fb82e0694f583f8d9401741dc42356af8119b190993f7b9942",
@@ -102,6 +1026,10 @@
       "svgSha256": "1cb04c12f02786ee7747d86c6508cf327eac1d70c1fd2c2e077c726e6ae79874",
       "pngSha256": "4700ed0f40cc59989d89750460030b3d31680e94d82e2b734abdf7b7bc273e65"
     },
+    "generic_earth": {
+      "svgSha256": "e2409d661c09abfa5f64f5b9d8f5486d48f7426e1e9cd8d0462aa802debaf6cc",
+      "pngSha256": "677cbbfe10a115e38b6cf125941df228dab85c62135628229602e6bd35c7a309"
+    },
     "generic_files": {
       "svgSha256": "2c2f34e65c1ff3d6b748194cb93fca1ecc825b296c2c0827c9656db2fe81621d",
       "pngSha256": "51b03dd4df00660518fc5243a32df5405bdd753d4d7f14e020d7c3941b843005"
@@ -109,6 +1037,18 @@
     "generic_gallery": {
       "svgSha256": "88055b4e2efd9a1ee75522bc7f657b07cffa917dcdd400f1e48f3ed85a318d73",
       "pngSha256": "23c58cd9c6d67ed78a97698ac9dc5951051622b164bcd2f886008830393b8f2b"
+    },
+    "generic_grid_3x3": {
+      "svgSha256": "65664e47f3f23db49ff8f773357fd02225dc54c2baee02ce068c474483633b0a",
+      "pngSha256": "7e27766127082fc66458bdb1569bdb2547a9adeb9090c7df823d847520b34172"
+    },
+    "generic_mahjong": {
+      "svgSha256": "1adbf44bd7806707988f243ee67e813081d4d9119cdcb0d4129ed83010465acb",
+      "pngSha256": "2e9b07313b619d2cbb9ca102e1c56ec0553ba10d6b18ad8da61627e0254390ed"
+    },
+    "generic_minesweeper": {
+      "svgSha256": "9cf60cc8755637c9ea9b73a025e30e5f272ee0559faa9f681720d546a9890c05",
+      "pngSha256": "5b311b1e64b639b5fe372d0cccb12deacd1f370e80ec2fc931f3038ae4e5aafe"
     },
     "generic_notes": {
       "svgSha256": "e93243c3571b468aa9ff75501f5cf77fb01caf6f4c40d12c07e8191cfe41e3d8",
@@ -118,13 +1058,49 @@
       "svgSha256": "73adfed10d5a99d798a618985cf71b1cfbd0b4ea98cbb75bce8e13f1ba4ab384",
       "pngSha256": "b39f5722679386ecf3209a1221924f393cf6d5cadb33c76f2db932c9eb54a82f"
     },
+    "generic_solitaire": {
+      "svgSha256": "726a80eecf6a5cc58e0554f12c91ad324a231c90698e30de97bca6586fd934e0",
+      "pngSha256": "f96cdf72d9945fc2050f8530a7d800e560dc0a97e25a66122d1406131b30c00e"
+    },
+    "generic_sudoku": {
+      "svgSha256": "a90be5da83dda5a5ae63032ade1f4cf7b6798accd939614488ed05f425b6f59f",
+      "pngSha256": "bf8f31d6904de4fe591fc42e596afcc0f04b896f43d5264619b259f0a2943c37"
+    },
     "generic_voice_recorder_waves": {
       "svgSha256": "91f3c500e4000962870ea0774d8f898218662a1adfa0394bc6237f88d61b6463",
       "pngSha256": "9f988cb2d608ae86270266f9268b729e173d49788aa152d9b104fb28f37169e1"
     },
+    "genshin_impact": {
+      "svgSha256": "2e52ef0b51e11aa0a510b29d9910352fec9a5d937a348b0c7bee411b37c2c6a2",
+      "pngSha256": "8e903025cfdb6b9327a322f27dc7453eb2d7b4d9ca173bc5ce5e1443338b71e7"
+    },
+    "genshin_impact_cloud": {
+      "svgSha256": "c868ff8efd23c339906f066ac2b7dd04d7c7ad61e00b8c78fb1d3e24252598aa",
+      "pngSha256": "5384a3b9ac7647fe09e59530900686dad66098978198de2dba34d19ae89d5419"
+    },
     "geogebra_calculator_suite": {
       "svgSha256": "afb236473fb54a456f960ba93bd03a67e28780843d57d6eba922441cbf98f31f",
       "pngSha256": "ee03423b3cba768926d699080180b3769a01596885ae13d64af3ff4ac3246a45"
+    },
+    "geoguessr": {
+      "svgSha256": "26481e912bd70c4d40954f6603b7b9ad954408c7d137a24aecbd8e035270aa2d",
+      "pngSha256": "74f069ada2f4bad5aeb52c9ccad05818b797b4671fcfe089143e28367f14285f"
+    },
+    "geometry_dash": {
+      "svgSha256": "6091fcaa515bcb139c889248fc5f50241121179c3276d861f09ca366b6fd32a2",
+      "pngSha256": "03dc371185f73591d9b7806f497fa5cc53bf28d1b3b7993eb8ed85152ebb74c0"
+    },
+    "geometry_dash_meltdown": {
+      "svgSha256": "b5363bad628f0ac0a0c9db788d05c4f762fa5b18fe84b42117299050ba04fccd",
+      "pngSha256": "0c8574c765b2407ad544674b5fd25fbaafd35761e624c48bfeb7df166a2a8141"
+    },
+    "geometry_dash_subzero": {
+      "svgSha256": "8ed48962edf8f8db8c17b6671efeff759c9fb0405660183d2a6ae88903b42334",
+      "pngSha256": "539f5e58a1ad81e108b4c9f8dd6a48d68896cc89f4bda9a594a7fe1536d5586b"
+    },
+    "geometry_dash_world": {
+      "svgSha256": "59ce6378b2362a87067d96720cfd906bc1d1a40f80fcfb594e7d33ee45eb5db1",
+      "pngSha256": "e083059de7e6a8eee86056b05eb8ddcafc049f7c8eff15dad94d9786aab99b5c"
     },
     "getapps": {
       "svgSha256": "808d1366459f6822acdec34642fc3b6e98951681f139f600edf54a8cb09fabe6",
@@ -134,9 +1110,33 @@
       "svgSha256": "c20d688b9f23a436b989b4fca3c4c4be45aebdbf4ee72ca16107b31537311687",
       "pngSha256": "f7468fdd74589b6641806967cc2b48573209f42feeb93cfcfb72ed0edfa2a3f2"
     },
+    "glow_hockey": {
+      "svgSha256": "0403deb4789f93d775e46794e8383a4ef3238eb3aab204a5b1fcf37a9339b0f2",
+      "pngSha256": "6d6ea13b2dc31c8920f4f2741940e192ee844cdc5d1395d017f546244dfe88f6"
+    },
     "gmail": {
       "svgSha256": "6c8a6ff264f074eb2abe2569f4395acbc29abc7bc926240fa9994dcecc809bc9",
       "pngSha256": "8575d9b1b91cdf4c851592ed5674636b1c5630804dbde15dfc74c3a212006b55"
+    },
+    "go_escape": {
+      "svgSha256": "8742d47eb1bfef6a5292f95dadd2038fed1b43855c0baa3bacc229d93fe1260c",
+      "pngSha256": "76618428272976fc5ea21d3716edd2748798f9d8b9d0e0eb16b66da105d07e68"
+    },
+    "goddess_of_victory_nikke": {
+      "svgSha256": "ca575ac203633545e2ac8151629fb6c60ed000d46ac788df9da20195127278d2",
+      "pngSha256": "5cc7eb197ac564fabadffb904d4d31e4bb96477c38bea70afe3a18b281fb89d9"
+    },
+    "going_balls": {
+      "svgSha256": "c93bb0c2f0e27a15cbc92a01ec3838c5c226da771fe32f3c0c730f0ad8a6b55a",
+      "pngSha256": "f5ba97a5bd8a4e4ec3b94c85c8a37cc0d74270393e7f5b0847d290da9a22b76c"
+    },
+    "golf_clash": {
+      "svgSha256": "54d390dce148fafc1cb0b1765394ebf5eec1568e1ebedc1d776dd12d91b6d8e6",
+      "pngSha256": "ec1a4bfbfcef46f0f285a16c1a940d876695d275d0d6fb5c8f42a9af84a64f6f"
+    },
+    "good_pizza_great_pizza": {
+      "svgSha256": "a0265be2f8b89e3accc85547c3ceec9f28ec1d4687dc9be6a250470eb4883570",
+      "pngSha256": "63327f59fa1097fdfc1dd0c28f3797f65aff11dd95999141e876360575aaf762"
     },
     "google": {
       "svgSha256": "38aa0c4f19a3ae7b641b7b7eec500e81fa6b8814c483f06fa9172f10fc48c5b3",
@@ -170,41 +1170,409 @@
       "svgSha256": "f41c8c2859dcef9db999c7d4526ff8af32791fcac7c6a51f227f249bb7351644",
       "pngSha256": "55469cc3030c9d6a647bb950a4ce21b1ec8b66a0ac9c173d7196dde25c4d7a0a"
     },
+    "gorebox": {
+      "svgSha256": "b79288708eeb06d4f9e20566d107a2e0deb7113ceecb5e65fa4080dcccc5697d",
+      "pngSha256": "388eaac962abeea3cb6af258f24100be9fbc15e88b99ea7571a4bea84f847401"
+    },
+    "granblue": {
+      "svgSha256": "8913047057c081ddedb2529c1e7ab1828e2136539a9617a4db48db06716d8b3a",
+      "pngSha256": "9cb357ca1e6de2bce707358fb0d2ff4d6d48ba1ea9b4aae16190ebdef8d4fa7d"
+    },
+    "grand_theft_auto_iii": {
+      "svgSha256": "bb09f81ad1ce2774150423cd7816dc390a1469bb9c66737b5233f96c73bc8a20",
+      "pngSha256": "6f8d9a81a6dfe72eb9114e1824464f58f4c77d9067f32e2254b3ee5e79c0141e"
+    },
+    "grand_theft_auto_san_andreas": {
+      "svgSha256": "11ab8204495a81320be9320086caae1092393da21c4bca2ded0dcead0a7eca61",
+      "pngSha256": "d095241de10c823c162c3348cc673649489686cf735eed85f0101a5027955fed"
+    },
+    "grand_theft_auto_vice_city": {
+      "svgSha256": "463bc88716a74c294a4bc94e5ba3057d1e7e658882cb796fe96aec90a61fb493",
+      "pngSha256": "d77267331c165de969959cf32612d2415a74146cf81fe759ece40372035aa9bc"
+    },
+    "granny": {
+      "svgSha256": "214ec32b04325194a0cd97f11bbacdc6bb2456fce0c8853e65506953d2104135",
+      "pngSha256": "93d5a08a1aa4a62e2b26656cbdd169871ba4880f1c25de9910774bd6fb152882"
+    },
+    "great_alchemy": {
+      "svgSha256": "f9d52fd583aac4a044ac79c8eab57bb8496ac3544ec221d30a2465d09aa3fc29",
+      "pngSha256": "1c17dafdf293ad4bccb3351a6e46205ef9b76b974e50161083868807cb533065"
+    },
+    "guardian_tales": {
+      "svgSha256": "2ffdf6fbb810ae32aaeb2d15d8a6b2a8ecb2a2d163b131e8645425e048da76fe",
+      "pngSha256": "e3dec9942fbe22ec4d0ea814081a1042ea4d2a044ff339416ca8755336798bb2"
+    },
+    "guess_up": {
+      "svgSha256": "709a119055aa2f9f2555b176bbe53493b5ce254b92f6a13f9b09af2c7cbe31dc",
+      "pngSha256": "cac1c62fea5e25c40a41706d695392b7551da2c3421e67b14f62bfb2a600a651"
+    },
+    "haak": {
+      "svgSha256": "e74d1e7eb8f662d866312f331fa0c2c7e05cd195f6b12985e65508754c4ea4dc",
+      "pngSha256": "41ed90ccb5e10157fad6b7ad0d4ac6f60062ec4207140b7ad7cb6414a0c16166"
+    },
+    "hackers": {
+      "svgSha256": "b40a63d3075783a85b22fece68040465ab1e1c6fc2c3ae97a86d7ba729d031ed",
+      "pngSha256": "e943e2cc171f406866e839b05ed8de90b86b5f15b4d867fc1ffcd1c3a1b2b836"
+    },
+    "halma": {
+      "svgSha256": "e06edfb6bc65cbddf631387a68e50b50bcf1e83b3a562dcf58c45e81631fd228",
+      "pngSha256": "8d0511643198278e65fd8f65082c38249ffb3e47d87effa273f2265001b71ab8"
+    },
+    "hatsune_miku_colorful_stage": {
+      "svgSha256": "51bd7f6da42b1b78e93e63dabaee2c23b3f4616ec2a507cbce6a2eb7ee03f362",
+      "pngSha256": "e9c98b910ce92ea6185d7b4a60bb599e19daf4748b8f72545d7d796e47e3651c"
+    },
+    "hay_day": {
+      "svgSha256": "2f9fdbbd28778d039caeb9c7dff4c927d44c4d8712ed05356dd6c099a9410bfd",
+      "pngSha256": "a98a350650a788e2a79cdc49a88760ab7168aeb2759d457aed4d4e752053f1da"
+    },
+    "hearthstone": {
+      "svgSha256": "f34c3d82d77ee57772207321c1f28b0f5b4d895cc0a4fcd4e707ca9abcce4d91",
+      "pngSha256": "81c9ce9198bdf899b43be71b0fcf7763ffc6b3a9309650c197745be3ac63089e"
+    },
+    "hide_online": {
+      "svgSha256": "55652a8680b8eb3f01d97342a4da6d648828dcab3ee354a66fac7dc16d2cebf5",
+      "pngSha256": "74f506cee1911fefeea84ab15189d88fbad28d2463673e77bd2d6f071aa8a8b2"
+    },
+    "hill_climb_racing": {
+      "svgSha256": "30ba45e99ee051cc8796a1404f735c700faedbc3ee3892b873bd3da58ffe866a",
+      "pngSha256": "802c81a797766c3e744ed48580fefdb980bb67a227731526f8cd5c3eab1634e7"
+    },
+    "hill_climb_racing_2": {
+      "svgSha256": "e0b7d008fa984a788e9c43f21336320eec420ccef54e4979a11d464791d4d5ab",
+      "pngSha256": "35e91e2aac7325b05fa5549ba57308bf9034faefe0bc507b7084ad4204de312b"
+    },
+    "hit_the_island": {
+      "svgSha256": "fc4c2f81e52e3de03f2c43696da6dd62499b2eb32ca38e147d676b7edfead2cc",
+      "pngSha256": "1eff909d6c036da834bf6ff58dea425b479f725e525bafeb3385fd29b71c873a"
+    },
+    "hocus": {
+      "svgSha256": "3b8bf54d194728cad39e61d174c7b6b6a76b7e01efa589ed400312a272a27da3",
+      "pngSha256": "0fe1fc3ff68605ae80b52a1ad6a8001ef4f3130b14ad4995fc3e3fc467f7249b"
+    },
+    "hole_io": {
+      "svgSha256": "052c1e682f38b3ace607f6afe41e714822c0501c685a60515a39c78db0e4e4da",
+      "pngSha256": "bf701f4c7ef76645bb2f2db9b2b3cafd219a0b647504ce674a43064dfc10786e"
+    },
+    "holedown": {
+      "svgSha256": "714e01a7737ca6c9f7e35acdc2361252a1eaa1dfe18b73c6c5204b582be8e0f3",
+      "pngSha256": "6d784ba55be921e12f3aa77342110e3c82930e72bdad0b14e77df218d78d9894"
+    },
+    "hollow_knight": {
+      "svgSha256": "9c8836cdd700c8ae05c8fb3e9d831bf477619f2551ce97d6e2e43f1c695cdd55",
+      "pngSha256": "464e689ddd3ce643fd0f01eba04a4f58b791fde9e75ee069a4ed54b01d61ded2"
+    },
+    "hollow_knight_silksong": {
+      "svgSha256": "da1a03177eccc98378e9353a4e8551e7bdaa7369bec96980dd606ee555be6c0f",
+      "pngSha256": "e2d336008fc81851c61f09d19b4b6bb6922dca1190d693fe60efebf8feba35bb"
+    },
+    "homescapes": {
+      "svgSha256": "ebabcfad4d5789ef2fba7de4430c06dd4a13fd2e6000c104733c703727e7f785",
+      "pngSha256": "e7226d9a2739978ce113680ffa63d2da1b7b17f8989ed31af995ca90701db19f"
+    },
+    "honkai_impact_3": {
+      "svgSha256": "2a64a099525abeb79d35af5fcd7527fef5d155479b6d24875d5944c56a7d0887",
+      "pngSha256": "196fd1272a5c2a50fc9aaf5762cb6142e123ffbe95d56d565fef8291f5939122"
+    },
+    "honkai_star_rail": {
+      "svgSha256": "c401122d3cfb3ce65c9951157aa3e041b247e1cd85f483cc599f5b15ebdca9b0",
+      "pngSha256": "63a36a40d3799791e66f236a13f1644ff0402d2a975caa216d9797dc4d9d577c"
+    },
+    "honkai_star_rail_cloud": {
+      "svgSha256": "6a7342905d1643b67e2a2d486165937e3ce6194974bd729c22fa0d6373f4ea29",
+      "pngSha256": "ee608d7762ea989aa8a88ea2031a7271f9d87473a1800bd1fb0dfc9e986a1c2f"
+    },
+    "honor_of_kings": {
+      "svgSha256": "7f3cb72e2eb10b0db6132a6a8794aa7cb3de6e263c90c235a7b45e29dcf042fe",
+      "pngSha256": "6b9666d8fc3ad827a28763bba74f86adeb8e8ff7380f4b7625f86946ad513340"
+    },
+    "hot_lap_league_racing_mania": {
+      "svgSha256": "d857da3b2ff0fa41708298df8166cf6ec090c50f2a3b9990055c2e8685774dee",
+      "pngSha256": "c86d37304907004ee06eb6c239a3016486ddffee74b3c733bf58cb2ba216880c"
+    },
+    "house_flipper": {
+      "svgSha256": "e9ee31a1aaa0b7f26ef775073b38e60d9c637ffe793253c40ac22299436af538",
+      "pngSha256": "5da094de0d0f9236b2fc6521865b1cac80696879354f38c3fe70dab5682719c8"
+    },
+    "i_love_hue": {
+      "svgSha256": "4fba6bdd63686ec9cf558a14a5b28f5c38b86b5dd2289453802619f39de40987",
+      "pngSha256": "8429f5ddc526f38e4e206e0f5755a4e87179ac08cece2b3d2d7f6b162fdd34b1"
+    },
+    "i_love_hue_too": {
+      "svgSha256": "430c8a13c0cb3869efd863c5f73d390dfbb7bded0d570124a0cc87d44b6ded54",
+      "pngSha256": "97ce90a6b02fb8ae1c4f795bf0d5d2dd04b25dcf28103dfb06e3c977407a97b0"
+    },
+    "icetower": {
+      "svgSha256": "e52b9fe474bcf14a197e80c19c991824742cf473546853cd02b3cce9f8bc63ff",
+      "pngSha256": "2d5f8f03ad80bb7e75eff5e75514d3a41154cd539fc201b172d9ff3dd2d6979f"
+    },
+    "idle_brick_breaker": {
+      "svgSha256": "cd59eb7fcf1c179abe4ebcfa8cc6f18fc0f2fd60628779b3e4d09a553bcdf179",
+      "pngSha256": "b2fc0492fa9dbfeb5804c7e3f0be34118fae57305d3859f3dcd12b9c330d0d1c"
+    },
     "idle_fish": {
       "svgSha256": "756ad0b02942fb963fc533242ae29ed5b010551331a667f0b9d916dd5093dc25",
       "pngSha256": "51f871ae759cef61fdc867a4d09696c09d47532e226ae179595e1d8d4c54d02f"
+    },
+    "idle_miner_tycoon_gold_and_cash": {
+      "svgSha256": "d55e5c0c6ceefd3302a4cab7af272f116a762dcaee9543cb8ce6ebd751c4cf6a",
+      "pngSha256": "0ab813e50898831cb05a2a6cb69ecc461c2e7952adfa83e32a09b6dc3ffaeb15"
+    },
+    "idle_power": {
+      "svgSha256": "90079cf00a886ad7272d517592b030214463f9e6e691a1023f918de268066523",
+      "pngSha256": "193f3e16cd9a1887523538dbda76e81c94a901410b1623e8c79f3d80f63beaf9"
+    },
+    "idle_slayer": {
+      "svgSha256": "853753f5a2da6384e879bf77147b1389ab8af6588496259e4856f35a41615af9",
+      "pngSha256": "37b530dc2d9580f99afa08a73d43b1c0ba7edf5a32a062a078aafe9c792941df"
+    },
+    "impostor": {
+      "svgSha256": "9f936bf6edef5442d4540a7eb0b1b29d9aa0d8100751d1c15e1850b033221de9",
+      "pngSha256": "7477edaa8b322ae9a26de5ba43a70c052973a7998a084061c8eff8f6ca75c098"
+    },
+    "infinite_craft": {
+      "svgSha256": "344f2bfd86025b15a21a024ee18a9cf26085d8270037933e93e37bd757954920",
+      "pngSha256": "f92029ae9783262776e4f6345b451eb1a1b75ab9462ca562ebb87a00fd6fa8fc"
+    },
+    "infinitode_2": {
+      "svgSha256": "ce5377c28f44397b692bd15c58871067787e1fb3cc6f9693b32a03cf64e370bb",
+      "pngSha256": "61acf25a0bdfc5cd2890abb9d7bb0b8f0516b9d81d3fb34b5a815c13d9874e9c"
+    },
+    "infinity_loop": {
+      "svgSha256": "69efe1d9dadfa86ec752eefc7ebce600f1bced9ec745e094c039e527ae2ba945",
+      "pngSha256": "aba0da61265c8ea7194e6c10c6c5c7cf3ac1f8fa2f1f831242205cd33615e6e7"
+    },
+    "ingress_prime": {
+      "svgSha256": "cbcb37fe96b25862d60887497b3b33a6366945dcae6108fe4c59c574146f4d31",
+      "pngSha256": "12a9696647f039c83429361a9f2ffd8f150e4ac3e85a490ca4f57bca1efb8c26"
     },
     "instagram": {
       "svgSha256": "b947be27c3ffe8799c9bb00d0cc87d6656bd3c9a17a76ef6d544f427bb0cdc1d",
       "pngSha256": "73721f4abbc2a7c52047115290289fd1c7c19df478a079d49881186e7de1287b"
     },
+    "interstellar_pilot": {
+      "svgSha256": "946f3482baa28eed277adc3559c12eca46360df9c7b0b251572c91f3ee41a145",
+      "pngSha256": "346a678b7fe1780410af46af5b7d1f0db1efa7cc6e0ed95d26c18938ce39c834"
+    },
+    "interstellar_pilot_2": {
+      "svgSha256": "973f4dd2417c8c4737b29b66ea55842c4f38112c9b5f32a98970db4e44c804a8",
+      "pngSha256": "834d5bff7df9a88515e2c3af7ad4c9c7efe6901d510c1708c8f2b737dfc6924a"
+    },
+    "jawaker": {
+      "svgSha256": "0ece94bf0277b020ad1f9f5b7859011ec94cf14883b6b2e39201c5fffe2cc43a",
+      "pngSha256": "4c5df718c24e309b222b46fb2db1438f90b4d9af1294720bf47a8c83a2565ede"
+    },
     "jd": {
       "svgSha256": "ee838cad05658f367d28654f11d621762de7233c172f9a3159b03df6e511e984",
       "pngSha256": "6680e8c193b32092130988936045fe2408edef7f0bd3753a3259ccd5b3cca9f4"
+    },
+    "jetpack_joyride": {
+      "svgSha256": "251b791b5555b466d0d8de0f3c401b89d886bf471619ba8bb6ff7978cd4acf7a",
+      "pngSha256": "632ee51053b05fd8536d5666578e297bc9410ea0c9b8fa274d74abe58d311087"
+    },
+    "jigsawscapes": {
+      "svgSha256": "d2c136443b290fedda36b9e9f2f2f4b07710a747e3bcc6c8f0933bf2064963b4",
+      "pngSha256": "d089b93b631784aed2f996f7cfe0289d92947ed328976e700f40eaa8abe87a70"
     },
     "jmcomic2": {
       "svgSha256": "2ffd2b3faa1d08bff7f6cbc45cf0cb30c549e9ea89899c81f19f68bec0dcba72",
       "pngSha256": "f0e257aab3fb799d228b36c10e76ba354fc218ba4e23916f511c664d6f4558bd"
     },
+    "junes_journey": {
+      "svgSha256": "d0afbd4648982aaf605cd5ff87d810c399f9754d6bfd2c85de16316f6b0097ef",
+      "pngSha256": "55b20b02b95c6cdeb1823d39de1c1f20b68b2d16490a5580286e175ca2c0c1b0"
+    },
+    "just_dance_now": {
+      "svgSha256": "f923691a0a2becece27a4e14c5750681ebe737b7dcd0e09fb0073bdc1b061586",
+      "pngSha256": "93ef286f4523ff1e9df89d7b2d2b36893eb84f5b6d6c4414c9eb143a599e4d4d"
+    },
     "kernelsu": {
       "svgSha256": "33ded591e18eb27c1bd55ba6596e6baf0c50fb553f0f7793ad90a6a2c7e0efdd",
       "pngSha256": "b64d32dfdab8808d60edd295988019b963412611371f55e8bb76baa6ee29d0cc"
+    },
+    "kessel_sabacc": {
+      "svgSha256": "1ed48ba5181e1cea06ca56da1cb688b3ac2838f8c846f119681e253c3fe7a6cf",
+      "pngSha256": "c2426c52edb4122d00599c3dfeef15fab70df0b59eb0a8b8911fbf79f97c3e73"
+    },
+    "ketchapp_circle": {
+      "svgSha256": "4290886e563de8cd804c1ed0b65f16309b574993e750a3f368a542c7bfb2f5ad",
+      "pngSha256": "2657f922a6c078142a8af625cae4258d669fa3bbed2f9f34893194a58aa86a9f"
     },
     "key_attestation": {
       "svgSha256": "8d5c5036e7716506de271a97dad4fbdd4e44f2308b452e64c7c8de8504a5c952",
       "pngSha256": "8284bfa5f17499e980047d65871ac353a325500dae2aa68838366b11d301d320"
     },
+    "klocki": {
+      "svgSha256": "fa56b5d2dd37c46433f7b187e59f32ad36fcf6afd0a0b46dde655d83b1291fa7",
+      "pngSha256": "9023bad0ddad60c8b83ecb6d2c4c5e5701629df492f6e9d775fe7ea26a320671"
+    },
+    "knife_hit": {
+      "svgSha256": "dd4f69217d71143d401119e267d19fb3a35166e130776b0416fdb32cc9acf539",
+      "pngSha256": "e23321c6d597e32652a3e0bcce72bfc97f39ba571f74cf1b0ac4fb9867b2c3e0"
+    },
     "kugou_lite": {
       "svgSha256": "f4301216b8128c3c0aaa81a4fa149a491b3036464f643a7c1508a6e280fcfd9b",
       "pngSha256": "8183432ae7da1134d23fe7857911fa048a7e8f071a3bbffd6bf4ea72f919078e"
+    },
+    "lapse": {
+      "svgSha256": "8bf68d6e8cc1bc76a743591bc6735e4c5aea8e52af0dda8ffa23eac8e3ff37a0",
+      "pngSha256": "1bf49f885615c8af241c2817ce0a1cda190e7738974c82f9ec09cd99c45df0de"
+    },
+    "lapse_2_before_zero": {
+      "svgSha256": "03b0eed91d155874cd52034961609ccb9b054183fd4700267fb19ed13dd71f4b",
+      "pngSha256": "0f150bb6098f4a34d6e640ef18c17955b014f3b6764da80fc1e983fada140260"
+    },
+    "laptop_tycoon": {
+      "svgSha256": "258db6921dd73d715821a732034ae24cdb6d2ae5c6003c69757b173990674c5e",
+      "pngSha256": "7cfe5f4b748a081f994c37ff39b69b0cbeb3429a766febb19aad0975280867d5"
+    },
+    "laser_logic_game": {
+      "svgSha256": "805ee984e9fc657cc70f1c4b8ef2553c2458b2f5dcb7b83dd86b7910c86cdc99",
+      "pngSha256": "9c8574a6ce34208f63eea1f64089e8564648a0d479b04737ede151d54a457bbe"
+    },
+    "league_of_legends_wild_rift": {
+      "svgSha256": "f8316f05b66a113199341d8b0ff3ec3270ba82ffa19fcb548602a95dd77dbead",
+      "pngSha256": "3084a273e6d1669e9e76d1759847b86e048e81f87232dcc7eee1ca2e55b01d60"
+    },
+    "leap_on": {
+      "svgSha256": "2bda808940b952bbee9fa6389c205a585afdd8e882df3b17da8b526b992d2a6f",
+      "pngSha256": "b7a76d8ddf1735ce988b73a7ca0630576fcfbf04bd8a416d4b4bfc09d0117d5e"
+    },
+    "legends_of_idleon": {
+      "svgSha256": "71f95af0d1ce748bb68c608361f60a22b60e22f89d20ca647a78a40c23e4eb4b",
+      "pngSha256": "634506ca09c8d029fffd33b9ea15b086106af5890ba9d9738c0b7e00e976f0af"
+    },
+    "legends_of_runeterra": {
+      "svgSha256": "ed42321964c209f67e3c100c2caa63f4012165c8e088116988766d2e4a55ca03",
+      "pngSha256": "c9656377c187035bbd74ae736c1eb5ab88cc846be196b20f4eab238c901afb9b"
+    },
+    "leps_world": {
+      "svgSha256": "008ab7baf0ddc99cc0fdc40cdbddfd4e4a97d6a523d36811bab39f585e21f458",
+      "pngSha256": "6fa93be084d993333164e4243b3532dc63627411e696c18ef2c23acabe6c23a7"
+    },
+    "leps_world_2": {
+      "svgSha256": "64029d354fd742b1ca559db07f2ce3847eb959aec51763da9568bd3235594a7f",
+      "pngSha256": "2de56518264b89a8bb50f28284e6e1bf657fcade8efec342c220656bdc90f177"
+    },
+    "leps_world_3": {
+      "svgSha256": "1799e8d579dc0df87c03402623e4f59bb770078127fa630544c3525c488f8628",
+      "pngSha256": "5141003ff0fc24a2029303387e7b99d809e7566f026914abefe30f7b6ae0471c"
+    },
+    "level_devil": {
+      "svgSha256": "212b6a80c7a8a16d3fb45c2e1c3dacf75451067a7523fda210531b8a71be1e8f",
+      "pngSha256": "7171ba50a6e78fa0913cb447f0b0f7644e01f71fa1e813dcbde5efed9087361f"
+    },
+    "libresudoku": {
+      "svgSha256": "be2ddf72dbb60c1b44992f5a20081832b15adb2075c06ac28d2b555a58052e40",
+      "pngSha256": "c81a36127f9cf63845b5168470c3fac3214120526c7d229405009689d6bb2195"
+    },
+    "lichess": {
+      "svgSha256": "19835ecd77178718f45cb0f7b6ccdda6f6234250c595f335c5ce6e96d991e17b",
+      "pngSha256": "168deb3198afbe4a015b0ab15391b9667fb9d0099f4a12ecc6a40a9f2554f10d"
+    },
+    "lichess_beta": {
+      "svgSha256": "f6158e16750c2973c7387b3b8859899cc49ba317e575371263b8f166b341469f",
+      "pngSha256": "00685c52ab3b89655adb8eca9f7adae776b49f7162af2ffc8d1224947cd8e55a"
+    },
+    "lightblocks": {
+      "svgSha256": "d35db3d50953023f2560c365ebf8bc445d7f5aaf09fb2e7f7e2d648041d6b57f",
+      "pngSha256": "fc5ca5102e33460caf4951cdf40d0f554dca9ec217a3aa7919ca68168c949de0"
+    },
+    "like_a_dino": {
+      "svgSha256": "b9df0ad5292e39bed0f915a98b9bc27ecd2b257e67f361296b7295185f96201c",
+      "pngSha256": "f16dbd342107a85ce519d3953bf6c188af67453dd5ebef571474557e009a673e"
+    },
+    "limbo": {
+      "svgSha256": "caeded4d5106fdd3e166ea69c386d88376388cbf8989d751c979f4158a639c95",
+      "pngSha256": "d1e7f9d5cf2b5db7b7df9524277cf622321451128f93974cea47c53f78cc8f58"
+    },
+    "limbus_company": {
+      "svgSha256": "42b27c1234701eeda0d3c0601f3c6d82d252c4b0d1d1d8352695590082af349d",
+      "pngSha256": "2b912874c428b5db90aeff865eff0a63f47bce0661f516120409a2f9151353af"
     },
     "line": {
       "svgSha256": "08c2c2b93c0f9e3f3046222541665fc46a652df3dfe4d811fad9a3443a655541",
       "pngSha256": "2ff3a3188bdd0611261c042ff7a0ac45c90981bb1ea8dc5dc21532bbd7364268"
     },
+    "little_alchemy": {
+      "svgSha256": "e92bd5c27ae69ff36f7bbc0fa9468e3903f0c34182e1dd85e3d2b24d9564c4a9",
+      "pngSha256": "88db143bbb97cba1c482bd4f89be98abd05738ba1d8073a71f39c7970d0bff92"
+    },
+    "little_nightmares": {
+      "svgSha256": "62e088afdf8130b7c67727331062095ad6d63146451792334b796b159a8f0eff",
+      "pngSha256": "9c0b422e0b7a35e9f251a96fbb59d3767d133cbd3467ce632b9d2ed60acb4370"
+    },
+    "luanti": {
+      "svgSha256": "efde3dce2bfc00c348edb5408231d73aee450824e5d0561e8ea06c7e8501de13",
+      "pngSha256": "8c5956d47609d87fb106d4735ab4b97768aaafa76800998ea92ac7f55013215f"
+    },
+    "ludo_king": {
+      "svgSha256": "94e6155681b978cc8cea57a90ad72f40d6b06c8f559c45133825ad2c18e9b159",
+      "pngSha256": "f5de960b0c0630326017fcdbf836042b0aeffb5bba5f45f7899e85ec2721e6df"
+    },
+    "ludo_star": {
+      "svgSha256": "c8dcc763df57fa6cf71069ac96c3bca7b4480d8027462f4b00d891fe19594d6e",
+      "pngSha256": "3a9e27f288c941fa31dbc0b8ad0ad50f213bcd2c72d09a86af4aa8c9f2727b99"
+    },
+    "magic_chess_go_go": {
+      "svgSha256": "5798e0c26e409af7b85ab6a1fe8a5acf9ca5676d22e392690454ac430451cbdb",
+      "pngSha256": "84343beb6d18e0a407c081b6020071139f6a9f6571a9988ed715bef2513c8186"
+    },
+    "magic_survival": {
+      "svgSha256": "6634a200b5fc9bade43a848a7c0e0979cb535ef2e1001f3f0b5c65121eac9159",
+      "pngSha256": "6a213bc687bb3b5a031db1c19b86891e6887ae3854523f17692cf2bc02901020"
+    },
+    "magic_the_gathering_arena": {
+      "svgSha256": "4ab66f9f2a6b688a6095a664d1cfb71f963c538b2138ea81fbe235f3dc80bbeb",
+      "pngSha256": "6cd33f29c4386a7fd5433c6fc80597f1ba728de97e29ed2327d6c56512d096cb"
+    },
+    "magic_tiles_3": {
+      "svgSha256": "76dd3b9ce94c50872fde33771fc7c99c9292807cfe08d561acf36594342aa3a2",
+      "pngSha256": "9e65a169c6c61c4f1ad8077cdb2ba716e30f949a3d7710b2a14e04ee004c0a3c"
+    },
+    "malody": {
+      "svgSha256": "de52cd47cde870dea3d543ecdb3ed3c6dc6c3d77b52bbda711d92b332692e3f0",
+      "pngSha256": "67389c9a10fbfefea6cb6d0cb0353e2a959d2b3ee55328393b7df272350efa42"
+    },
+    "malodyv": {
+      "svgSha256": "7bf637c9cfc292b886d27d75c289e03e5b19a0ea51e30a61b957de1d3035d39e",
+      "pngSha256": "66fb35ff6a35e7670bd2871b770d5229bc6e84de20fe39ce7d5710451d2beedf"
+    },
+    "marble_mayhem": {
+      "svgSha256": "f2a939a3badca82a4208789ddf0bd54eff21e11b24f229e48450e1e6011713e4",
+      "pngSha256": "5290b8cc583c2d28f895fd0fcd8c1bc86c66293c7ffe1e2fb5fc560cbd6ee3dd"
+    },
+    "mario_kart_tour": {
+      "svgSha256": "779ca0081a5ea1353351940e655049c04934469e0cb373c7ff6a6b407c767b85",
+      "pngSha256": "54e9b82236b05f32d79b161b623a7a16441826b39b1eaa313c0063052ab15849"
+    },
+    "marvel_snap": {
+      "svgSha256": "ad1ccec334da272bc50276e4fee523151b1cbd5854581f2c0fc7fabea7882584",
+      "pngSha256": "accfdbf6b8d6371777fce16a67fba5ef23af62f0d1ba9ddfce98f471fc2188d9"
+    },
+    "match_masters": {
+      "svgSha256": "9d05629469516c39f1501c76f28edee423e0ffe866b0cbd0d9460b2bbe2973a8",
+      "pngSha256": "1a8ea7f39c54153dd08dce5bfe7b107b0e34ed01fc5e6977656964d4a48af201"
+    },
+    "matchfur": {
+      "svgSha256": "c181038a371a786357d657aa91de4af93e356426fbd1ae131a70bb221ad836a9",
+      "pngSha256": "fbea2d79af011355db9c93e879a607e05f1cdfdc1fc0c9068549ed927441f428"
+    },
+    "mega_man_x_dive": {
+      "svgSha256": "715331463dd23b30f709ed5ecb3a38ef84802a7752a03fca3b87f448512cb8bf",
+      "pngSha256": "e1ec4e918dd35e4eb7857081bd242a48cd348e9def0ad7813ff206eaf8db7c46"
+    },
     "meituan": {
       "svgSha256": "0c37ed1ef3dff13e7745e6f3b4c166f0150b746ad3ceb701de83e5f68c0ed7f6",
       "pngSha256": "e4389c99fd5b13efcc9a7a11f3f85f78b5dab7e59eb2ca2b10716400f20337f5"
+    },
+    "mekorama": {
+      "svgSha256": "81fcb0cb03b4fef57b58836b0f178a00126413ee2704569d45d7d82769a9298e",
+      "pngSha256": "0d79c60ba0fc6210126c1002dd6fe79343254b6e606a38bdf98a8b85d5b6d1cf"
+    },
+    "melon_sandbox": {
+      "svgSha256": "c0a1163132ea2ac5fcc26cd9b296ff8643e5bd083e19ee5a75d510784a732a12",
+      "pngSha256": "8862ae435dcae3a6791cb2cf59b1651241969bac172c22bd32a0349efbfb29e1"
     },
     "messages": {
       "svgSha256": "fc5609d718c2d1dd714aa7ff3cf3a0cf7c03a896043fbd9948e0dfc730ba55ac",
@@ -226,6 +1594,74 @@
       "svgSha256": "7461bb774b8d0905b422c650ccd07beef6a6afea70e9f957b9a1ff4466dee70a",
       "pngSha256": "86deb364f6cb0ce03b77b71cc17c78626b65329e6dcbc10fb032a423abf1cf9d"
     },
+    "microsoft_solitaire": {
+      "svgSha256": "c379cd05011e1a4cf55e892ba5927af3a3105839c592899b595f199bec2d8992",
+      "pngSha256": "77ca920a3a9116d2bc3090a636414286a33771e2bc19b4d2324be26fb033db68"
+    },
+    "mighty_doom": {
+      "svgSha256": "56eb2a826b6a6d9b872eaf25e7468c7591b818b022659d9e8d4a3488fad1150e",
+      "pngSha256": "15b2142769a988654a17fc86a2cbccc590152f1b399f1cd7d10fc142ada3ccfe"
+    },
+    "milkchoco": {
+      "svgSha256": "b114c34c688758c1ef3cb88379c97a50cd0922bbf82bba17e886449967734e56",
+      "pngSha256": "6ebcfeac0baf0333b7d5ea9444d390175a76b3b13c044a40562acc4fe6a06380"
+    },
+    "milthm": {
+      "svgSha256": "e3a7f6da317490b7cd3852d8091f9cebe342d9628fb298f3a467a26614c4e5b3",
+      "pngSha256": "03bdb169631a4eb095dd3efea1aeeb51c38aba897d15d529f1cdb527c77ab741"
+    },
+    "mindstep": {
+      "svgSha256": "c34e1d4432cbb38f62e9f948486473a7a8579f4e75d8f1c34e6983a782a6e4a6",
+      "pngSha256": "4ced9a9ca5e7e7a0d5c09c513ada8fc1ccf00bd321a0a4c2b3d4b9be8dff56eb"
+    },
+    "mindustry": {
+      "svgSha256": "2edf801529964545449b59129aea4d8039864b122bba78089756f379b3aeb1fb",
+      "pngSha256": "8ab4e1d9cf12b9d820fefda39cf6d41f0db81ddee134bc4aa8ca28a18ff37b6b"
+    },
+    "minecraft": {
+      "svgSha256": "cd05841ebb33df62a2ed7e1f4ba21a5d3b4d1440ee51f4407596b04d008b2f0e",
+      "pngSha256": "6928e68f9e8d4f279f15d726dcbc0410aca89b8b15bd7fa4a7fa2cf17001f9c4"
+    },
+    "minesweeper_privacy_friendly": {
+      "svgSha256": "4138edeb004d2ccb76853153ebac365e9649428da507fb0c9f40ecc78fb9a49e",
+      "pngSha256": "84074c85c4523f286514c47b54367ca9d6c39cba065b4c1211a13b8fe55890d6"
+    },
+    "minesweeper_the_clean_one": {
+      "svgSha256": "fbf7a2d7413123617bcb3d76e1d0fe13e2ac932722d370180183a94b72d4798f",
+      "pngSha256": "00d3d1eef31a657383fba34d753040943078b0fcc2769d76183a18a4d165fa47"
+    },
+    "mini_metro": {
+      "svgSha256": "1792538cdf6467836b8871980715c35f5acdf378c43919e25435cbaaca738465",
+      "pngSha256": "7d2aec7d858fe40100f570808a19c3627f0e3e0a043ea632fda36a39b4ded6aa"
+    },
+    "mini_militia": {
+      "svgSha256": "ffbf7b5b747669ac2a4d21f317dcadd2eaee3abe73c3d268b2a2281ec102621f",
+      "pngSha256": "5755cff28d84f1db53592ceaf0a60b57059f62635350df93be4875423a77791e"
+    },
+    "mini_militia_classic": {
+      "svgSha256": "ebedb34de30df1164e53152e1550e378f6e58a6a72ed82d39e9cda86eb833799",
+      "pngSha256": "1388d31af643c2bf6837663bfb99846efb2ea72c8742e9a971a469afb4ae11f8"
+    },
+    "mini_mini_farm": {
+      "svgSha256": "9ea5770c0690a7059c26cea3790020b1aa39fffcfe4163de2e829754a296150a",
+      "pngSha256": "f7ca9dcff720b5b335c4d291377ee4566af0bc5f6b5167bdd8df77611ccada25"
+    },
+    "minimal_chess": {
+      "svgSha256": "3129a5ec0396ce887ead43a2f52f45e570b0aa49d4e4e7b7c5be23aa38a52164",
+      "pngSha256": "63089a83d14335f8e2915df343bf88b0b1bd1f0f0ad894ef851bbdc60d443423"
+    },
+    "minion_rush": {
+      "svgSha256": "91e6f0e6ab50116e3be8b3ba8d1cb688deffe1147e8b98a4940516410b64957d",
+      "pngSha256": "7540fd005c6ff19b8d28823bc4b34211f3558e4abf3a1877ab0403679469a062"
+    },
+    "minisweeper": {
+      "svgSha256": "8339d08fa35177aa99d3fb09bdcae8f830de44f00de10cfcfbb3782c9dd57826",
+      "pngSha256": "68059187bbdfe8f5423157602a617bc7c2e8b06e79ae25614421a2aa906d12f8"
+    },
+    "missiles": {
+      "svgSha256": "803ad8e84918d7978c044490c5447b1175f6d77fbb33e11357e10a5e96b1cd94",
+      "pngSha256": "e7eb91410677961b97de93a56979efdf4c293aeb7fcbbb00f8d0025bbe48dd25"
+    },
     "miui_calculator": {
       "svgSha256": "7e43d5e4aa96bd207026ad025a3b410e665e5c422794666583caecd4b9db2ea4",
       "pngSha256": "c1f26e6ea9d2b169c969e0052a4871aaa9b8daffb22d4256f8700f7d58469e27"
@@ -234,77 +1670,925 @@
       "svgSha256": "8655207ddfcee33b8ae15bec58c56b64adc1c804adbc66a7348499b2c51558fd",
       "pngSha256": "4978bc04d48cd9160d53c284f541dfc264215bf3984452f2bfecc9548942189b"
     },
+    "mob_control": {
+      "svgSha256": "59c268460f8385ac18ba7c68e525b3267df8c360b9183821caca816b43cd3f14",
+      "pngSha256": "433de5908315a096bfee00eb874f4864c3924425cc22aa32a2a6104b55278dcd"
+    },
+    "mobile_legends_bang_bang": {
+      "svgSha256": "4c6d6dfa62e2af467716ed430a240667a39804c9722b7b515e2b217bfe22278c",
+      "pngSha256": "7367d4193e48c6c65b9cf6ff898522f041e120d641e3ccd1d2b60052cf018cdf"
+    },
+    "modern_strike_online": {
+      "svgSha256": "d70243e2e05d1f50d5c1b102463778ceb05fcd478e446246b2222194da9e0826",
+      "pngSha256": "0cb22cef3febc5137ae2092295c962afe69d847ac2a74eae83110c817e6ba158"
+    },
+    "modern_warships": {
+      "svgSha256": "0e6bc315eeeca5e592d9119a92d9ff388df690f0c9478597df290fac8511e2a1",
+      "pngSha256": "0f4df473d2da735dd1ee3f6902274b817df4775dd0d82e0b9aa4e05865a8ff4a"
+    },
+    "monopoly": {
+      "svgSha256": "02b268c59c4a2168c02e2699b28b898ca72a70bb64bc1040d22aed2936f2b3a7",
+      "pngSha256": "66c3ce26f32205069966480ffdacbf1c4eedde42b53c37ac95ec096cd564d27f"
+    },
+    "monster_legends": {
+      "svgSha256": "a1ea51a4fe0e381daef064159e5400a82aaf4f05f091371c92adda3e45024fb2",
+      "pngSha256": "b30a250fdba5d4644fe24217fd7ba0597e23e4f742666c9840639566ae2b77ec"
+    },
+    "monument_valley": {
+      "svgSha256": "48d3cb30584fcb108b4102748d39ccf04e12f6617def590e1a973e3cb09845cb",
+      "pngSha256": "456cefb3d7f6ecd9916f842dc52b01e1e20bd0418b3a94104ee8a4db3a0d0716"
+    },
+    "moy_7": {
+      "svgSha256": "09212b1440524ee30e94e0428b5b4be199c3fa79d3a9f3d4e26d9bd778000315",
+      "pngSha256": "5ecea8baa56a372b612426bd5da4dab75d5b4dbaeca4bfe1c79f6d644037c6a4"
+    },
+    "mr_gun": {
+      "svgSha256": "c9bcb1f84ea75bdf8d8f397fe330261ab59ca73a3c3f918982279a43a0354d14",
+      "pngSha256": "d3cc5d4a65badab1ab436abc43d782aaf1412b1428491e9cebae0b7d51857341"
+    },
     "mt_manager": {
       "svgSha256": "61805254989fc4a6dd3fda7eb5cd40d0d5edfe18b39bc8ccbf786d8b801da1f6",
       "pngSha256": "de97a9157d7b604ae1177fdc07976265502c558ef98e3ca1c48f6d0e7f62fa17"
+    },
+    "muse_dash": {
+      "svgSha256": "ed1e6396ef86064de08b7a475c9ac96c2dc4fe107cdbe39b7848a2868609796a",
+      "pngSha256": "5d8bfa01fbac9ba2643defbe41727a19f734aac92db40898d862dcbd70158e1c"
+    },
+    "music_piano_7": {
+      "svgSha256": "cd4036b58a32f241dca412335f635695108ade40c0ff6e6ce25e999e8b9ac1d8",
+      "pngSha256": "eebf920519dd5edc03e781bb8ad5a2bf740d4f699458deb22aff305d26715f9a"
     },
     "music_search_google_shortcuts_launcher": {
       "svgSha256": "4593d80c1d637cafd1a02ed85b3189b13625baf6961bf5de301dfb16b21d44ed",
       "pngSha256": "71d5c81e89949caf03fa58415efe438269e0229ac794da04e544e96908a18a63"
     },
+    "my_perfect_hotel": {
+      "svgSha256": "d2fde49e71590fb6c5d76da13f23aee82c8053b25e20aea727c1f10ff4daf201",
+      "pngSha256": "51888a2bd9cb590f197737c4a490b4f4f88ce0e85495d46b99bd374339fa666c"
+    },
+    "mystic_mansion": {
+      "svgSha256": "ce19e5bb1e7c6717e829b51cd5a394164114ac7000bb7de078b8e2210f8fb781",
+      "pngSha256": "f7a300a4296754d6308ab4333abe5f0c06beb7205d7d4571410f8b881506016f"
+    },
+    "nameless_cat": {
+      "svgSha256": "9715a559496b4d6fb912325cde503fe56b8dbe7152eebeae126a53672af92993",
+      "pngSha256": "c7289b715096c5d830ead0d69d9241150b9e049bc899fd0cb1c3b3a55b07bbb7"
+    },
+    "nba_live": {
+      "svgSha256": "a0327514eb9774f3eaa51e1f2077bb5f3cd403d6090e2f2af5ff1b8c2ce0bef5",
+      "pngSha256": "4d76be675ca98bafce8a86935ff042a5b1fbeae6446c7e2e7c042e8936f0af18"
+    },
+    "nebulous_io": {
+      "svgSha256": "b58598a9a36577dbe71085f4f638811f83ba883bb211ede6350ce2af7462100c",
+      "pngSha256": "80d7ac8c06f06287dfcb49081d53c0fca94aba0fae1a4ddd4389812f3cdf58e5"
+    },
+    "need_for_speed_no_limits": {
+      "svgSha256": "696670c0aa24bf7175f07316647b49315bbd90fa516a318a37692da46761f488",
+      "pngSha256": "9724555c13f1a9269e2a2c0bb4c987b8742e9cf8444fbd8001db715233a35fbe"
+    },
+    "neko_atsume": {
+      "svgSha256": "3aa64cefae6d82830ee9a8e33de0cfe8d1368416e8fde176b5c5dffe7b9090ee",
+      "pngSha256": "e436b3deceecdb7e4df6d1c63d003f94103bfa6d8f4e7a82babfc99b93e75bf5"
+    },
+    "neko_atsume_2": {
+      "svgSha256": "47e58b51e403e225e1ff9c862426d097e0f95bbc890b7cb13e296eac7ce86f4d",
+      "pngSha256": "964fc13b3d6bef6f6a7c86a42ff9bf9e3648e75e67936cd6f30a19a1f82c231b"
+    },
     "nekogram": {
       "svgSha256": "1ac96a7d76d6c657f3d8f32d89f84e01d045a1a65139e918e2e898812f2ac5b8",
       "pngSha256": "7a438a9857243fea18d55c639308ac3b326c593b2712d77d91029f0180a538b2"
+    },
+    "new_state": {
+      "svgSha256": "10c49a2e32136cae24a46ec2ea5b7cb926336fd9fa37ff558e7c4e337497f0fa",
+      "pngSha256": "1e27ffe89c5715284e56f44b5a8e8b1fd4423c808ec66d231c2a921bd63f5e4f"
+    },
+    "nonocross": {
+      "svgSha256": "031b743cfac2f8dd3921a506c49817fc510f81a314ce4a404c97bac32d94893d",
+      "pngSha256": "71a167d7c0e6211be3a22c4937154176fa94bf2aac1d545d65647dbc36a9f56b"
+    },
+    "nonogram": {
+      "svgSha256": "2032746b0c9e6d30ca4314129dbca59cf1c428d86423b0742b752c7f4ca21a4b",
+      "pngSha256": "51dcca6989d2919fd62a37ca3f43f5dd53c9ffefc3796295db55edb444e7fe80"
+    },
+    "nonograms_katana": {
+      "svgSha256": "b9764cbe6614a68c5342ed1b23ad4437961129b59e07c81bb0b3c8ce20ac5ed9",
+      "pngSha256": "c1fad26e90272a257dd5f72849dda69a1e326e4cbd0bf1ba57532cbcdec0541f"
+    },
+    "nulls_brawl": {
+      "svgSha256": "d9231f63026abae2dfcd141e50488b465c0509f46cea78aa7dd1950d54319537",
+      "pngSha256": "33e28bd861b57d86d5442efc09ceeb5187d7d625f3a06f050964f4a34a3088ca"
+    },
+    "nyt_crossplay": {
+      "svgSha256": "d0abb1b5c2d7481d679f23d0f07a13deb910fd51a146a94508f17663d9d7902b",
+      "pngSha256": "6775bd11101476e3bfff83647ae0729de5cac893313ec2da3efd22631546fad2"
+    },
+    "nyt_games": {
+      "svgSha256": "9a94bf0cb4bc3d385bce77ea6cda5693156ca695dd819bcb6ebebed86e2a9e81",
+      "pngSha256": "8cb2031299663783da345c652923181b7dc339b733c0d0a1c118ffa1f3bdcd60"
+    },
+    "offline_games": {
+      "svgSha256": "a8c94947a1e4ae8528e4b14298f44fa05470aa3ec4178f4fdd92f80d5319417a",
+      "pngSha256": "7b299cfccc871635c70a3f96ea173b8b4a6e55ff4f9c6f6611e4aac9347526e3"
+    },
+    "okay": {
+      "svgSha256": "acc8c0d130f479330d3c0d85e4f7ebf482b4649835390f233d52da4e8ec7942d",
+      "pngSha256": "d1a99e6aaf27039447ba71d0213f4c38a076e09f567d979638e7cddeb09ead02"
+    },
+    "okey": {
+      "svgSha256": "b82ecdd85ecb8825f52be9b30f654f2ac42b2a09ec39d6f19373197b6a04a076",
+      "pngSha256": "a0ef50323c31913b510fb73f073929c211a60eaa61cb20f9b51bb45bca4a9a0b"
+    },
+    "orbia": {
+      "svgSha256": "985a183307270a316d07f10ee78a9b86a9bfb1ea95ce265faf8f7179b382b5ec",
+      "pngSha256": "58121e9816810ad899859e5d1044377ea24b867e09235977148e9f241f91190e"
+    },
+    "osu": {
+      "svgSha256": "0c9b0c7543f6ebbf835bbf509b0d032a084809052dd75e1b90ddfa4d263dba6d",
+      "pngSha256": "c4390e214b3ef9727d3351b36225586e4a1fbc33c2622eb94e2fadab55597fac"
+    },
+    "out_there": {
+      "svgSha256": "2d4716a2d74202a4bcaec173cbace10112ae307d2767cad11aed13f0dbf0df4a",
+      "pngSha256": "0d5b822962b314cfd6fb461a5feef18cbc0e32eab584850f361c19791df11782"
+    },
+    "pac_man_256": {
+      "svgSha256": "28388dd0ae9b42ab72bd685fe43d9c6f4eb154ab606511bad754bdd616f2f042",
+      "pngSha256": "ac8cb96c4f8b5f4f5efd87028cb5207f17fb54b0cb43f1486e3cdbd0fd7d840c"
+    },
+    "pako_highway": {
+      "svgSha256": "2a1141e1b88aba619b7a4edc4f8a9e72336bdd41e237c6698a9e2b2cd0c537e9",
+      "pngSha256": "ff65e42896988efd88005cd50cc5ce24099be21a55b8465b357f76e17c926e40"
+    },
+    "paper_io_2": {
+      "svgSha256": "e83f545316dcb81adb53b1c0ab6bf1101dcc616746c5c1e99854d92b3e3639bc",
+      "pngSha256": "327a4784c6e15f20f34ed13757c704c0a83809de99200dde6ee52d77facd5762"
+    },
+    "papers_please": {
+      "svgSha256": "dcbabcf4d1d0d59b3e4422e35d786f8fccfdf756207ccc8c550f796cce2c010b",
+      "pngSha256": "ead5644e8c2f4d89863a7076f1eba013ebd25dd0768c6c52a75dafc38fe1abaf"
+    },
+    "paradigm_reboot": {
+      "svgSha256": "6c5cd23a2db8834c4792984f05f5d4df82032378f1b15344b63928d120c550c6",
+      "pngSha256": "8e940beb20dc8ef28f3d9662fe0ce4b700fd47a1e95943d0665540a40d18c894"
+    },
+    "parchisi_star": {
+      "svgSha256": "26367b1131626968e0f07f34a01b6292cf98293cee3beab75fa2b09a228a70cc",
+      "pngSha256": "ea9f1902e0f148a2ed5aa8f27b84d390c9942c6a00b0869a40c698a967a089ea"
+    },
+    "parlera": {
+      "svgSha256": "05679669a377846ea2cebb3f90c7d0fdb2b5a5a4ac536812d776edcb758bb924",
+      "pngSha256": "38e22b17dd4bb400be71065934c9784dffa1f793d4030c6ceff96af22c0aa559"
+    },
+    "pascals_wager": {
+      "svgSha256": "9df5f31cf30e1085735f8886d9af25b7e8f9f4a92fbb42bf0a1fcf7c0f0e056e",
+      "pngSha256": "8dff646b94813b02308bb1e7439c749c994dc8f9243549cd0edc721701f8d4b7"
+    },
+    "patchwork": {
+      "svgSha256": "fd4450f31520452fc473043452e94386a5192fc9cbd3322e29e306acd10a14be",
+      "pngSha256": "951fd4943653eea056209a5acdb8bf9175c6e5c49b61b7bc9ba0222714537098"
+    },
+    "payback_2": {
+      "svgSha256": "af514ac408cadc8290e9f0ca75dcaee5c839b0c8408fa50de20e34357d1bba62",
+      "pngSha256": "b1ed3aad171487ae5a1161cb9cd2121d5c9e0d92d5abaa5873ac9dcb2c2632a9"
+    },
+    "pc_creator_2": {
+      "svgSha256": "dfeddb409b9762948390b77cf710f00cdcea28c9d2a2a45a8111bb4bb70661f3",
+      "pngSha256": "08ca742f0a7d771794af288709d3afb4fe3d76c632a68627084dbfba196761e2"
+    },
+    "pc_simulator": {
+      "svgSha256": "ff5d56d556cedf442f7e83dae86560b2467a40eae2cf8ffc5f11942f1510c90b",
+      "pngSha256": "cc86036f9f273487f14141fd7d9623fb79d8ddda46294ade3b481a8be4932c6e"
+    },
+    "phantom_rose": {
+      "svgSha256": "1ef305352c7b364fc247b76cd0c7b2e02879c0973043450f6477a5dbd12555dd",
+      "pngSha256": "0b51f8b02d8fa08371e413845605966fc122a79c65135bb03473f222610b060e"
+    },
+    "phantom_rose_2": {
+      "svgSha256": "77183e9f60cc159fcbb187446d396ceceed12fd093020fa53898c4aa7cb4a2ab",
+      "pngSha256": "e2ea4bacf03b3ebec1c25eb33eca7ebf459dd81afbd78e7a0703af5053899de8"
+    },
+    "phigros": {
+      "svgSha256": "793503b6f0c71d5d47ecd8206ecb4d189e46cc497abeee358334c6cf0180836d",
+      "pngSha256": "144d7f0f3a8e491679a02cc65f21a35d1500a160cd6aa9f3d1a611c26272ad12"
+    },
+    "phone_case_diy": {
+      "svgSha256": "67192f0863272306e39eeac7d29e87f4a0640de9796b8630b92f87dc6901d6b4",
+      "pngSha256": "5ec13ed0734c04362d94969c960bbdd1de27f9eaee6609a433b4cd66be720df0"
+    },
+    "piano_fire": {
+      "svgSha256": "b4136e9e90adff55fdecd5b12de97e23740484f30a808665beecc4cebe808d63",
+      "pngSha256": "5616f72c5965e6f8dc3aa00a47c331b2ce47cc5cd684b43f7e8a97b3082db89b"
+    },
+    "piano_game": {
+      "svgSha256": "0f0910111d4f1c0349279a5f047f1c3f1b1409eecb25292fbb941b3e0722db4d",
+      "pngSha256": "f2c1ed76e05437d2d068e54dfb04a37fc17dab7ca0847266451749880544f28f"
+    },
+    "piano_music_go_edm": {
+      "svgSha256": "1e01003684754e2df1d8ad785a8f48085c5bdb709bf7bc44bd0c16dd16586c10",
+      "pngSha256": "6da18666b3beeed7b623c5c3ffdf38208db3f97580df86e3dbe35038d05f2ed8"
+    },
+    "pikmin_bloom": {
+      "svgSha256": "e67475426aa53868730d3642f48481184f0bb9b6cc1c1449ea7f1869d61f25a1",
+      "pngSha256": "87d4eef6f36864e457bb0073aff9588d7800eb820232ff53d1f5f962eac2607a"
+    },
+    "pinout": {
+      "svgSha256": "d166ea1ac02184b489b7748b4b06038a077eed6571e230b74cf926b3174ef741",
+      "pngSha256": "e34edb10239c73bf737e05812e81f8f037b02d963fb35205852a0c77e9d53ebc"
+    },
+    "pixel_wheels": {
+      "svgSha256": "3d42978750c1df89745a39191f5c1979a43546ad41f7c01319e34fe10fa5348e",
+      "pngSha256": "f6ccfff8b6c01af934864b6bcdc296dcae449a2320efd7d4620bc1e3953cbbd9"
     },
     "pixelify_gphotos": {
       "svgSha256": "1fb513ecd2a3ed118a8479ebd2d15906a7d7b5c7b7ebb718b1a6d756aec177a5",
       "pngSha256": "7e79cb63ec17ce7fc7fb4956743b9c032aba6a25b05f4bcdc571a02c26fe9d3a"
     },
+    "plague_inc": {
+      "svgSha256": "741c759167f581ddf486fed32a548e37ec84e0450f86ae0bdbea9a13e7c8073b",
+      "pngSha256": "653b73eb42e4917a3f58e4295dddb4bdc516a33b2ac9f8516751d4a47d756f6c"
+    },
+    "plants_vs_zombies": {
+      "svgSha256": "328315060825ef01bc2d8f0f0c1a8505dd985bd421c15d1523a2e8eae6e59c06",
+      "pngSha256": "9ee31fcd45c0ebde7941771413d8d19783ebef865492449e3edc1e0018afb228"
+    },
+    "plants_vs_zombies_2": {
+      "svgSha256": "2920e9f187b0a9921a64cbb49ab1d3ad7ac7951f83fe987126fbbd461456c64d",
+      "pngSha256": "cc1dbdea3966ebb95f7e4243d252aef6e6fd1c77f45fd7d8e04e8a67402242a3"
+    },
+    "pocket_city": {
+      "svgSha256": "6f121eb7c6b5c30f4e9636095f8bede1a4ff3f4381914936908887f625efe843",
+      "pngSha256": "d60b6a45d6dab67c813eeec7c794fa346ea89355ecf76155fe479c283c3354a5"
+    },
+    "pocket_love": {
+      "svgSha256": "581615054141ca9d115c8501ab28ba38e026a859432e0ac2606ebd039ce33aca",
+      "pngSha256": "58f92f5e127a1797e0a404bdef3df83a41e30d4394e6727e97b85d56016565f5"
+    },
+    "pocket_planes": {
+      "svgSha256": "c5a1d79e4fdbe6328011afe94c7c93513b68adb0e73454467f60a00fbffe55c2",
+      "pngSha256": "c1626a393a83a48d0b8300f3ba46a9d7727b1a778b3bde2317b89d0ee039e987"
+    },
+    "pocket_tanks": {
+      "svgSha256": "f4f628bf366101c184f440956f3fa8588dca824199367a178c22ed2f5552119f",
+      "pngSha256": "046b167fd00d737f366ae1ede9065428f53c62b15fe6255ae3ea9ea59947af6b"
+    },
+    "pokemmo": {
+      "svgSha256": "46908d36fe18df7b481ad0e4d6e852d0bf2d05d7a7dc26dda6c38c87d0eb10c7",
+      "pngSha256": "fa8aa2f848a93fc2f1ca116a93f6c3ceb455725f4a54d278ee9fdf1e34b8862f"
+    },
+    "pokemon_go": {
+      "svgSha256": "451d8ea429378231a6a446b3d7595d2a087db2aa1b8d507e79d7c8e52782cd2f",
+      "pngSha256": "2c48fbc8735510519f35ab5b820cc4dc580c6d6e510f60985848f3f4fe14418d"
+    },
+    "pokemon_sleep": {
+      "svgSha256": "163be0b70a2ea792148c1ede6097de63575b6c836f326846e2e2ed96963f48bd",
+      "pngSha256": "8d045cd5f65dcc1e79974946625f51f31b33fb6084e8eaed88e06f2b5220179d"
+    },
+    "pokemon_tcg_live": {
+      "svgSha256": "4cb2d623884b5f84cd2e5017c546ae02daa04a0c459346e3fd8f42212e57fa5c",
+      "pngSha256": "c03b827d7dedbd93f218600634744455da732ebeed0242f6a070da2b3f00219f"
+    },
+    "pokemon_tcg_pocket": {
+      "svgSha256": "2af5a72f1b4f876d9ea93fbf1f461c293f3f1e83ad8d261d4826384d780acdf2",
+      "pngSha256": "2c94cdec33b3604429efa4cc19182b20c552b7db990eac4908da90a6b9ed7d07"
+    },
+    "pokemon_unite": {
+      "svgSha256": "f5459ad785c2f1809601c25b985f7c04d3fb150cea538d5d4891f62227a34e33",
+      "pngSha256": "c9c59c284d37fb09317b1e77f8247fd6e9cfada44688a381352232343b4af39d"
+    },
+    "polytone": {
+      "svgSha256": "f8921b701c1df2cf8edf8c66856e5733fb88bd1d4da0c1f9ac19df6cbe763966",
+      "pngSha256": "34a3ddfd063306a50d7023206aef8c44af3eb276341ebefa892ced1c96bb7740"
+    },
+    "pooking_billiards_city": {
+      "svgSha256": "2456bb9de9d601f78ed3c98505eebf34981433b7b60e3047818b3d6ab9f578fd",
+      "pngSha256": "cbc53f597bf5578ede61a14f1d9ff6a634f49afd2d442166ff5200c3afed6f99"
+    },
+    "pou": {
+      "svgSha256": "d0d47f3c13f88ec8e656dc8e52a167d5a9faad8ef2f486975eb7af7d5701a9fb",
+      "pngSha256": "32f0084d6d3bbd770e24f26f42b49059b01788a4d4d938d4580c9ca30c7e08ea"
+    },
+    "pripara": {
+      "svgSha256": "1c16478f4f1f060bd3d6d283c3ef5565a8dcbaa813c6f331d51d58dc5ca8b7f8",
+      "pngSha256": "1b5fdab9c98cbed64c4a3ae97409ad02687f30e8511d78dccbce33c5c07f2586"
+    },
+    "prison_empire_tycoon": {
+      "svgSha256": "34261e9dd81a0c57e85f3488b0dd08077812caeefc087393094b5f41ae5a2f0f",
+      "pngSha256": "b92247311739fc33a1ff29c3b18bb1316a62a519d2c3a02c26fe44e9f9f5d681"
+    },
+    "progressbar95": {
+      "svgSha256": "d80c04f85c526142d3c0ec9a131550ed08e9552fce7360c4b50ca93976a6ef3e",
+      "pngSha256": "42e2c8afd776c0840e84bce98162b3596ef0e8063a284bbdb2bda541bdb0fc27"
+    },
+    "protocol_hyperspace_diver": {
+      "svgSha256": "f437d9b6222b8e0c2839c56a679813bf12e46b0720c5aea305663ddf025a5f27",
+      "pngSha256": "8ee2d236704a89ce6d1c3afc32f5716be07016399586496ab39778e4edfcfafb"
+    },
+    "pubg": {
+      "svgSha256": "2cb98f0d8f28fd7c62a33ee089148fae0c176695072c0972630d2a18d0e5c499",
+      "pngSha256": "45ce3dd6cb29b0052ed356f956289a4c5dfdc1ec6ad7ad399df1359b3e6f10ea"
+    },
+    "puzzle_game": {
+      "svgSha256": "35eca5ac8916f8cdbfdf6f5a51bbec3412692051e1c10c04a9d17a5c0fb8653e",
+      "pngSha256": "b9d73e5f32f01ebfce47ae26fc20e2ec5aa06467f41c4e777cd9ace138699965"
+    },
+    "puzzled": {
+      "svgSha256": "f2496118939c522fc6693736c8abaf861c3239ced4fdbc5052391590590f9848",
+      "pngSha256": "06659bfc232a99115f09a6dff7cc316ebb7155ec8db7d9a1929c3a0cf7cdd685"
+    },
     "qq": {
       "svgSha256": "40b041020f025432d00cd509a7399b424e9e78dfb794b386df5af14d75558132",
       "pngSha256": "41ffe0ab5a64697513c716d08c9659ccb055db3afb0d63d319fffd86a990cf8b"
+    },
+    "quiz_house": {
+      "svgSha256": "25b27e06f70f74bd52e6a5c35d3ab4364832622b8805f5c6de75150c8d9aa70a",
+      "pngSha256": "a1e6ce8000ea7c5e66044e990517fd046ac052b5e5eb6c7842d4cc9f20ee6b6b"
+    },
+    "quizduel": {
+      "svgSha256": "35135e3bdd41343dbbf16d6adb774ea88082b0a7b90f6941272bc38725fc9605",
+      "pngSha256": "075247388f339a8ca75968412f2a16cd46d01f4b8f7f3fd9752f71e961a20628"
+    },
+    "race_rocket_arena_car_extreme": {
+      "svgSha256": "3de93dd60d582dc9dd60a60474f7ee371e95e1f68bfd83855795f2a6ee4dd55a",
+      "pngSha256": "4133f43ac8270594c83bf65b980692d347eeaaabb775446918b2bc1e06d42dfb"
+    },
+    "railbound": {
+      "svgSha256": "3327077dd2ac5d4e432ba3b3a11a44cd747a8c90d7030cf1b4a70f8823737a0e",
+      "pngSha256": "9b36644a48fb18d4815afb89deb1eaaee10179d4c8714d38e4fe0814a5f536c6"
     },
     "railway_12306": {
       "svgSha256": "f994d8be0a2817321281250d6bab43bc4f04e1e7898cdf396c66b467e56631d9",
       "pngSha256": "966357b9a011a292623604cf4cb438a42410aad0054d5eed837ad23de9cbf48d"
     },
+    "railways_train_simulator": {
+      "svgSha256": "4e6f36fdfd788f35fba515c674d38f3e9fcac93bd426b44060f3ad6b072cc94a",
+      "pngSha256": "950c79375e45b9d35cc6e6602b8f0cc13ab4ae5edc0b99321b36be8f3aa9e2aa"
+    },
+    "random_dice_defense": {
+      "svgSha256": "dad8071a3247820fdbe7e412a036e6a20b63b6e86518617b605404b6afc8fb29",
+      "pngSha256": "be3ad4bec504c16ad8a645001ea6de169e02710c9c0a0579a63047a40856fc23"
+    },
+    "real_cricket": {
+      "svgSha256": "fb60b9628457b5dd4d6727d1a94141f0a1bb7e50d208c3c8c01a0dae75708e98",
+      "pngSha256": "2391995e7d45ee0d3d55c623ff0d26605a118f83550d1fe21d41cc5c127d6094"
+    },
+    "real_racing_3": {
+      "svgSha256": "677b00c4b8221e8805d406809c01930d96a1a65ac667a1d8e01f773e21545bd0",
+      "pngSha256": "7eff15e401f84d1691b2fbb25e39699b3cd11f034caa1479cc65c8045ac7ee33"
+    },
+    "really_bad_chess": {
+      "svgSha256": "1b8d23beebf191a7786f9950abea3274fa4b758ac5565b18d726c1e1ed565c05",
+      "pngSha256": "78288afd5195b9b495af5c0ecd8df1942060bb8665e4f9fdbd1d9b4e8f792652"
+    },
+    "rebel_inc": {
+      "svgSha256": "1b4d8cbeab87317b12b5e9e07186e3e76cc92c4e07be0143bf2d3673864edd52",
+      "pngSha256": "898b79762e6e7150016231b681ebf5756db8e34a5bc90ca9801a97540115a507"
+    },
+    "rebel_racing": {
+      "svgSha256": "e4dce05ce0c15a0539cf193c870951874f509500fdd458620df0520c91829fa9",
+      "pngSha256": "bfa86dec4bf9813a3e9921c9ee6f178a14c66cbf962cfc3e3f0d0fce861cd982"
+    },
+    "rec_room": {
+      "svgSha256": "facac0cae1cc6cd6bf01ed05d2494e82167b47cd62f8254d5a8fe8297f9194bf",
+      "pngSha256": "96c955cf3eb4567f1986e17788e740cfaeb2cb9fb636e51e5641877fae795a6e"
+    },
+    "recharge_rc": {
+      "svgSha256": "aa243be9966101ee6ad20c9d52d5b6b5d108c869c828ec6efd8aa41e7ce359ef",
+      "pngSha256": "8468a155bc2124e6dfc215b2d4424956007fa99fb75a258043ebae1100f81f64"
+    },
+    "red_ball_4": {
+      "svgSha256": "c36bcb6a37daf1884d9454b6d10f0552c838d0a30e29ee52f574386e3579b87f",
+      "pngSha256": "b008262d4a633f566f0d35746a381bd6eb48cf8cda3f520f2c7f77eebb4b6dd6"
+    },
+    "reigns": {
+      "svgSha256": "1cfcea51c63dd85db1b0ccaa6d58e4dac6af54bab0aa7866dc36700a6501f45c",
+      "pngSha256": "5ae50c8433d14e73b71720acb9778f9f5f974b4e913981759d93c0a5ae9e8450"
+    },
+    "reverse_1999": {
+      "svgSha256": "b44f39f2d2615356bb130858c47a0326b55bd5b3527977a7f37c714e54d6aa5c",
+      "pngSha256": "1843014b086c363dd1bb6bdafa095595f9afec2dccc581504fb9177c76ff422f"
+    },
+    "rider": {
+      "svgSha256": "dc841a9b70885b0317f61d47f261c0bd6bf8b834caca2e73ab78bb6d11fab626",
+      "pngSha256": "0da90fbce74ae635845e61c3e5a3ad9bd3573d59aa75831b5f941f47e944fc2a"
+    },
+    "rise_of_kingdoms_lost_crusade": {
+      "svgSha256": "9f03c47b965712f58fe0a155b80f0d30bb54a133e2ae592cdaa6e672055ce7f3",
+      "pngSha256": "ac23fdbccd6d2682fa77b0c5608ff0095f50b92854ee04f728bc3c64871fc03d"
+    },
+    "rise_up_balloon_game": {
+      "svgSha256": "f7aa30eaa0b00884974ea1f8b098ad3242efe7e13280efd53d1f581bbe9afd5b",
+      "pngSha256": "3244057e82747f756348d7358273b4be5b30e6520ee3453bc37e175973783ce6"
+    },
+    "rizline": {
+      "svgSha256": "0c7a83a1e0e53cba1242577679f090adcf9f40e3d5561b9cbf56798c2592f9d1",
+      "pngSha256": "eb5fd3d56441bf91d81b8c4d7a1592a04d54ea0d3883a0cb7f595023d6d62e0b"
+    },
+    "roblox": {
+      "svgSha256": "d34cd5b1e8a320b87b974bd9f3812e666cb6c9d242d8db51028f8228aa27adf1",
+      "pngSha256": "c47721ce0c75c8b9f1efab2454cba5eaa9966163cf69152fe8b272415db6c59c"
+    },
+    "rocket_league_sideswipe": {
+      "svgSha256": "2dbab8b8eec917adbc3d5a16cece524667d70f7d0741842f1a8c034daa3ccad8",
+      "pngSha256": "05f53815013a67fdf85d17ff37acf27269965d432afa33d3796a0e620e31dcad"
+    },
+    "rocket_star": {
+      "svgSha256": "6be02c1e12e3b65e465d0586620fea36b94b3d43117410d90e835a4a9771332a",
+      "pngSha256": "6a80f3506dc0e5969e8c6e2ac4fee14fc4405c3d70167265b86d677614ab8ff9"
+    },
+    "rodeo_stampede": {
+      "svgSha256": "253f80496f9cb59854583a2c8772e7926f0fb91e4fc160b39b4614949c299780",
+      "pngSha256": "c1ea13edaf139713365eb2ad9843d0d40a292c5f2149aa85906ca39ef06ec60b"
+    },
+    "rotaeno": {
+      "svgSha256": "475f31d223b9d5b8c8b5d80362eab5587c464a6f291d3804af0d90c11c821be1",
+      "pngSha256": "8a0b6e0ff460d31377ab5d241ea10f45cc7cdf26c8afb984bfb970af142cca09"
+    },
+    "rovio_classics": {
+      "svgSha256": "d84b8c5695667b00285921f65f075b2f75d224656335fb2db818067d2016f53f",
+      "pngSha256": "6bbf8445a2a0ba328d0dceec411befd294542041608abac8a8c0b47c5b84ec2b"
+    },
+    "rush_rally_3_demo": {
+      "svgSha256": "d21a5b594b3df461c4421e388c10777247c4baf758bf2a0046c8342144ebeedc",
+      "pngSha256": "7b2b6699dec7fd5dda2b065efb106e78bb5db8779bf50c9bcd9f92888d36fcb8"
+    },
+    "rush_rally_origins_demo": {
+      "svgSha256": "5b6ea2e7a193d9946dafaaa6cbb7984086d1dc113e0a1241a23125fa3688f6fe",
+      "pngSha256": "9201e5b993312b4f986a0d9e6850f76ef69243ebd1f1376be88d5917b09dfcc8"
+    },
+    "sand_box": {
+      "svgSha256": "d539adcc808941cb9b0dbfe83bd42a131fc08d621b046278c0a9412871ab3461",
+      "pngSha256": "4e5e9af263b32d2492f22e8a636de4846fe6d6e0eb387dcf236684412d8428aa"
+    },
+    "sandwich": {
+      "svgSha256": "06756ef61348ebff8fe0b70bab17677bdb80cc061036a3759e59a8b6630b4606",
+      "pngSha256": "258ac4f0c7b257ccbe8cf70d04180cfdd69627436379cc1e948ec3ccecbe181d"
+    },
     "scene5": {
       "svgSha256": "7a079df06b14c13bd2f5637155561c3a86184fce64ac5ce18adc365e0c2a60eb",
       "pngSha256": "4832cf114e38a55e628ae40b7d71cfff47004e356f44a58ada976283bbcef24b"
+    },
+    "score_hero": {
+      "svgSha256": "0305b1916925bfbec4080a99d682ea5f5b4ccd04ecc6cbdc83f4f50dab26864b",
+      "pngSha256": "c78f42508e18649c4d8dc1a907ab4c01d316953b09d8601b4d54ff1f92604937"
+    },
+    "scream_go_hero": {
+      "svgSha256": "bfbcf3f50e16dd26274912b0f188895d8b538a225de3e705520ec424cac9bfe5",
+      "pngSha256": "3524fe2d2580a1a1224cc1829f9573e9dcff94d87d56dade80b331875e156063"
+    },
+    "seterra": {
+      "svgSha256": "2bac0d6cb23df5f4f6cfb017ec9a6c7ed6ee45a6295ff9ffda250abe533ce5bc",
+      "pngSha256": "f4aa9e50de8787a361a449e189135e36dd8855f88583ba5d600e721566a572d3"
+    },
+    "shadow_fight_2": {
+      "svgSha256": "9c33e4c00aa9468fcc6d0f014e3e4e5f789241b919494cc979c7f2b7cbb3ae45",
+      "pngSha256": "26e30a1b6a647f65285641264f2b0ff2914ff69ccc17c355bd587e84282608e3"
+    },
+    "shadow_fight_4_arena": {
+      "svgSha256": "6c1a29845f72abad89aec2ec025291498df60b3b526f37ae83b949ebceb7d050",
+      "pngSha256": "da6a692fda2c369c207abdbf93a96d6f2b0a99462f516bcc62829ecf92bf534d"
+    },
+    "shapez": {
+      "svgSha256": "716aaafb5ca766604b528a5d893c07d17931adff8ade63c1e0d825370de259b6",
+      "pngSha256": "4267dc2a35c3299265ae14720e623371addfc2fab72aef446022741bdbc172b7"
+    },
+    "shattered_pixel_dungeon": {
+      "svgSha256": "5558e2180ad050a31a198de72c0d6c18e5a25476c4f6a1ff9735009361c0485c",
+      "pngSha256": "3595a9c3c4f4afc35a0a9cbdfc04b893e45938289360857fa1468cfbf2bfd477"
+    },
+    "shockwaves": {
+      "svgSha256": "549b19d17e809163beeed0b4656f64b8678ceca2fcf20703ff8edded7c9245ee",
+      "pngSha256": "04b4203c524010c71aeb8c3b3491f1a9195d15488ebc622790f657ce3e1e234f"
+    },
+    "shuriken_cut": {
+      "svgSha256": "894186cb41f977a6ae8f1e9a531ef4f3b94d5c2e9213590cd8cfb5a568e23d3c",
+      "pngSha256": "52d6853add1b9a2526c8d4eabfc06c67cb955b6c63400cfec7c057017ebe58c2"
+    },
+    "silos_airsoft_royale": {
+      "svgSha256": "0c4476fff77dbcbcb8f08595d50e6692f57f1edbbe153d8d3c9577722eebb682",
+      "pngSha256": "42f757865c3513bb9211ed3bd61a051ab2657e938a9b4c769965ad1ccc3a2f2b"
+    },
+    "simon_tathams_puzzles": {
+      "svgSha256": "9b5b587229b718297d75c79fc296ef6b32f54109198ce3e1c140e46c2ebcbba2",
+      "pngSha256": "d106fc14471f91106931b95f4e08d6c1a3a02c71d6337546c0da04dabd05eeab"
+    },
+    "simple_solitaire_collection": {
+      "svgSha256": "9bd0d99bbe8769badd9c0026a1425b3e171a2bacfaa3f37d299938aefb657978",
+      "pngSha256": "e49741493f68d120bbe22981ddaa38d9dd995458fb562ca2b82e5a18224341b2"
+    },
+    "sky_children_of_the_light": {
+      "svgSha256": "6dc0dfd5abbb98f979ba1b5bda2e752e0751397300208518e6336f18384faa5b",
+      "pngSha256": "27516687dadfb4e99702acedd4b67b430beee6ab959c1fbf35adc6615e20268e"
+    },
+    "skycards": {
+      "svgSha256": "4d44ccdc210d446beade6817bbc83cec53ad4c495cf92fa374356e9597e314c7",
+      "pngSha256": "3e3165dfab8c5214ac4f0b4d331795e8b7cdcb3ba9e872c9e9e4f7bd5cb9892e"
+    },
+    "slay_the_spire": {
+      "svgSha256": "c783873c1dde6a375147cf1f6a44db7b8cbddac48dfcbb8212b83a52c974de4b",
+      "pngSha256": "709128d61078e67d37eae41b2aff517194929545e7845a62f97d5e761c56119f"
+    },
+    "slither_io": {
+      "svgSha256": "5ad3e2400adb04f4becc1a7220bc7f4648126747f4a704cbf419691b784bd23b",
+      "pngSha256": "6e9d1997323dd8671bdde1b9c4883b957d13dd3f91d262ae0056ec2c99f09b80"
     },
     "small_monkey_search": {
       "svgSha256": "39a355a5fa2a5d7f53b16cb0fba70cf3177f873387368b585f2a00be4c5dab5a",
       "pngSha256": "0208556fb0123025dfdc184854f5ce7b5b280eb80c7f7da033707f251eb06bbf"
     },
+    "smash_hit": {
+      "svgSha256": "c17a3696bc7212960c1df3b0f3b24b356c3b7508dba02e9ff2f113d4f4dda7ef",
+      "pngSha256": "941f1fd1b78a85163d03676ff2fa7498a5c3280f0cf40ec52b3a099de4ce1652"
+    },
+    "smashy_road_wanted_2": {
+      "svgSha256": "a2fbacd492a3304d5af0ec3afccd060d2ab00123997b66e592572a006a10ee39",
+      "pngSha256": "c4c800bde19c9c4be3d36c3bcee982e9b7eab8c22920a816045d90ef2464af73"
+    },
+    "snake_vs_block": {
+      "svgSha256": "db14ef8bbb55fa751aef0ff425c4663c8ee9bb5dfbb888db7ed61e7a99fdce14",
+      "pngSha256": "a42d285e0708f2fcaf49c0a40be6dc40c1e3b53fc104f32cc8f70a0529869714"
+    },
+    "soccer_star": {
+      "svgSha256": "1b4c115fb3acc07c4731d31adf9ad6877b8188a5f86f65c47096774ae9c5922f",
+      "pngSha256": "ed5fccf230c0cc756b2e7292ba72d728a3c3cc627975ca30ca1dbafb811cf649"
+    },
+    "solar_smash": {
+      "svgSha256": "e2706307e950c4ffd3df14a9b2892538b19e7f4446545991f040baa2c1669fd3",
+      "pngSha256": "f3e5a69030c09b0159674be5b5964030781a0b984b122095fcf400cdbeddb81c"
+    },
+    "sonic": {
+      "svgSha256": "7bb84d2910b96437616765c6578f4cb34dda6d99a16c54a6822d2f828017bb8b",
+      "pngSha256": "b309f8550f184fa0beb2cacdfe437d4bc8cf247a80150ea0050eaeb733e92d7c"
+    },
+    "soul_knight": {
+      "svgSha256": "2e115c425e7db33bdda678f6404735eb86895ff47cc0335c7cfa4634d35bcb54",
+      "pngSha256": "ae33312ed7aa1718626cb3293fb6e156297d6f321d9527063693b5b675b5b45f"
+    },
+    "spaceflight_simulator": {
+      "svgSha256": "0a3efb7a0c6a4094459f4cf78d501196ba79b53af00c11624fd8261a333e01ff",
+      "pngSha256": "67fee786c186207241dbbd188047e7402e7d5a165115dc074758b283e42140bb"
+    },
+    "squad_busters": {
+      "svgSha256": "7dd13f0d043bb47db03babde8f8dd5051562335d233936c85f2e68b5328a93cc",
+      "pngSha256": "43d74e5c2f4d54fc775e99176f3adfcdb359a419f906f4c0a313646f813044ba"
+    },
+    "squid_game_unleashed": {
+      "svgSha256": "cb87ad1f896ddbc247fd9193db05fefc5b8b6884c875acfdfad631cf210794e4",
+      "pngSha256": "07aa9cc3da9541b71f30d07b8906d989a6d3d1cb8875ad0dd7814a93340dcf87"
+    },
+    "stack": {
+      "svgSha256": "f21b673633f88979737ff8a664eb08e8277f03aeca111dfcede524217f4c5939",
+      "pngSha256": "2bd8d7cfa5814e7e4e7c4b6e0cb6c8fd97ea10464072dce06ea9055c8ce42edb"
+    },
+    "stack_ball": {
+      "svgSha256": "58bd7929cd322c93ec74bb6260c25574757c0a741617ed050c188d574f934094",
+      "pngSha256": "c555b55ed1948e98f4e5f3f2644577d0b920106df61f16bd6a2ff83c8f38e8c6"
+    },
+    "standoff_2": {
+      "svgSha256": "5acea70f6e986278eebc49157c3ed7ad12d21dda54a9b5022b9175a97c90053f",
+      "pngSha256": "aba444a3dd5ef76a69cc30a14166fc88b852094a6e76b5240acff623533370e7"
+    },
+    "stardew_valley": {
+      "svgSha256": "9c246e8164ca5a9448e381acab6dfa7c82975ebfdf9d5879979980a9c64423f3",
+      "pngSha256": "6b9edcea860d65ce3288497ab9e0c97941978318c3c9a7bc5c53c7f1bf66ee71"
+    },
     "steam": {
       "svgSha256": "3e9616d616c1a0e1f3c09abb1e0030ed8fe973e935aa4b811e32bc37ec40febc",
       "pngSha256": "678f2b383cc3e7d1ec0ea8be7cd4d491d464fc404dbee20f55ca0b4527e16bdd"
+    },
+    "stick_with_it": {
+      "svgSha256": "c271050ae365cd869d93a6c4e0b5eb3a43aba10a17afe40b5d12ae31e7165125",
+      "pngSha256": "9229e259db407d823dab4d88a1a0d6c53a24821273b0fe3d9412cc83174d124d"
+    },
+    "stickman_hook": {
+      "svgSha256": "2b48223be5b786b0de2d979eec44192a5a301c3c109b5b15d2b7693c912469f5",
+      "pngSha256": "a4f0ef2279c4c2f4aac69e2767765d25c4593e09d6236deb5e193423252c9089"
+    },
+    "stickman_party": {
+      "svgSha256": "8f0292ce7cdce1d682d6e6170da879868408c4e9fa4fff8118eeb9b020cb8e37",
+      "pngSha256": "68970763aa485a3f374a440ee09f63d050c2e0dbdde7f01a02e6290017785bc0"
+    },
+    "stumble_guys": {
+      "svgSha256": "be7152d030d2d04891c8dd856f6aa13262edb06ef3b1b8c32f3b440100c4c4fe",
+      "pngSha256": "5d38cc485772539ef389e618a11c73d16205231c0afec959a44ad12d2e7fb74b"
+    },
+    "subway_surfers": {
+      "svgSha256": "08acf4553a845ce4365f1797df7a99656e0723cb7a6b1bc98737e5d700f09e4c",
+      "pngSha256": "bdcdeef6889c61f0b8ce1c873b83c6c8831b974f36ad8ec17ce62bf95fdea422"
+    },
+    "sudoku_number_match_game": {
+      "svgSha256": "75586f2cbb2eec24ce38aced1426fbc7e90c9b54ce67f7ffda89c6444394341d",
+      "pngSha256": "64449bccc390bf50a91a8ff8743255d93edf432de74b5747be816e7199a9567d"
+    },
+    "summoners_war": {
+      "svgSha256": "3fed2bf26593c289ddf76a255e1d4aef292b88713f1ea5a4eb2057a1ba29b7fa",
+      "pngSha256": "70ee44ed135cc86bd8d8ef03a1c58756d4b21c07e9a4ed705d9d635cb2a6b77e"
+    },
+    "super_arcade_racing": {
+      "svgSha256": "034ded05b61e73497f17871bf8d8879f6c58e6d5268a0e841f37dad9b260bb1d",
+      "pngSha256": "9440be328da6a3f8b4961711075313619b388abb2066487e9bfdf8b701c00f2f"
+    },
+    "super_auto_pets": {
+      "svgSha256": "2a222eba46b1a2d1e6f06f993e56a1b480fa7c849d41e7da0a3efe7bf8a95149",
+      "pngSha256": "251fe62421c757219479c65597bab1101af294a50188aab25a638f8ef2dd5f3f"
+    },
+    "super_mario_run": {
+      "svgSha256": "d0a8a64eee14e3403bfd315edf09895aa36bfb99b4bedbef466249eeb0a2c535",
+      "pngSha256": "0089419942e2294374aae85f464b17a6c721c73d9541539a07f509dc2274b6d2"
+    },
+    "super_sus": {
+      "svgSha256": "eb0c14375ddc0897a2f822e287adc6f387c1a9a2c939085683329f87c80a9995",
+      "pngSha256": "4ddcc9a5bc9fe3980a109029fde283c8cc6c8e42cdd5192791a876ad65cdb4c7"
+    },
+    "supertuxkart": {
+      "svgSha256": "d1d873295b7d7989143e2596c4e4e8a6af1564fc0ff8fe7ab2f0a805b3f3e08f",
+      "pngSha256": "1ac3f75f433d028d0c76d87a8394ec7521437ea1e018859d256a3338d80c125c"
+    },
+    "supertuxkart_beta": {
+      "svgSha256": "218ff07347f179706cda8517a80422d7c967e59c62afd4e3e59fcc78431989f1",
+      "pngSha256": "41d62c99c313fac74ebea6e14e49386c3ebe5a104914288d4136a7e3639d52ad"
+    },
+    "supreme_duelist": {
+      "svgSha256": "434d45c4cc9dbf097264ee73a7049221c77ce1957372c781708455d2b309d213",
+      "pngSha256": "161faff9c1f15ae5943d2445a5473ed9cf51829c53f1b86c0f130dfbb1ae0cc6"
+    },
+    "survivalcraft": {
+      "svgSha256": "b0c16b3deeff909d85e23b84d73259117f2277adf98ac03e8722118f361149da",
+      "pngSha256": "dced60ba1a0e6853eca9921a3a39869f405edf1c9e94e34e9f9acde9cad0d1cd"
+    },
+    "survivalcraft_2": {
+      "svgSha256": "3208fbbaa9c5eba814fbe6ecda605a39be97eb388469c0cf615810a53b607aef",
+      "pngSha256": "6e179082625f79704af972fda63dd33d2cf809e32c27baf4bcd15760aa2c1453"
     },
     "taobao": {
       "svgSha256": "e27c7acf7a73ef688c65ca0c141f7221e874905470df50ad6ed2ae2d4347d1c2",
       "pngSha256": "4c74b9e239fb4ef82249aadc37502a1d7f4b96f9bad9064dd6347335277ff858"
     },
+    "tap_away": {
+      "svgSha256": "e253f5bbcaece784ba77ae77fd182e0d4e548acee9ddd8e200d62eaabf5f7f07",
+      "pngSha256": "a6d5f84ae82867039e28682d3ecdacf192e1649999fca84dd8a1c92baabec48f"
+    },
     "telegram": {
       "svgSha256": "14775ae00c01870f5510176bdb6abbfee1f84644363c4fd8b2bb873e4f69e512",
       "pngSha256": "5dab68a207ed17bc500110ce5610463e4156c2c8d1fc81a245d682baaff0e0fd"
+    },
+    "temple_run": {
+      "svgSha256": "ab106b0ca4fcfd8254f6369b2debcd93b7ff497fd0d3b8aaa123b99b93facbd8",
+      "pngSha256": "99f5b39b1926e9d2b42b0081a938c4482c3cc712ac7e57c440ae02ca7597e07a"
+    },
+    "temple_run_2": {
+      "svgSha256": "087c2e61630c871828ad1bfb710894432753f29867c8639b9ca731f5a33dc27c",
+      "pngSha256": "a78b9c2380fe104fbe1489ab6f61935fa749cc839a3fc92f4d113b36a2111613"
+    },
+    "terraria": {
+      "svgSha256": "771cf11acf705b7d743441badd2fcdd68a91a3401eda6452c68104c022dcb650",
+      "pngSha256": "d3a694fb38c0cd1bb075906257cd3e6da877ffd061fbd3acb7111e205088cb83"
+    },
+    "territorial_io": {
+      "svgSha256": "9c31660078883e9e01947ab8a02ecdb899d5399a7bfdedfc39293ccdfb5cfb52",
+      "pngSha256": "a2bcf5324e1fa4441fe930fed8f45dc710c030c6cf6315b5d4ddb2379d3e51a9"
+    },
+    "tetris": {
+      "svgSha256": "3ce3329f740d28cf00fd90b7f54afadfc01e21d531ac9497c49ddf972ed51e42",
+      "pngSha256": "f00d6e3250533df604ead42797eeb3db85aa9d19ee2a343a8789608e4bd0ce8a"
+    },
+    "the_battle_cats": {
+      "svgSha256": "3198b1915810e22c217a60b5b9ca403a10467b2bddfb5fd77e33f9552c340ab4",
+      "pngSha256": "90be7be6f8beb765721ccf05b6a3a0f5104a8a39b9fa4ce7d27e40658fdd0caa"
+    },
+    "the_battle_of_polytopia": {
+      "svgSha256": "43aa2fe1b567d48093de4656f948624df1df0bd77d3eebc85e158ee960663b31",
+      "pngSha256": "a5f7539baf78142f2f1bfa288ea4ce2aa16bad74cf9e42774041a71126b3a7c1"
+    },
+    "the_idolmaster_million_live_theater_days": {
+      "svgSha256": "75f29a4460642d5f87ea0bb16d8810244d063637c2b284aef8b7b89f3da4a028",
+      "pngSha256": "8970a0626f6e5814b25b7a1bac2f50fa4ea19dffbb66d676507cb58b78905a3c"
+    },
+    "the_sims": {
+      "svgSha256": "ae9fde8d29d2e3edd5a5a43deb205b97b2143703774fe5cfef93deb0e744b9a9",
+      "pngSha256": "44ff53b931090e6cb2708e756255dfa2ea8711ce36cf5db8eae7c4fc9145e4ff"
+    },
+    "the_tower": {
+      "svgSha256": "4c8eb5ddd530ba997acde0ecafce87857a85dc54740fa7cb32e7358ad2dbe9f6",
+      "pngSha256": "4c3e68b0618bf416c6b6d4912b410c79bbe444ad8180e3a1f1221f0ca17fce16"
     },
     "themed_icon_calendar_31": {
       "svgSha256": "6fb5f7d4de065969644f9e9b4404b00c52e41138a795c99f9cce9221ea44f527",
       "pngSha256": "3b50637bf2c68a2b33dfcd0ddf727418add996d66fb8caae4daf8868a32e4641"
     },
+    "theotown": {
+      "svgSha256": "52f98570f655133f5dcdcbffc7be421796c69ce9430b07f942b77aaebcebfca5",
+      "pngSha256": "ff3eaceed2e6c94b6ae2b2fd224658e83b9bd85efdb45c97779702a53b66dc15"
+    },
+    "thiefpuzzle": {
+      "svgSha256": "6ec52b9b3962757731343d14101ed4f40993fb9bd53a053c04582be1ace293ce",
+      "pngSha256": "1b583747c57967a079dd533a86006ccdd9ef8d9181d040fcf21afeeacd2a19a1"
+    },
+    "threes": {
+      "svgSha256": "bff12b173ec2e09e978bf5d78a628e386ed7f28eff1598420513e3137206f302",
+      "pngSha256": "ad831e2e31afa8666c1ad48f32bfb4b95d507f865306e8a5504c7f4d93a70fb5"
+    },
+    "tic_tac_toe": {
+      "svgSha256": "6315288a3b78085d3d2462465a13fc6bee4c5cea0654f1754447c15c1c10c818",
+      "pngSha256": "3cf3eb6de9a655b37ca1902ba9ab6e3d973017f9e3d3b7a79113e26101bb2f67"
+    },
+    "tic_tac_toe_2_player": {
+      "svgSha256": "53b2e8dacfe337924accb99174eb954cee36ef1c940f690a7cb402d4eb5506eb",
+      "pngSha256": "4662a8859dd18bef45f922baa22e343e7d241470465a0e744af574cecf66f6b8"
+    },
+    "tic_tac_toe_glow": {
+      "svgSha256": "04a505fd35d1adeb6c4b4c5b27e65b28e798f6440ba19d901bd4a07a6338af6c",
+      "pngSha256": "f071e9c4696f0d35bb931129158a7112b276b27c0329b0ac4cc97c889def43f5"
+    },
+    "tiles_hop": {
+      "svgSha256": "10d33527edb97d395aa2eba8c04ab7b17e6ba1498465883ae724d5c5b07d7aff",
+      "pngSha256": "ca1bf161cfd4b469672c7e666dc0b19f803eddce98f1e363f91c019f2b579577"
+    },
     "tim_qq": {
       "svgSha256": "fe39c1c3985abd653e54cddfd768b9bec9199977a635fa479a8485ecc615070f",
       "pngSha256": "d836bbcaa15a9ea13fa54d03e57bee0818c797d1dfb37f831e7c05eda9f24573"
+    },
+    "toca_boca_world": {
+      "svgSha256": "f630cf217a98ada4a9e4af0021855d6d9275ef232ea4c21c682994e79aa11bbd",
+      "pngSha256": "3776e49e427b291b7f9455b8209ac81ad42f57c65a13c541879467190d7255a0"
+    },
+    "tomb_of_the_mask": {
+      "svgSha256": "5bd3f80dc5c82e6ef3c3b44e671e0d87b9bd55e4fef86250e567607aea9d60b4",
+      "pngSha256": "7afaa4838289e60437f24a1b366e76054e3d3739f31630926ecc444879087807"
+    },
+    "tomb_of_the_mask_color_maze": {
+      "svgSha256": "9e4ab1402d434e923114285df88049bd5a9b16e6c01a8269bb35acf3418ac5f6",
+      "pngSha256": "5463a1fd4b4b0af6a089cf8f1b54c0aab38760c794deaca46c043240a06e904f"
+    },
+    "traffic_racer": {
+      "svgSha256": "23a5ba0415fe0aac6f388dda8043ed5ec6341270d6212e8e756be1db8440ea22",
+      "pngSha256": "e395c7dbe5136e98f82eb06afc951b7b20a8293c4bbcd3c1e6e6acedd093a005"
+    },
+    "traffic_rider": {
+      "svgSha256": "86529318eb8e3f2dc835d640f06fd1c3d8fd227342a66efca5a49b3d564db160",
+      "pngSha256": "1c0fccda8205d64c3bcb4d4e6904bfaa47c5b3d92c12dc69843696cb4be469ef"
+    },
+    "trickcal_chibi_go": {
+      "svgSha256": "94668d0be11e9cd3c7a9e1d11217fff7c135093705bc48f4c40c3166e048628a",
+      "pngSha256": "31c81e3792f28f04a10a3a48fbd63768fb176dee8407057f68841ec1af7bcf3d"
+    },
+    "trikky": {
+      "svgSha256": "39cf480bbd0e003cb59378a6d83b74ae35c976c80b83c1feddec4d1edc5c0d5c",
+      "pngSha256": "9ffbc5a0085d06b5d5c8679e87acbf07f6fd426cdf1450e8e2fb66df9a61fc3d"
+    },
+    "trivia_crack": {
+      "svgSha256": "284470803cc93d4312861a7b7251083895c0fef7228d67d8e72ed1ab12766421",
+      "pngSha256": "37877102ec05c63caeebf7189a7858534c67569f7738e484e422edda565fb4c1"
+    },
+    "trivia_crack_2": {
+      "svgSha256": "36ecc3739196fcb80ff4b6c70e5e6139a24052ac87b196eee251e26efd6770a1",
+      "pngSha256": "33023ec0da15d66186e700746b9bc21963aebbe6e5fdc4ddbfc4da4a8a4d83cd"
+    },
+    "trivia_you": {
+      "svgSha256": "27a541761fc9c77dff1884bf5a44321a977277bb6b9fe66cd612a139d10c9c6f",
+      "pngSha256": "3f08d7c01c05201a1e5e5d0750cb525e49d1aea32026508d48751650a7571064"
+    },
+    "turnip_boy_commits_tax_evasion": {
+      "svgSha256": "8bb692598ee69599b0359029ac831b917170c6b773264dec038d4775f8a2236b",
+      "pngSha256": "86b3c9b23a4c6933f1c0f53846024145265ddb4bf89a113eed26220137c1bbe8"
+    },
+    "two_dots": {
+      "svgSha256": "c620ace73047a62a3a3b554129c255a8969c4c35e417fa8542734f683ee09a36",
+      "pngSha256": "0270b3c0c6f9850e8b393a483646de8b7d1346201ecc76427d1e730964646efb"
+    },
+    "type_spin": {
+      "svgSha256": "034528662db2c8f90688c2825047a53f82b887bdcd559d897b3226f0a0ca2b35",
+      "pngSha256": "fe8c919d5bd0d540211fd828753cb97b2b566f253d80e706cc1a257bb3610659"
+    },
+    "umamusume": {
+      "svgSha256": "7845bcda32890727fac6eb4f3ef697c21530a31e8d7fb54c4fee97eb8871c8cf",
+      "pngSha256": "75f3f2864f9b438eb91cffb58bfb44d144afff31e450a01e3efd5baf481e359d"
+    },
+    "unblock": {
+      "svgSha256": "09f4591486ccbdb532e5bec763a227cea395c068fb8a75d1a8ac8f40959629eb",
+      "pngSha256": "72c3bc2990a6027ec894cc392e67eed3a0b73858afdc59f8daf95006b4b5d485"
+    },
+    "unblock_me": {
+      "svgSha256": "887fbb023adb168ba0acc28234d98ebea3f8c029948e5795be583fe8c36b8b63",
+      "pngSha256": "75173b0da75571be4a801dc8f5497a70103cf12737f22232ea1c868db8303d49"
+    },
+    "undertale": {
+      "svgSha256": "b66f08a08d49671fa7f9585ea0d62019493c0a045bf15b9d4de8c80d36f60681",
+      "pngSha256": "a433c88e427c2fc0d215f6bf570c441ea9082a47acbf30b19fd61f1399c2a4f5"
+    },
+    "undertale_yellow": {
+      "svgSha256": "4b69df1ecac0ec3445f783956f81df14afdd7d6740b0654b5d88489d8443ec91",
+      "pngSha256": "6e238ab2c4de5e17aa28a05e1a681bb22e501dfdc431e0d9e118b61bae09ede8"
+    },
+    "uniciv": {
+      "svgSha256": "a830e898cfae765db7816a6add27682f24ac7def8c2cafa02893ad427a9a5b76",
+      "pngSha256": "c1a089309ad171801ea771b557c52501dc3942a7b70a8cc6c0e4aa7698d95838"
+    },
+    "uno": {
+      "svgSha256": "47e7749ef13f147dcf34d7d41c7626694fcd4ba09823ffba5d3b01551338e044",
+      "pngSha256": "3deddd0099304f6f4f92ed64092d657e5f6aea1cc00c49043c8a16d37691bfc0"
+    },
+    "upload_simulator_2": {
+      "svgSha256": "438bb2126d2010880265bc2f3f77478a7c649a3961dd5eb44592a5195516dd79",
+      "pngSha256": "c251522cdadcb9f368bf0e74aeb648b319cf483ef9ecc7b27ef8343e5d20fc3e"
+    },
+    "vampire_survivors": {
+      "svgSha256": "1493b841547608442615cf44fb13f88ffe1265cabc3a3949adaa62baa39e8d26",
+      "pngSha256": "7cb85857e20e55dea2cf776382e23db2ef3d6ba06ffc2f53c9dc8de341bc67d4"
+    },
+    "vector": {
+      "svgSha256": "0e1bae0bba0a7a82fae22f561d9600c7caef38709ce94f67fe558049e80d94ac",
+      "pngSha256": "b8dc72ef882757778f6516e47fae4e73faca5af4be794efa5533041120de4b67"
+    },
+    "vector_pinball": {
+      "svgSha256": "75763b8c66d3b961ba750858a4e6a5ca7e4ef3c49996e5f5221b8aed5b2d99e9",
+      "pngSha256": "79848631bd69d764603ed711dd7025c36d1891b3fe6c03d0b8a3454c1c4147e0"
     },
     "vsmart_calendar": {
       "svgSha256": "5787c44f0cdc3e16626653412af4ccf18e0f42ca20ddb4efab0e60edd6b02574",
       "pngSha256": "2184c67a587c300688c4ec0b246335f42c421c8544931ef59164661cc352c8cf"
     },
+    "wall_kickers": {
+      "svgSha256": "ff50c96e1b8c7f961f8a0f29dea742c6394d0e14892f82c7d4a90a2a9dd715b8",
+      "pngSha256": "8b83aa3dc396b0fc275f181c98ed3904e04580f1555953e29de0a2f237fbbcdd"
+    },
+    "warframe": {
+      "svgSha256": "64196ae9920ddde6820acfbeb9a4adc225365c346f6ec0bd43424772b224bf53",
+      "pngSha256": "b52c54fc8a1611e163713677eda92269ca5d143fea2fc0801b33b6d9f26d40e5"
+    },
+    "water_sort_puzzle": {
+      "svgSha256": "3475f1354c9c1b9a85a49ac54acbb92032001a8b54e4acc7543cc3ad3b6a4848",
+      "pngSha256": "a89b5d7a034087b3d02362dc22b35d3e5048b2b10391425f2e52f27bd13f4d38"
+    },
+    "water_sort_puzzle_by_iec": {
+      "svgSha256": "20f291a9db835179281181959aafe12d45994bebc43a0314e6c6ebb4b9503661",
+      "pngSha256": "b3642ac9694e1537b063be1bad6d5b0a4dd79ffaa79ac7222d9cf80629de95a1"
+    },
     "wechat": {
       "svgSha256": "d759954005047bbd0a59237f771a1b6bdbdf3d110edfd2e212a67a2de998c136",
       "pngSha256": "42cb5fbf335d2d7a2bdde4764dea2bcdd10f53bdcb6bb0afaa192f882c7f4d5b"
+    },
+    "whats_inside_the_box": {
+      "svgSha256": "7048848c29fcb65d69f2548edb52d728cb545a142002cb2a866658ef2323dbf0",
+      "pngSha256": "34213acbd779c68e2f969151a4255a3c61f6afa1cb88b982f64e272de267d87b"
     },
     "whatsapp": {
       "svgSha256": "aed40500a185484254fdd451939fbc16bcc576543cc185a6d39f7262cd559932",
       "pngSha256": "813cc165bf2d6a8bad8635839397d4ab2f9d9a4c99cefe7f3771ae5e0dc6490b"
     },
+    "whiteout_survival": {
+      "svgSha256": "f4bb3d122721413e1078fe74521a56a4269aaf8d030085ea6df97f498380de33",
+      "pngSha256": "2297c5a37883ed2f1988340cd1e0c7bc3f6e467c72ec058ed4ea83c75f7d1e39"
+    },
     "wolframalpha": {
       "svgSha256": "e3087abd72e98608c8e2b96d6f053220d376f74922cf9bca4ea060a847a2ca1c",
       "pngSha256": "b24c4ae84326494f638abcf76584bda807125ad8e75f6be23ac76f61e8191713"
     },
+    "woodoku": {
+      "svgSha256": "d3971907f25a9d980ce182fbe54a6b3963a7db1497e4f47619c51ff6fe6df7a5",
+      "pngSha256": "7b6dcd0f811e58f6adf4150ce026635aae9e869f93f336c18842ef7dc41e12f8"
+    },
+    "word_maker": {
+      "svgSha256": "860cb9c05d9e12074489cb1bcc8970eb00e59b814ef9bce999e3209da412a275",
+      "pngSha256": "8970cff0e9262f0de1cea8369b6c392bef7eef3d4027f126f95e8ea5dffc9f60"
+    },
+    "wordament": {
+      "svgSha256": "bf98d1fe70b0a2bd160b314781a7deea5513889b809a9e666cff32b6ddfc75b4",
+      "pngSha256": "86009de64c5a06ccd17835b90d218b9ccee3cacfb7918ae1a7d844ae7742723d"
+    },
+    "wordly": {
+      "svgSha256": "5a637114000e7067775c068eb518e4022d2714aeba19e576cb35a227f0637314",
+      "pngSha256": "1a2b899e652ac62d6b182b7739c9089b432a5cb32db240ddc98102baa8c8f8a5"
+    },
+    "words_of_wonders": {
+      "svgSha256": "0a768be005dd3061b6b0e1124bd74c59f23fc31524c647721a93bacd0d124897",
+      "pngSha256": "867615ffa611c3283e7d8f6e9ee73c3e6bb3edea6c710bf4ded6e55328ea37e3"
+    },
+    "words_with_friends": {
+      "svgSha256": "49155e2fb9b58a12989d745d66b742ebccd9341bc9916f1891adfbc402ac7bbb",
+      "pngSha256": "ff6725efeae004743611adb254f510b316cb2e0dfeff6c10612b4a1817628fad"
+    },
+    "wordscapes": {
+      "svgSha256": "349641a08200d40b96e875f02d58254d6c7858cb33beb01ef2adaafda8238027",
+      "pngSha256": "fe70fcc70e8cbac5d9446adf0d53fbdc084329519d2cd39f3d4de8632e70e3b3"
+    },
+    "world_of_tanks_blitz": {
+      "svgSha256": "0f096f75a3435fa75779ba5e61931b140005447e10b9b4997fae08c90309613d",
+      "pngSha256": "a5906d7280ceb91b66bfef65715265b28484f522ddda5b708d989be8ee3e500e"
+    },
+    "worldbox": {
+      "svgSha256": "0ef3346285482b1728e30d98567b7a9bb655bebe6c6a72863af7c0ad11c492e9",
+      "pngSha256": "dc8bffb7c5e59b7a118fe400895c57482d39490afb9b7545e68b56989d00e5e0"
+    },
+    "wuthering_waves": {
+      "svgSha256": "8b983bed0cab0804b64d4dff8b0c5f3551a881658984e51e0d3aac9c4231fe36",
+      "pngSha256": "56b9e01cf7fac3bf926ec3a2dcb04c2be98b7e2f2633e06577fd814829f24bbd"
+    },
     "x": {
       "svgSha256": "700ab422042010d1aadfc10572f5427abc457de7407c53f37fa7b136ca8831b0",
       "pngSha256": "f9ddd4b596f07248b08e82511e66afc77effacdf105a23abfe23722bb9136329"
+    },
+    "xeonjia": {
+      "svgSha256": "e78d31cd25c024340fcc4b370457be5e3763cd4bdc95fa405d7e1628b288c981",
+      "pngSha256": "972df8cb388368ff67388a8d6f13c6d8eae9f2b65e8e5a898ad51d3d78a4bd69"
     },
     "xiaomi_weather": {
       "svgSha256": "d1e67c5c910ce605f2e2e95713937b847fba1867849e7f879c5ebc07992efc79",
@@ -317,6 +2601,22 @@
     "youtube": {
       "svgSha256": "e7b95cfd55e1da701cf9f146086e57cfc7aece1587d537b3803556fbf768d66e",
       "pngSha256": "a0027aa0be6e929fdf28a9fa730e9032313bd27d407cf91efc03b6c9e5531dc2"
+    },
+    "yu_gi_oh_duel_links": {
+      "svgSha256": "9d40752ded7d2a9ce4d93cebc8eeb55ada98599c27240c5971051592df386cdb",
+      "pngSha256": "8526391a1f347ddca5f032f040f1dc3517abd7f903c36871acc1d35cefea783b"
+    },
+    "zenless_zone_zero": {
+      "svgSha256": "17475cf360c01bbe94ca0c212958ddbd5293f03ed7aead3fa9ee6a146753a266",
+      "pngSha256": "78b48804e429ff73ae66e7e856b90a45839e75ae8dfbcc9217af862ed2d03326"
+    },
+    "zigzag": {
+      "svgSha256": "a2e8efd11e26f8b43c081097c524e1dee32fc59d90e9afd635f1d7d15acc70c7",
+      "pngSha256": "f493e7434568defd7f4a29f06cc289ff8516b6ccf00db5ea1f61cfc81f47d637"
+    },
+    "zoysii": {
+      "svgSha256": "c23b946e478d1c576683dd5eab45a877dcc1cc8d96844f4d4e35081caeb6e02f",
+      "pngSha256": "dd039b65b3a017a9726ea6a812c506368ce3cb28e86dde17617ae95e56c1a6dd"
     }
   }
 }

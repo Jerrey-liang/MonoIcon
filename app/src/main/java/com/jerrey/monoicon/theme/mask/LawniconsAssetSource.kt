@@ -163,8 +163,7 @@ internal class ApkAssetBundle(
  * 它把 215 的 PNG **按 1:1 居中贴进 320 画布**（`IconProcessor.GenerateIcon`），
  * 因此那边的字形占 tile = 源内容% × 215/320 ≈ **47–56%**（≈56.5% 上限）。
  *
- * 为与该观感（以及模块内启发式 AOSP 层的 56.5%）视觉统一，这里同样按
- * `CONTENT_SCALE = 215 / 320` 居中绘制：
+ * 这里同样按 `CONTENT_SCALE = 215 / 320` 居中绘制，保留素材原有的留白。
  *
  * - 正确：`size × 0.6719` 居中 → 字形占 tile 约 47–56%；
  * - 错误 A：原尺寸直接铺满（1.0）→ 字形 67–83%，明显偏大；
@@ -352,9 +351,8 @@ object LawniconsAssetSource {
     }
 
     /**
-     * 把 bundle PNG 按 [CONTENT_SCALE] 居中绘制成 ALPHA_8 掩码：与
-     * MonetIconGenerator（215 PNG 贴进 320 画布）及模块启发式层（字形约占
-     * tile 56.5%）视觉统一。不做 `−extraInset` 扩张。
+     * 按 [CONTENT_SCALE] 居中绘制 ALPHA_8 掩码，保留 MonetIconGenerator
+     * 的 215 像素图案和 320 像素画布的比例，不做 `−extraInset` 扩张。
      */
     private fun rasterize(drawable: Drawable, size: Int): Bitmap? = try {
         val mask = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8)

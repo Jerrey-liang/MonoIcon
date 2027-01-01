@@ -8,13 +8,16 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.BitmapDrawable
 import com.jerrey.monoicon.color.IconDrawableCache
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.loge
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
+import com.jerrey.monoicon.theme.mask.ApkIconArtwork
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.render.ColoredMonochromeDrawable
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
@@ -60,8 +63,12 @@ internal object SystemUiIconHooks {
     @Volatile
     private var initialised = false
 
-    /** Themed notification bitmaps, keyed `"pkg|WxH|shape"` (weak, rebuilt on demand). */
-    private val bitmapCache = ConcurrentHashMap<String, WeakReference<Bitmap>>()
+    /** Package invalidation replaces the APK drawable even when size and preferences stay the same. */
+    private class CachedBitmap(raw: Drawable, bitmap: Bitmap) {
+        val original = WeakReference(raw)
+        val rendered = WeakReference(bitmap)
+    }
+    private val bitmapCache = ConcurrentHashMap<String, CachedBitmap>()
 
     /** Installs the two `AppIconsManager` hooks. */
     fun install(api: XposedInterface, cl: ClassLoader) {
@@ -172,6 +179,8 @@ internal object SystemUiIconHooks {
 
                 val pkg = chain.getArg(0) as? String
                 val themed = try {
+                    val app = chain.getArg(2) as? ApplicationInfo
+                    if (pkg != null && app?.packageName == pkg) IconSourceGroups.observe(pkg, app)
                     themedDrawable(chain.thisObject, pkg, icon)
                 } catch (t: Throwable) {
                     loge(TAG, "[NotifIcon] generate failed: ${t.message}", t)
@@ -232,26 +241,42 @@ internal object SystemUiIconHooks {
         if (width <= 0 || height <= 0) return null
 
         ensureInitialised(manager)
-        // Refresh before looking up a finished bitmap: a hit otherwise skips mask generation.
         val preferences = ConfigManager.getEffectiveIconStyle(pkg)
         val colors = PixelMonetColorEngine.getIconColors()
-        val key = "$pkg|${width}x$height|$preferences|${colors.foreground}|${colors.background}"
-        bitmapCache[key]?.get()?.takeIf { !it.isRecycled }?.let {
-            logd(TAG) { "[NotifIconBitmap] cache=hit pkg=$pkg ${width}x$height" }
-            return it
+        val raw = rawIconFor(manager, pkg)
+        val source = raw ?: BitmapDrawable(contextOf(manager)?.resources, original)
+        // Only a non-system app can acquire solid fill when the winning source changes.
+        // Resolve that source before a cache hit, without copying the mask on every bind.
+        val wantsSolid = preferences.activeCutout == ArtworkCutoutTarget.ICON_BACKGROUND_SOLID
+        val nonSystemApp = IconSourceGroups.isNonSystemApp(pkg, allowLookup = wantsSolid)
+        val resolved = if (wantsSolid && nonSystemApp) {
+            ThemedIconBuilder.resolve(source, pkg) ?: return null
+        } else null
+        val key = "$pkg|${width}x$height|${original.density}|$preferences|" +
+            "${colors.foreground}|${colors.background}|${resolved?.source}"
+        if (raw != null) {
+            bitmapCache[key]?.takeIf { it.original.get() === raw }?.rendered?.get()?.takeUnless { it.isRecycled }?.let {
+                logd(TAG) { "[NotifIconBitmap] cache=hit pkg=$pkg ${width}x$height" }
+                return it
+            }
         }
         logd(TAG) { "[NotifIconBitmap] cache=miss pkg=$pkg ${width}x$height" }
 
-        val source = rawIconFor(manager, pkg) ?: BitmapDrawable(contextOf(manager)?.resources, original)
-        val recipe = ThemedIconBuilder.recipe(source, pkg) ?: return null
-        val fixedRecipe = if (recipe.color == 0 || recipe.plate == 0) recipe else ThemedIconBuilder.Recipe(
-            recipe.mask, colors.foreground, colors.background, recipe.source, recipe.tonal, recipe.identity,
+        val icon = resolved ?: ThemedIconBuilder.resolve(source, pkg) ?: return null
+        // RemoteViews receives only the final bitmap, so the cached mask never leaves this call.
+        val tint = icon.color != 0 && icon.plate != 0
+        val fixedRecipe = ThemedIconBuilder.Recipe(
+            icon.mask ?: return null, if (tint) colors.foreground else icon.color,
+            if (tint) colors.background else icon.plate, icon.source, icon.tonal, pkg, nonSystemApp,
         )
         val themed = ThemedIconBuilder.drawable(fixedRecipe, preferences, dynamicColors = false)
         val out = rasterize(themed.drawable, width, height, original.density)
 
-        if (bitmapCache.size >= MAX_BITMAP_CACHE) bitmapCache.clear()
-        bitmapCache[key] = WeakReference(out)
+        // A host fallback is temporary and may already be themed. Never reuse it as an APK icon.
+        if (raw != null) {
+            if (bitmapCache.size >= MAX_BITMAP_CACHE) bitmapCache.clear()
+            bitmapCache[key] = CachedBitmap(raw, out)
+        }
         logd(TAG, "[NotifIconBitmap] rendered pkg=$pkg ${width}x$height")
         return out
     }
@@ -268,6 +293,7 @@ internal object SystemUiIconHooks {
         drawable.setBounds(0, 0, width, height)
         drawable.draw(canvas)
         canvas.setBitmap(null)
+        if (ThemedIconBuilder.isRendered(drawable)) ThemedIconBuilder.markRendered(out)
         return out
     }
 
@@ -284,7 +310,8 @@ internal object SystemUiIconHooks {
         logd(TAG) { "[NotifIcon] original cache=miss pkg=$pkg" }
         val context = contextOf(manager) ?: return null
         return try {
-            val icon = context.packageManager.getApplicationIcon(pkg)
+            // The OEM application icon getter can replace a native monochrome layer with a themed bitmap.
+            val icon = ApkIconArtwork.load(context.packageManager, pkg)
             IconDrawableCache.put(pkg, icon)
             icon
         } catch (error: Throwable) {
@@ -304,6 +331,7 @@ internal object SystemUiIconHooks {
             PixelMonetColorEngine.init(context)
             LawniconsAssetSource.init(context)
             AospMonochromeMaskStrategy.initialize(context)
+            PackageChangeReceiver.register(context)
             HyperOs4SystemEvents.register(context)
             initialised = true
             logi(TAG, "initialised in ${context.packageName}")

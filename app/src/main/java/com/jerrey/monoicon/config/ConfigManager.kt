@@ -23,6 +23,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.roundToInt
 
 /**
@@ -61,6 +62,8 @@ object ConfigManager {
     private const val KEY_LAWNICONS_DISABLED_PACKAGES = "lawnicons_disabled_packages"
     private const val KEY_DEFAULT_ICON_SOURCE_STYLE = "default_icon_source_style"
     internal const val KEY_DEFAULT_ICON_SOURCE_CHAIN = "default_icon_source_chain"
+    internal const val KEY_MAINLAND_ICON_SOURCE_CHAIN = "mainland_icon_source_chain"
+    internal const val KEY_GAME_ICON_SOURCE_CHAIN = "game_icon_source_chain"
     private const val KEY_APP_ICON_OVERRIDES = "app_icon_overrides"
     private const val KEY_PENDING_APP_PACKAGES = "pending_app_icon_packages"
     internal const val KEY_COLOR_ENGINE_ID = "color_engine_id"
@@ -71,6 +74,9 @@ object ConfigManager {
     private const val KEY_GENERATED_ICON_BORDER = "generated_icon_border_percent"
     private const val KEY_GENERATED_ARTWORK_ROUNDNESS = "generated_artwork_roundness_percent"
     private const val KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS = "generated_artwork_follow_icon_roundness"
+    internal const val KEY_ARTWORK_CUTOUT = "artwork_cutout"
+    internal const val KEY_ARTWORK_CUTOUT_TARGET = "artwork_cutout_target"
+    internal const val KEY_ARTWORK_CUTOUT_TRANSPARENCY = "artwork_cutout_transparency"
     private const val KEY_NOTIFICATION_ICONS = "notification_icons"
     private const val KEY_LANGUAGE = "ui_language"
     private const val KEY_VERBOSE_LOGGING = "verbose_logging"
@@ -80,7 +86,9 @@ object ConfigManager {
         KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE, KEY_VERBOSE_LOGGING,
         KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE,
         KEY_ICON_ROUNDNESS, KEY_ICON_SIZE, KEY_GENERATED_ICON_BORDER,
+        KEY_MAINLAND_ICON_SOURCE_CHAIN, KEY_GAME_ICON_SOURCE_CHAIN,
         KEY_GENERATED_ARTWORK_ROUNDNESS, KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS,
+        KEY_ARTWORK_CUTOUT, KEY_ARTWORK_CUTOUT_TARGET, KEY_ARTWORK_CUTOUT_TRANSPARENCY,
     )
 
     /** Language ids: system default / Simplified Chinese / English. */
@@ -155,6 +163,7 @@ object ConfigManager {
     fun init(context: Context) {
         if (!uiInitDone.compareAndSet(false, true)) return
         try {
+            IconSourceGroups.initialize(context)
             fallbackPrefs = context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .also { it.edit().putBoolean(KEY_NOTIFICATION_ICONS, true).apply() }
@@ -245,17 +254,25 @@ object ConfigManager {
     }
 
     /** Mirror every setting locally, including writes made while LSPosed is bound. */
-    private fun writeUiPreference(key: String, value: Any, editedPackage: String? = null) {
+    private fun writeUiPreference(
+        key: String, value: Any, editedPackage: String? = null, initializeCutout: Boolean = false,
+    ) {
         logd(TAG) {
             val summary = if (key == KEY_APP_ICON_OVERRIDES) "package=$editedPackage" else "value=$value"
             "Saving $key $summary remoteBound=${remoteService != null}"
         }
         synchronized(uiPrefsLock) {
             val local = fallbackPrefs
+            // Save the effective target with the switch. Its implicit default must
+            // never override a choice discovered when the service reconnects.
+            val initialTarget = if (initializeCutout && readUiString(KEY_ARTWORK_CUTOUT_TARGET, "").isEmpty()) {
+                storedCutoutTarget(null, getArtworkCutoutFromUi(), ::getAllAppIconOverridesFromUi).id
+            } else null
             try {
                 if (local != null) {
                     val pending = pendingRemoteKeys()
                     val editor = local.edit().putValue(key, value).putStringSet(KEY_PENDING_REMOTE, pending + key)
+                    if (initialTarget != null) editor.putString(KEY_ARTWORK_CUTOUT_TARGET, initialTarget)
                     // An old version may already have a pending replacement of the entire table.
                     if (editedPackage != null && (key !in pending || local.contains(KEY_PENDING_APP_PACKAGES))) {
                         val packages = local.getStringSet(KEY_PENDING_APP_PACKAGES, emptySet()).orEmpty()
@@ -271,7 +288,9 @@ object ConfigManager {
                     val syncedValue = if (editedPackage != null && local != null && key in pendingRemoteKeys()) {
                         reconcileAppIconOverrides(local.all, remote.all, pendingRemoteKeys()) ?: value
                     } else value
-                    remote.edit().putValue(key, syncedValue).apply()
+                    val editor = remote.edit().putValue(key, syncedValue)
+                    if (initialTarget != null) editor.putString(KEY_ARTWORK_CUTOUT_TARGET, initialTarget)
+                    editor.apply()
                     logd(TAG) { "Remote preference saved key=$key" }
                     local?.edit()?.apply {
                         if (editedPackage != null) {
@@ -308,6 +327,17 @@ object ConfigManager {
             }
             val localValue = localValues[key]
             val remoteValue = remoteValues[key]
+            // An offline switch edit may meet a switch-only installation on
+            // first bind. Honor that installation unless an effect was chosen.
+            if (key == KEY_ARTWORK_CUTOUT_TARGET && key !in pending && remoteValue == null &&
+                localValue == ArtworkCutoutTarget.DEFAULT.id) {
+                val target = storedCutoutTarget(null, remoteValues[KEY_ARTWORK_CUTOUT] == true) {
+                    AppIconOverridesCodec.decode(remoteValues[KEY_APP_ICON_OVERRIDES] as? String ?: "")
+                }
+                remoteEditor.putString(key, target.id)
+                localEditor.putString(key, target.id)
+                continue
+            }
             if ((key in pending || remoteValue == null) && localValue != null) {
                 remoteEditor.putValue(key, localValue)
             } else if (remoteValue != null) {
@@ -427,6 +457,11 @@ object ConfigManager {
     internal data class IconSourceSettings(
         val defaultChain: IconSourceChain = IconSourceChain.DEFAULT,
         val overrides: Map<String, AppIconOverrides> = emptyMap(),
+        val artworkCutout: Boolean = false,
+        val artworkCutoutTarget: ArtworkCutoutTarget = ArtworkCutoutTarget.DEFAULT,
+        val artworkCutoutTransparency: Int = DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
+        val mainlandChain: IconSourceChain = IconSourceChain.MAINLAND_DEFAULT,
+        val gameChain: IconSourceChain = IconSourceChain.GAME_DEFAULT,
     )
 
     @Volatile private var cachedIconSourceSettings = IconSourceSettings()
@@ -648,6 +683,21 @@ object ConfigManager {
     fun setDefaultIconSourceChain(chain: IconSourceChain) =
         writeUiPreference(KEY_DEFAULT_ICON_SOURCE_CHAIN, chain.encode())
 
+    fun getMainlandIconSourceChainFromUi(): IconSourceChain =
+        IconSourceChain.decode(readUiString(KEY_MAINLAND_ICON_SOURCE_CHAIN, "")) ?: IconSourceChain.MAINLAND_DEFAULT
+
+    fun setMainlandIconSourceChain(chain: IconSourceChain) =
+        writeUiPreference(KEY_MAINLAND_ICON_SOURCE_CHAIN, chain.encode())
+
+    fun getGameIconSourceChainFromUi(): IconSourceChain =
+        IconSourceChain.decode(readUiString(KEY_GAME_ICON_SOURCE_CHAIN, "")) ?: IconSourceChain.GAME_DEFAULT
+
+    fun setGameIconSourceChain(chain: IconSourceChain) =
+        writeUiPreference(KEY_GAME_ICON_SOURCE_CHAIN, chain.encode())
+
+    fun getIconSourceGroupFromUi(identity: String?): IconSourceGroup =
+        IconSourceGroups.resolve(identity?.let(::normalizedPackage))
+
     fun getAllAppIconOverridesFromUi(): Map<String, AppIconOverrides> = synchronized(uiPrefsLock) {
         val encoded = readUiString(KEY_APP_ICON_OVERRIDES, "")
         val excluded = if (AppIconOverridesCodec.isComplete(encoded)) emptySet()
@@ -664,49 +714,114 @@ object ConfigManager {
             val saved = getAllAppIconOverridesFromUi().toMutableMap()
             val normalized = overrides.normalized()
             if (normalized.hasOverrides) saved[pkg] = normalized else saved.remove(pkg)
-            writeUiPreference(KEY_APP_ICON_OVERRIDES, AppIconOverridesCodec.encode(saved), editedPackage = pkg)
+            writeUiPreference(KEY_APP_ICON_OVERRIDES, AppIconOverridesCodec.encode(saved), editedPackage = pkg,
+                initializeCutout = normalized.artworkCutout == true && normalized.artworkCutoutTarget == null)
         }
     }
 
-    fun getEffectiveIconStyleFromUi(identity: String?): EffectiveIconStyle {
-        val defaults = EffectiveIconStyle(getDefaultIconSourceChainFromUi(), getIconRoundnessPercentFromUi(),
+    fun getArtworkCutoutFromUi(): Boolean = readUiBoolean(KEY_ARTWORK_CUTOUT, false)
+
+    fun setArtworkCutout(enabled: Boolean) =
+        writeUiPreference(KEY_ARTWORK_CUTOUT, enabled, initializeCutout = true)
+
+    // An enabled switch in the old format always revealed the wallpaper.
+    private inline fun storedCutoutTarget(
+        id: String?,
+        enabled: Boolean,
+        overrides: () -> Map<String, AppIconOverrides>,
+    ): ArtworkCutoutTarget {
+        if (!id.isNullOrEmpty()) return ArtworkCutoutTarget.fromId(id) ?: ArtworkCutoutTarget.WALLPAPER
+        val legacy = enabled || overrides().values.any { it.artworkCutout == true && it.artworkCutoutTarget == null }
+        return if (legacy) ArtworkCutoutTarget.WALLPAPER else ArtworkCutoutTarget.DEFAULT
+    }
+
+    fun getArtworkCutoutTargetFromUi(): ArtworkCutoutTarget =
+        storedCutoutTarget(readUiString(KEY_ARTWORK_CUTOUT_TARGET, ""), getArtworkCutoutFromUi(), ::getAllAppIconOverridesFromUi)
+
+    fun setArtworkCutoutTarget(target: ArtworkCutoutTarget) = writeUiPreference(KEY_ARTWORK_CUTOUT_TARGET, target.id)
+
+    fun getArtworkCutoutTransparencyFromUi(): Int =
+        readUiInt(KEY_ARTWORK_CUTOUT_TRANSPARENCY, DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY).coerceIn(0, 100)
+
+    fun setArtworkCutoutTransparency(transparency: Int) =
+        writeUiPreference(KEY_ARTWORK_CUTOUT_TRANSPARENCY, transparency.coerceIn(0, 100))
+
+    /** The group defaults are also the starting point when a user turns off inheritance. */
+    fun getInheritedIconStyleFromUi(identity: String?): EffectiveIconStyle =
+        inheritedIconStyle(getIconSourceGroupFromUi(identity))
+
+    internal fun inheritedIconStyle(group: IconSourceGroup): EffectiveIconStyle {
+        val chain = when (group) {
+            IconSourceGroup.GAME -> getGameIconSourceChainFromUi()
+            IconSourceGroup.MAINLAND -> getMainlandIconSourceChainFromUi()
+            IconSourceGroup.OTHER -> getDefaultIconSourceChainFromUi()
+        }
+        return EffectiveIconStyle(chain, getIconRoundnessPercentFromUi(),
             getIconSizePercentFromUi(), (getGeneratedIconBorderRatioFromUi() * 100).roundToInt(),
-            getGeneratedArtworkRoundnessPercentFromUi(), getGeneratedArtworkFollowIconRoundnessFromUi())
-        return (identity?.let(::getAppIconOverridesFromUi) ?: AppIconOverrides()).resolve(defaults)
+            getGeneratedArtworkRoundnessPercentFromUi(), getGeneratedArtworkFollowIconRoundnessFromUi(),
+            artworkCutout = getArtworkCutoutFromUi(), artworkCutoutTarget = getArtworkCutoutTargetFromUi(),
+            artworkCutoutTransparency = getArtworkCutoutTransparencyFromUi())
+    }
+
+    fun getEffectiveIconStyleFromUi(identity: String?, allowPackageLookup: Boolean = true): EffectiveIconStyle {
+        val defaults = inheritedIconStyle(IconSourceGroups.resolve(identity?.let(::normalizedPackage), allowPackageLookup))
+        return identity?.let(::getAppIconOverridesFromUi)?.resolve(defaults) ?: defaults
     }
 
     // Immutable value reused by the common no-override draw path. Compare every
     // input after polling so a remote listener or TTL refresh takes effect immediately.
-    @Volatile private var lastDefaults: EffectiveIconStyle? = null
+    private val lastDefaults = AtomicReferenceArray<EffectiveIconStyle?>(IconSourceGroup.entries.size)
 
-    fun getEffectiveIconStyle(identity: String?): EffectiveIconStyle {
-        if (remotePrefsProvider == null) return getEffectiveIconStyleFromUi(identity)
+    fun getEffectiveIconStyle(identity: String?, allowPackageLookup: Boolean = true): EffectiveIconStyle {
+        if (remotePrefsProvider == null) return getEffectiveIconStyleFromUi(identity, allowPackageLookup)
         refreshIconOverrides()
         refreshIconAppearance()
         refreshGeneratedIconBorder()
         refreshGeneratedArtworkAppearance()
         val settings = cachedIconSourceSettings
+        val pkg = identity?.let(::normalizedPackage)
+        val group = IconSourceGroups.resolve(pkg, allowLookup = allowPackageLookup)
+        val chain = when (group) {
+            IconSourceGroup.GAME -> settings.gameChain
+            IconSourceGroup.MAINLAND -> settings.mainlandChain
+            IconSourceGroup.OTHER -> settings.defaultChain
+        }
         val roundness = cachedIconRoundness.get()
         val size = cachedIconSize.get()
         val border = cachedGeneratedIconBorder.get()
         val radius = cachedGeneratedArtworkRoundness.get()
         val follow = cachedGeneratedArtworkFollowIconRoundness.get()
-        val defaults = lastDefaults?.takeIf {
-            it.sourceChain === settings.defaultChain && it.roundnessPercent == roundness &&
+        val previous = lastDefaults.get(group.ordinal)
+        val defaults = previous?.takeIf {
+            it.sourceChain === chain && it.roundnessPercent == roundness &&
                 it.sizePercent == size && it.borderPercent == border &&
-                it.generatedArtworkRoundnessPercent == radius && it.generatedArtworkFollowIconRoundness == follow
-        } ?: EffectiveIconStyle(settings.defaultChain, roundness, size, border, radius, follow)
-            .also { lastDefaults = it }
-        if (identity == null || settings.overrides.isEmpty()) return defaults
-        return settings.overrides[normalizedPackage(identity)]?.resolve(defaults) ?: defaults
+                it.generatedArtworkRoundnessPercent == radius && it.generatedArtworkFollowIconRoundness == follow &&
+                it.artworkCutout == settings.artworkCutout && it.artworkCutoutTarget == settings.artworkCutoutTarget &&
+                it.artworkCutoutTransparency == settings.artworkCutoutTransparency
+        } ?: EffectiveIconStyle(chain, roundness, size, border, radius, follow,
+            artworkCutout = settings.artworkCutout, artworkCutoutTarget = settings.artworkCutoutTarget,
+            artworkCutoutTransparency = settings.artworkCutoutTransparency).also {
+            lastDefaults.set(group.ordinal, it)
+        }
+        if (pkg == null || settings.overrides.isEmpty()) return defaults
+        return settings.overrides[pkg]?.resolve(defaults) ?: defaults
     }
 
     private fun readRemoteIconSourceSettings(): IconSourceSettings? = try {
         remotePrefsProvider?.invoke()?.all?.let { values ->
             val excluded = (values[KEY_LAWNICONS_DISABLED_PACKAGES] as? Set<*>).orEmpty().filterIsInstance<String>().toSet()
             val chain = storedSourceSelection(values) ?: (values[KEY_LAWNICONS_ENABLED] as? Boolean)?.let(::legacyLawniconsChain)
-            IconSourceSettings(chain ?: IconSourceChain.DEFAULT,
-                AppIconOverridesCodec.decode(values[KEY_APP_ICON_OVERRIDES] as? String ?: "", excluded))
+            val overrides = AppIconOverridesCodec.decode(values[KEY_APP_ICON_OVERRIDES] as? String ?: "", excluded)
+            val cutout = values[KEY_ARTWORK_CUTOUT] as? Boolean ?: false
+            IconSourceSettings(chain ?: IconSourceChain.DEFAULT, overrides,
+                artworkCutout = cutout,
+                artworkCutoutTarget = storedCutoutTarget(values[KEY_ARTWORK_CUTOUT_TARGET] as? String, cutout) { overrides },
+                artworkCutoutTransparency = (values[KEY_ARTWORK_CUTOUT_TRANSPARENCY] as? Int)?.coerceIn(0, 100)
+                    ?: DEFAULT_ARTWORK_CUTOUT_TRANSPARENCY,
+                mainlandChain = IconSourceChain.decode(values[KEY_MAINLAND_ICON_SOURCE_CHAIN] as? String)
+                    ?: IconSourceChain.MAINLAND_DEFAULT,
+                gameChain = IconSourceChain.decode(values[KEY_GAME_ICON_SOURCE_CHAIN] as? String)
+                    ?: IconSourceChain.GAME_DEFAULT)
         }
     } catch (_: Throwable) { null }
 

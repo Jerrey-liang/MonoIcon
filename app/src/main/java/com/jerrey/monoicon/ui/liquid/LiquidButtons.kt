@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +40,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -52,23 +53,36 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun Modifier.elasticPress(interaction: MutableInteractionSource, enabled: Boolean): Modifier {
     if (!enabled || LocalLiquidAccessibility.current.reduceMotion) return this
-    val lift = remember { Animatable(0f) }
+    val lift = remember(interaction) { Animatable(0f) }
     val response = remember { spring<Float>(0.593f, 311f, 0.001f) }
-    var pull by remember { mutableStateOf(Offset.Zero) }
+    var pull by remember(interaction) { mutableStateOf(Offset.Zero) }
     val translation = animateOffsetAsState(
         pull, if (pull == Offset.Zero) spring(0.593f, 311f) else spring(0.9f, 1024f),
         label = "Button pull",
     )
     LaunchedEffect(interaction) {
-        interaction.interactions.filterIsInstance<PressInteraction>().collectLatest { event ->
+        var press: PressInteraction.Press? = null
+        var release: Job? = null
+        interaction.interactions.collect { event ->
             when (event) {
-                is PressInteraction.Press -> lift.animateTo(1f, response)
-                is PressInteraction.Release -> {
-                    // A fast tap may deliver down and up together in a scrolling list.
-                    if (lift.value < 0.975f) lift.animateTo(1f, tween(((1f - lift.value) * 100).toInt()))
-                    lift.animateTo(0f, response)
+                is PressInteraction.Press -> {
+                    press = event
+                    release?.cancel()
+                    launch { lift.animateTo(1f, response) }
                 }
-                is PressInteraction.Cancel -> lift.animateTo(0f, response)
+                is PressInteraction.Release -> if (event.press === press) {
+                    press = null
+                    // Keep the original spring's velocity when a quick tap ends before it rises.
+                    release = launch {
+                        snapshotFlow { lift.value }.first { it >= 0.975f }
+                        lift.animateTo(0f, response)
+                    }
+                }
+                is PressInteraction.Cancel -> if (event.press === press) {
+                    press = null
+                    pull = Offset.Zero
+                    release = launch { lift.animateTo(0f, response) }
+                }
             }
         }
     }
@@ -91,6 +105,17 @@ internal fun Modifier.elasticPress(interaction: MutableInteractionSource, enable
         scaleX = swell * (1f + 0.5f * abs(stretch.x) / size.width.coerceAtLeast(1f))
         scaleY = swell * (1f + 0.5f * abs(stretch.y) / size.height.coerceAtLeast(1f))
     }
+}
+
+@Composable
+internal fun pressHighlight(engaged: Boolean, enabled: Boolean): Float {
+    val target = if (enabled && engaged) 1f else 0f
+    if (!enabled || LocalLiquidAccessibility.current.reduceMotion) return target
+    return animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(if (engaged) 100 else 150),
+        label = "Press highlight",
+    ).value
 }
 
 @Composable
@@ -180,11 +205,7 @@ private fun BoxScope.ButtonSurface(
         else -> colors.surfaceContainerHigh
     }
     val inline = page == null && !panel && !media && !primary
-    val reveal by animateFloatAsState(
-        targetValue = if (inline && engaged) 1f else 0f,
-        animationSpec = if (accessibility.reduceMotion) snap() else tween(if (engaged) 100 else 150),
-        label = "Button surface",
-    )
+    val reveal = if (page == null && !media) pressHighlight(engaged, enabled) else 0f
     val track = rememberControlBackdrop(inline && (engaged || reveal > 0f), fill)
     if (page == null && !media) {
         Box(Modifier.matchParentSize().recordControlTrack(track).background(fill, CircleShape))
@@ -215,7 +236,7 @@ private fun BoxScope.ButtonSurface(
     }
     Box(
         Modifier.matchParentSize().clip(CircleShape)
-            .then(if (engaged && !drawsGlass) Modifier.background(ink.copy(alpha = 0.10f), CircleShape) else Modifier)
+            .then(if (reveal > 0f && !drawsGlass) Modifier.background(ink.copy(alpha = 0.10f * reveal), CircleShape) else Modifier)
             .then(when {
                 focused && enabled -> Modifier.border(2.dp, ink, CircleShape)
                 accessibility.highContrast -> Modifier.border(1.dp, ink.copy(alpha = 0.70f), CircleShape)

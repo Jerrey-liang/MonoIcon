@@ -5,10 +5,8 @@ package com.jerrey.monoicon.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -18,7 +16,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -64,11 +61,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.jerrey.monoicon.ui.liquid.LiquidFieldSurface
 import com.jerrey.monoicon.ui.liquid.LocalBarBackdrop
+import com.jerrey.monoicon.ui.liquid.LocalLiquidAccessibility
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -86,7 +87,6 @@ internal data class KernelSearchStatus(
     fun isExpanded() = current == Status.EXPANDED
     fun isCollapsed() = current == Status.COLLAPSED
     fun shouldExpand() = current == Status.EXPANDED || current == Status.EXPANDING
-    fun shouldCollapse() = current == Status.COLLAPSED || current == Status.COLLAPSING
     fun collapse() = copy(searchText = "", current = Status.COLLAPSING)
     fun animationComplete() = when (current) {
         Status.EXPANDING -> copy(current = Status.EXPANDED)
@@ -143,26 +143,31 @@ internal fun KernelSearchPager(
         latestOnStatusChange(latestStatus.collapse())
     }
     BackHandler(enabled = status.shouldExpand()) { cancelSearch() }
+    if (status.isCollapsed()) return
+
+    // Animate the transition itself. The anchor moves while scrolling and can even
+    // coincide with the destination, so a change in y cannot signal completion.
+    val expansion = remember { Animatable(if (status.isExpanded()) 1f else 0f) }
+    val reduced = LocalLiquidAccessibility.current.reduceMotion
+    LaunchedEffect(status.current, reduced) {
+        if (status.isExpanded()) return@LaunchedEffect
+        val target = if (status.shouldExpand()) 1f else 0f
+        val duration = (300 * abs(target - expansion.value)).roundToInt()
+        if (reduced || duration == 0) expansion.snapTo(target)
+        else expansion.animateTo(target, tween(duration, easing = LinearOutSlowInEasing))
+        if (latestStatus.current == status.current) latestOnStatusChange(latestStatus.animationComplete())
+    }
     val systemTop = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-    val animatedTop by animateDpAsState(
-        targetValue = if (status.shouldExpand()) systemTop + 5.dp else max(status.offsetY, 0.dp),
-        animationSpec = tween(300, easing = LinearOutSlowInEasing),
-        label = "SearchPagerTopPadding",
-        finishedListener = { latestOnStatusChange(latestStatus.animationComplete()) },
-    )
-    val surfaceAlpha by animateFloatAsState(
-        targetValue = if (status.shouldExpand()) 1f else 0f,
-        animationSpec = tween(200, easing = FastOutSlowInEasing), label = "SearchPagerSurfaceAlpha",
-    )
+    val animatedTop = lerp(max(status.offsetY, 0.dp), systemTop + 5.dp, expansion.value)
     val surface = MiuixTheme.colorScheme.surface
-    if (!status.isCollapsed()) Column(
+    Column(
         modifier = Modifier.fillMaxSize().zIndex(5f)
-            .drawBehind { drawRect(surface.copy(alpha = surfaceAlpha)) }
+            .drawBehind { drawRect(surface, alpha = expansion.value) }
             .pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { }, Orientation.Horizontal)
             .testTag("app-icon-search-overlay"),
     ) {
-        Row(Modifier.fillMaxWidth().padding(top = animatedTop).background(surface),
+        Row(Modifier.fillMaxWidth().padding(top = animatedTop),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 KernelSearchBar(status, onStatusChange, clearDescription, topPadding)

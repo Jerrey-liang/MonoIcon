@@ -1,9 +1,6 @@
 package com.jerrey.monoicon.ui.liquid
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.runtime.getValue
@@ -108,38 +104,27 @@ internal fun LiquidOverlayHost(content: @Composable () -> Unit) {
 internal fun LiquidOverlay(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    dim: Float,
-    profile: LiquidProfile,
-    content: @Composable (progress: State<Float>, dismiss: () -> Boolean) -> Unit,
+    dim: () -> Float,
+    content: @Composable (dismiss: () -> Boolean) -> Unit,
 ) {
-    val reduceMotion = LocalLiquidAccessibility.current.reduceMotion
-    val progress = if (reduceMotion) rememberUpdatedState(if (show) 1f else 0f) else {
-        animateFloatAsState(
-            targetValue = if (show) 1f else 0f,
-            // FlClash uses a lightly bouncing menu, but a critically damped alert and scrim.
-            animationSpec = when {
-                profile == LiquidProfile.Alert -> spring(1f, 522f, 0.001f)
-                show -> tween(450, easing = menuOpen)
-                else -> tween(500, easing = menuReturn)
-            },
-            label = "Overlay visibility",
-        )
-    }
-    if (!show && progress.value == 0f) return
-
     val overlays = LocalOverlays.current
     val locals = currentCompositionLocalContext
-    val currentDim by rememberUpdatedState { dim * progress.value.coerceIn(0f, 1f) }
+    val currentDim by rememberUpdatedState(dim)
     if (overlays == null) {
-        if (!show) return
         Dialog(
-            onDismissRequest = onDismissRequest,
+            onDismissRequest = { if (show) onDismissRequest() },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             CompositionLocalProvider(locals) {
                 CompositionLocalProvider(LocalLiquidBackdrop provides null) {
-                    Box(Modifier.fillMaxSize()) {
-                        content(progress) { onDismissRequest(); true }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .then(if (show) Modifier else Modifier.hideOverlaySemantics().swallowPointerInput()),
+                    ) {
+                        content {
+                            if (show) onDismissRequest()
+                            show
+                        }
                     }
                 }
             }
@@ -176,7 +161,7 @@ internal fun LiquidOverlay(
                     Spacer(Modifier.matchParentSize().pointerInput(Unit) {
                         detectTapGestures { dismissOutside() }
                     })
-                    content(progress, ::dismiss)
+                    content(::dismiss)
                 }
                 LaunchedEffect(Unit) {
                     keyboard?.hide()

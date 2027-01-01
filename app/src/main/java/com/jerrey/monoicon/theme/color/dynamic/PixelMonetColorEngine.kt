@@ -47,9 +47,8 @@ object PixelMonetColorEngine {
         dark: Boolean,
         mode: WallpaperColorMode,
         variantId: String,
-        selectedEngine: IconColorEngineId,
+        engine: IconColorEngineId,
     ): ResolvedIconColors {
-        val engine = selectedEngine.forWallpaper(wallpaper, mode)
         val sourceColor = wallpaper.seedColor(mode, engine)
         val request = IconColorRequest(sourceColor, dark, Material2025ColorEngine.variantFromId(variantId), engine)
         val cached = cachedIconColors

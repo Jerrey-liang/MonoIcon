@@ -60,7 +60,6 @@ import top.yukonga.miuix.kmp.nav.core.*
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
-import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -115,7 +114,7 @@ private val RouteSaver = listSaver<NavBackStack, String>(
             is AppIconRoute -> "APP_ICON|" + route.app.let { app ->
                 listOf(app.packageName, app.label, app.identity,
                     app.hasNativeMonochrome.toString(), app.hasLawnicons.toString(),
-                    app.hasPerfectIcons.toString()).joinToString("|") {
+                    app.hasPerfectIcons.toString(), app.hasHyperOsArtwork.toString()).joinToString("|") {
                     Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8))
                 }
             }
@@ -128,7 +127,7 @@ private val RouteSaver = listSaver<NavBackStack, String>(
                 String(Base64.getUrlDecoder().decode(it), Charsets.UTF_8)
             }
             AppIconRoute(LawniconsApp(fields[0], fields[1], fields[2], fields[3].toBoolean(),
-                fields[4].toBoolean(), fields.getOrNull(5).toBoolean()))
+                fields[4].toBoolean(), fields.getOrNull(5).toBoolean(), fields.getOrNull(6).toBoolean()))
         } else AppRoute.valueOf(saved)
     }.toTypedArray()) },
 )
@@ -270,8 +269,6 @@ private fun MainPages(
     val items = remember(strings) {
         MainTab.entries.map { NavigationItem(icon = it.icon, label = it.label(strings)) }
     }
-    val pagerMode = PagerInterceptionMode.entries.getOrElse(settings.pagerGestureMode) { PagerInterceptionMode.CrossAxisInterceptor }
-    val intercept = pagerMode == PagerInterceptionMode.CrossAxisInterceptor
     LaunchedEffect(pager.currentPage) { mainState.syncPage() }
     BackHandler(enabled = isActive && mainState.selectedPage != 0) { mainState.select(0) }
 
@@ -291,7 +288,6 @@ private fun MainPages(
                     badges = badges,
                     modifier = Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 16.dp)
                         .padding(bottom = maxOf(32.dp, 8.dp + inset)),
                 )
             }
@@ -300,18 +296,17 @@ private fun MainPages(
         Box {
             HorizontalPager(
                 modifier = Modifier.fillMaxSize()
-                    .pagerGestureOverride(pagerState = pager, mode = pagerMode, enabled = isActive)
+                    .pagerGestureOverride(pagerState = pager, mode = PagerInterceptionMode.TapToHalt, enabled = isActive)
                     .then(if (settings.floatingBottomBar && settings.glassBottomBar) Modifier.layerBackdrop(backdrop) else Modifier),
                 state = pager,
                 beyondViewportPageCount = 3,
                 overscrollEffect = null,
-                userScrollEnabled = isActive && !intercept,
-                pageNestedScrollConnection = if (intercept) PagerGestureNestedScrollConnection else
-                    PagerDefaults.pageNestedScrollConnection(pager, androidx.compose.foundation.gestures.Orientation.Horizontal),
+                userScrollEnabled = isActive,
                 flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec),
             ) { index ->
                 val tab = MainTab.entries[index]
                 val active = isActive && index == pager.settledPage
+                var cutoutDraft by remember { mutableStateOf<Int?>(null) }
                 KernelPage(
                     title = if (tab == MainTab.HOME) "MonoIcon" else tab.label(strings),
                     actions = { if (tab != MainTab.MODULE) HomeTopBarActions() },
@@ -324,7 +319,7 @@ private fun MainPages(
                             if (started || index == mainState.selectedPage ||
                                 kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction) < 1f) {
                                 if (!started) SideEffect { started = true }
-                                GlobalIconStylePreview(variant)
+                                GlobalIconStylePreview(variant, cutoutDraft)
                             }
                         }
                     } else null,
@@ -336,6 +331,7 @@ private fun MainPages(
                         MainTab.HOME -> OverviewScreen(onOpenLogs = onOpenLogs, onOpenAbout = onOpenAbout, isActive = active)
                         MainTab.ICON_STYLE -> IconStyleScreen(
                             variant, onVariantChange, onOpenLawniconsApps = onOpenLawniconsApps,
+                            onCutoutPreview = { cutoutDraft = it },
                             canCustomizeAppIcons = canCustomizeAppIcons,
                             onRequestInstalledAppsPermission = onRequestInstalledAppsPermission,
                             onOpenParameter = onOpenParameter,
@@ -396,7 +392,7 @@ internal fun KernelLazyPage(
             BlurredBar(backdrop) {
                 TopAppBar(
                     title = title,
-                    color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
+                    color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
                     actions = { actions() },
                     navigationIcon = {

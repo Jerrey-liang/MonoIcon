@@ -1,6 +1,8 @@
 package com.jerrey.monoicon.hook
 
+import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.EffectiveIconStyle
+import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
 import org.junit.Assert.assertEquals
@@ -25,11 +27,28 @@ class HyperOs4ThemeRenderTest {
     @Test fun packageCacheChangesWithStylePaletteAndBaseOrSplitUpdates() {
         val style = EffectiveIconStyle(IconSourceChain.DEFAULT, 50, 10, 100)
         fun stamp(environment: String = "light", appearance: EffectiveIconStyle = style, version: Long = 1L,
-                  updated: Long = 100L, base: String = "/base.apk", splits: Array<String>? = null) =
-            HyperOs4ThemeRenderer.apkStamp(environment, appearance, version, updated, base, splits)
+                  updated: Long = 100L, base: String = "/base.apk", splits: Array<String>? = null,
+                  nonSystemApp: Boolean = true) =
+            HyperOs4ThemeRenderer.apkStamp(environment, appearance, version, updated, base, splits, nonSystemApp)
         val initial = stamp()
         assertEquals(initial, stamp(splits = emptyArray()))
         assertNotEquals(initial, stamp("other-wallpaper"))
+        assertEquals(3, (listOf(initial) + IconArtwork.entries.map { stamp(appearance = style.copy(artwork = it)) }).distinct().size)
+        val cutoutStamps = ArtworkCutoutTarget.entries.map {
+            stamp(appearance = style.copy(artworkCutout = true, artworkCutoutTarget = it))
+        }
+        assertEquals(ArtworkCutoutTarget.entries.size + 1, (cutoutStamps + initial).distinct().size)
+        val solid = style.copy(artworkCutout = true, artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND_SOLID)
+        assertEquals(initial, stamp(appearance = solid, nonSystemApp = false))
+        assertNotEquals(stamp(appearance = solid), stamp(appearance = solid, nonSystemApp = false))
+        for (target in ArtworkCutoutTarget.entries) {
+            val active = style.copy(artworkCutout = true, artworkCutoutTarget = target)
+            assertEquals(target == ArtworkCutoutTarget.ICON_BACKGROUND_SOLID,
+                stamp(appearance = active) != stamp(appearance = active, nonSystemApp = false))
+            assertEquals(target == ArtworkCutoutTarget.ICON_BACKGROUND_TRANSLUCENT,
+                stamp(appearance = active) != stamp(appearance = active.copy(artworkCutoutTransparency = 80)))
+        }
+        assertEquals(initial, stamp(appearance = style.copy(artworkCutoutTarget = ArtworkCutoutTarget.ICON_BACKGROUND)))
         assertNotEquals(initial, stamp(appearance = style.copy(sourceChain = IconSourceChain(enabled = setOf(IconSource.GENERATED)))))
         assertNotEquals(initial, stamp(updated = 101L))
         assertNotEquals(initial, stamp(version = 2L))

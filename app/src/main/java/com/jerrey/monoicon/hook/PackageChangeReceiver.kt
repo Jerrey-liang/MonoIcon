@@ -12,9 +12,8 @@ import com.jerrey.monoicon.logging.logw
 /**
  * Package-change cache invalidation.
  *
- * Registered dynamically inside the launcher process; on app update /
- * uninstall / icon resource change it drops the stale cache entries for
- * that package so the next icon bind regenerates from the fresh APK.
+ * Registered dynamically in the launcher and SystemUI. Package updates clear
+ * cached artwork and game metadata before the next bind.
  *
  * ## Design rules
  * - Registered lazily on the first view-context hook call (no context is
@@ -36,7 +35,7 @@ object PackageChangeReceiver {
     private var registered = false
 
     /**
-     * Registers the receiver with [context] (launcher process context).
+     * Registers the receiver with the process application context.
      * Safe to call multiple times; only the first call registers.
      */
     fun register(context: Context) {
@@ -46,6 +45,7 @@ object PackageChangeReceiver {
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addAction(Intent.ACTION_PACKAGE_REMOVED)
                 addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
                 addDataScheme("package")
             }
             val receiver = object : BroadcastReceiver() {

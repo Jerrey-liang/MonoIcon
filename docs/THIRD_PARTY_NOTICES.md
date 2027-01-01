@@ -38,7 +38,7 @@ MonoIcon's HyperOS 4 theme icon implementation references Hyper Icon Pack for th
 
 ## Lawnicons 图案（Lawnicons artwork）
 
-The bundled 77 PNG masks are derived from the original SVG artwork in Lawnicons v2.18.0 at revision `74b428b747004046686cbe5e24218e958afe2eb9`. [Lawnicons artwork source](https://github.com/LawnchairLauncher/lawnicons/tree/74b428b747004046686cbe5e24218e958afe2eb9/svgs)
+The bundled 652 PNG masks are derived from the original SVG artwork in Lawnicons v2.18.0 at revision `74b428b747004046686cbe5e24218e958afe2eb9`. [Lawnicons artwork source](https://github.com/LawnchairLauncher/lawnicons/tree/74b428b747004046686cbe5e24218e958afe2eb9/svgs)
 
 Copyright remains with the Lawnicons contributors. The artwork is licensed under Apache-2.0. MonoIcon rasterizes the artwork at 768×768 while retaining the asset names, component aliases and proportional layout. [Source and image hashes](../app/src/main/assets/lawnicons/raster-sources.json)
 
