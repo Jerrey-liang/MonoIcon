@@ -5,10 +5,13 @@ import com.jerrey.monoicon.config.EffectiveIconStyle
 import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.logging.LogcatLogger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -16,6 +19,10 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class HyperOs4ThemeRenderTest {
     @get:Rule val temp = TemporaryFolder()
@@ -64,6 +71,60 @@ class HyperOs4ThemeRenderTest {
             val entries = shortcut.entries(unrelated + (shortcut.activity to tile))
             assertEquals(mapOf(shortcut.path to tile), entries)
             assertFalse(entries.containsKey("res/drawable-xxhdpi/${shortcut.pkg}.png"))
+        }
+    }
+
+    @Test fun onlyFullModeSwitchesCanUseTheSecondWriter() {
+        val budget = 256L * 1024 * 1024
+        val change = ThemeRenderPlan(emptySet(), fullScan = true, modeSwitch = true)
+        assertTrue(change.parallelSwitch(100, 4, budget))
+        assertFalse(change.parallelSwitch(1, 4, budget))
+        assertFalse(change.parallelSwitch(100, 1, budget))
+        assertFalse(change.parallelSwitch(100, 4, 128L * 1024 * 1024))
+        assertFalse(ThemeRenderPlan(emptySet(), fullScan = true).parallelSwitch(100, 4, budget))
+        assertFalse(ThemeRenderPlan(emptySet(), modeSwitch = true).parallelSwitch(100, 4, budget))
+    }
+
+    @Test fun twoWritersPreservePackageOrderAndLogScopeWithoutSharingPixels() {
+        val names = (1..60).map { "sample.package$it" }
+        val writers = ConcurrentHashMap.newKeySet<ThemePngWriter>()
+        val seen = ConcurrentHashMap.newKeySet<String>()
+        val bothReady = CyclicBarrier(2)
+        val result = LogcatLogger.scoped("test-switch") {
+            HyperOs4ThemeRenderer.renderPackages(names, parallel = true, isCurrent = { true }) { name, writer ->
+                if (writers.add(writer)) bothReady.await(5, TimeUnit.SECONDS)
+                assertEquals("test-switch", LogcatLogger.currentScope)
+                assertTrue(seen.add(name))
+                mapOf(name to File(name))
+            }
+        }
+        assertEquals(2, writers.size)
+        assertEquals(names, result?.keys?.toList())
+        for (name in names) assertEquals(File(name), result?.get(name)?.get(name))
+    }
+
+    @Test fun cancelledOrFailedWorkNeverReturnsAPartialArchive() {
+        val names = (1..100).map { "sample.package$it" }
+        for (parallel in listOf(false, true)) {
+            val count = AtomicInteger()
+            assertNull(HyperOs4ThemeRenderer.renderPackages(names, parallel, { count.get() < 4 }) { _, _ ->
+                count.incrementAndGet()
+                emptyMap()
+            })
+            assertTrue(count.get() in 4..5)
+            val live = AtomicInteger()
+            assertThrows(IOException::class.java) {
+                HyperOs4ThemeRenderer.renderPackages(names, parallel, { true }) { name, _ ->
+                    live.incrementAndGet()
+                    try {
+                        if (name == names[1]) throw IOException("Broken PNG")
+                        emptyMap()
+                    } finally {
+                        live.decrementAndGet()
+                    }
+                }
+            }
+            assertEquals(0, live.get())
         }
     }
 

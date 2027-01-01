@@ -35,6 +35,7 @@ object LogcatLogger : Logger {
 
     @Volatile internal var hookBuffer: HookLogBuffer? = null
     private val scope = ThreadLocal<String>()
+    internal val currentScope: String? get() = scope.get()
 
     /** Scope synchronous work only, never across a coroutine suspension. */
     internal fun <T> scoped(label: String, block: () -> T): T {

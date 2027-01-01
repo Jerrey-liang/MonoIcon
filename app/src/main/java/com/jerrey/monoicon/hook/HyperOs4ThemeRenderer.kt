@@ -1,5 +1,6 @@
 package com.jerrey.monoicon.hook
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Rect
@@ -10,6 +11,7 @@ import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.IconArtwork
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceGroups
+import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
@@ -23,6 +25,10 @@ import com.jerrey.monoicon.theme.render.ArtworkPalette
 import com.jerrey.monoicon.theme.render.IconAppearance
 import com.jerrey.monoicon.theme.render.LiveIconArtwork
 import com.jerrey.monoicon.theme.render.LiveIconFace
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -30,16 +36,24 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** A full scan controls which packages to visit, independently of PNG invalidation. */
 internal class ThemeRenderPlan(
     private val changedPackages: Set<String>,
     fullScan: Boolean = false,
     private val forceRefresh: Boolean = false,
+    private val modeSwitch: Boolean = false,
 ) {
     val full = fullScan || forceRefresh
     val selection = if (full) null else changedPackages
     fun redraw(pkg: String) = forceRefresh || pkg in changedPackages
+
+    /** Bound peak APK and bitmap memory. Ordinary scans and idle prewarming stay single-threaded. */
+    fun parallelSwitch(packages: Int, cores: Int, heapBytes: Long): Boolean =
+        modeSwitch && full && packages >= 16 && cores >= 2 && heapBytes >= 192L * 1024 * 1024
 }
 
 internal object HyperOs4ThemeRenderer {
@@ -62,7 +76,7 @@ internal object HyperOs4ThemeRenderer {
         context: Context, directory: File, plan: ThemeRenderPlan,
         isCurrent: () -> Boolean = { true },
         settings: HyperOs4RenderSettings = HyperOs4RenderSettings.current(context),
-    ): Map<String, Map<String, File>>? = ThemePngWriter().use { writer ->
+    ): Map<String, Map<String, File>>? {
         if (!isCurrent()) return null
         val packages = plan.selection
         require(packages == null || packages.all { ThemeIconZip.validPackage(it) }) {
@@ -92,24 +106,26 @@ internal object HyperOs4ThemeRenderer {
         val batch = Files.createTempDirectory(directory.toPath(), "icons-").toFile()
         val cache = ThemePngCache.forMode(context.cacheDir, batch, dark)
         val alternate = ThemePngCache.forMode(context.cacheDir, batch, !dark)
-        val output = mutableMapOf<String, Map<String, File>>()
-        var firstSourceFailure: IOException? = null
-        var cached = 0
-        var themedCount = 0
-        var rawFallback = 0
-        var sourcesDisabled = 0
-        var loadFailures = 0
-        for ((pkg, activities) in catalog) {
-            if (!isCurrent()) return null
+        val firstSourceFailure = AtomicReference<IOException?>()
+        val cached = AtomicInteger()
+        val themedCount = AtomicInteger()
+        val rawFallback = AtomicInteger()
+        val sourcesDisabled = AtomicInteger()
+        val loadFailures = AtomicInteger()
+        val runtime = Runtime.getRuntime()
+        val parallel = plan.parallelSwitch(catalog.size, runtime.availableProcessors(), runtime.maxMemory()) &&
+            context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == false
+        logd(TAG) { "Render mode dark=$dark concurrent=$parallel" }
+        val output = renderPackages(catalog.keys.toList(), parallel, isCurrent) { pkg, writer ->
+            val activities = catalog.getValue(pkg)
             val redraw = plan.redraw(pkg)
             // A package event or an explicit rebuild also invalidates any fallback
             // cached under the other mode. Ordinary switches preserve both sets.
             if (redraw || activities.isEmpty()) alternate.retain(pkg, emptySet())
             if (activities.isEmpty()) {
                 logd(TAG) { "package=$pkg no visible launcher activities, removing indexed entries" }
-                output[pkg] = emptyMap()
                 cache.retain(pkg, emptySet())
-                continue
+                return@renderPackages emptyMap()
             }
             val app = activities.first().applicationInfo
             val shortcut = shortcuts[pkg]
@@ -151,8 +167,8 @@ internal object HyperOs4ThemeRenderer {
                         load()
                     } catch (failure: Exception) {
                         val reason = "Could not load the APK icon for $identity"
-                        if (firstSourceFailure == null) firstSourceFailure = IOException(reason, failure)
-                        loadFailures++
+                        firstSourceFailure.compareAndSet(null, IOException(reason, failure))
+                        loadFailures.incrementAndGet()
                         logw(TAG, reason, failure)
                         runCatching(recover).onFailure { logw(TAG, "Fallback load failed for $identity", it) }.getOrNull()
                     }
@@ -174,9 +190,9 @@ internal object HyperOs4ThemeRenderer {
                         throw IOException("Could not write the PNG for $identity", failure)
                     }
                     when {
-                        themed != null -> themedCount++
-                        appearance.sourceChain.enabled.isEmpty() -> sourcesDisabled++
-                        else -> rawFallback++
+                        themed != null -> themedCount.incrementAndGet()
+                        appearance.sourceChain.enabled.isEmpty() -> sourcesDisabled.incrementAndGet()
+                        else -> rawFallback.incrementAndGet()
                     }
                     logd(TAG) {
                         val source = when {
@@ -189,7 +205,7 @@ internal object HyperOs4ThemeRenderer {
                     true
                 }?.also {
                     if (hit) {
-                        cached++
+                        cached.incrementAndGet()
                         logd(TAG) { "icon=$identity cache=hit key=${key.take(12)}" }
                     }
                     keep += key
@@ -204,7 +220,7 @@ internal object HyperOs4ThemeRenderer {
                     renderPng(pkg, key, packageDefault = true, perfectOnly = true) { icons.value.applicationDrawable() }
                 } else null
                 for (activity in activities) {
-                    if (!isCurrent()) return null
+                    if (!isCurrent()) return@renderPackages null
                     val cls = activity.name
                     val packageDefault = shortcut != null ||
                         PackageIconEligibility.allowsPerfectIcons(activity) { activity === primary }
@@ -235,25 +251,62 @@ internal object HyperOs4ThemeRenderer {
                     writeBytes(LiveIconManifest.create(pkg, colors, plate, appearance.roundnessPercent, appearance.borderPercent))
                 }
             } else null
-            output[pkg] = shortcut?.entries(byActivity)
+            val entries = shortcut?.entries(byActivity)
                 ?: ThemeIconEntries.entries(pkg, primary.name, byActivity, packageIcon, descriptor, face)
-            logd(TAG) { "package=$pkg archiveEntries=${output[pkg]?.keys}" }
+            logd(TAG) { "package=$pkg archiveEntries=${entries.keys}" }
             cache.retain(pkg, keep)
-        }
+            entries
+        } ?: return null
         // Count source PNGs before package and activity aliases point at the same file.
         logi(TAG, "Rendered packages=${catalog.size} empty=${output.values.count { it.isEmpty() }} " +
             "cached=$cached themed=$themedCount rawFallback=$rawFallback sourcesDisabled=$sourcesDisabled " +
             "loadFailures=$loadFailures entries=${output.values.sumOf { it.size }}")
         if (packages == null && output.values.all { it.isEmpty() }) {
-            val reason = if (firstSourceFailure == null) "No launcher icon produced a usable glyph"
+            val reason = if (firstSourceFailure.get() == null) "No launcher icon produced a usable glyph"
                 else "No icons were rendered for the ${catalog.size} launcher apps"
-            throw IOException(reason, firstSourceFailure)
+            throw IOException(reason, firstSourceFailure.get())
         }
         if (packages == null) {
             cache.retainPackages(catalog.keys)
             alternate.retainPackages(catalog.keys)
         }
-        output.takeIf { isCurrent() }
+        return output.takeIf { isCurrent() }
+    }
+
+    /** Each worker owns its writer and exclusive package directories. The archive worker
+     * waits for both before pruning, installing, or deleting the staging directory. */
+    internal fun renderPackages(
+        names: List<String>,
+        parallel: Boolean,
+        isCurrent: () -> Boolean,
+        render: (String, ThemePngWriter) -> Map<String, File>?,
+    ): Map<String, Map<String, File>>? {
+        val results = arrayOfNulls<Map<String, File>>(names.size)
+        val next = AtomicInteger()
+        val stopped = AtomicBoolean()
+        fun consume(active: () -> Boolean) = ThemePngWriter().use { writer ->
+            while (!stopped.get() && active()) {
+                val index = next.getAndIncrement()
+                if (index >= names.size) break
+                val entries = if (isCurrent()) render(names[index], writer) else null
+                if (entries == null) {
+                    stopped.set(true)
+                    break
+                }
+                results[index] = entries
+            }
+        }
+        if (parallel) {
+            val label = LogcatLogger.currentScope ?: "theme-mode"
+            runBlocking {
+                launch(Dispatchers.Default) {
+                    LogcatLogger.scoped(label) { consume { isActive } }
+                }
+                consume { isActive }
+            }
+        } else consume { true }
+        if (stopped.get() || !isCurrent()) return null
+        return names.indices.associate { names[it] to checkNotNull(results[it]) }
     }
 
     private fun environment(context: Context, settings: HyperOs4RenderSettings): String {

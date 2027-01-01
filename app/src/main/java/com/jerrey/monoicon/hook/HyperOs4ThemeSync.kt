@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** App-process owner. Job work items survive process death and are acknowledged after commit. */
 internal object HyperOs4ThemeSync {
@@ -42,6 +43,7 @@ internal object HyperOs4ThemeSync {
     const val LARGE = "large-icons"
     const val VALIDATION_RESULT = "validation-result"
     private const val MODULE_SWITCH = "module-switch"
+    private const val CUSTOM_COLORS = "custom-colors"
     private const val RECOVER = "recover"
     private const val ADOPT = "adopt"
     private const val PREFS = "hyperos4-theme-sync"
@@ -98,7 +100,11 @@ internal object HyperOs4ThemeSync {
             val moduleSwitch = key == "enabled"
             if (key != "ui_language" && key != "notification_icons" &&
                 (ConfigManager.xposedService() != null || moduleSwitch && !ConfigManager.isEnabledFromUi())) {
-                enqueue(app, if (moduleSwitch) MODULE_SWITCH else STYLE)
+                enqueue(app, when {
+                    moduleSwitch -> MODULE_SWITCH
+                    key == ConfigManager.KEY_CUSTOM_ICON_COLORS -> CUSTOM_COLORS
+                    else -> STYLE
+                })
             }
         }
         WallpaperSourceRepository.addListener {
@@ -478,7 +484,7 @@ internal object HyperOs4ThemeSync {
                     ADOPT in requests || previousSignature != signature ||
                     mutableStatus.value.report.state != "active"
             }
-            val plan = ThemeRenderPlan(packages, fullScan, forceRefresh)
+            val plan = ThemeRenderPlan(packages, fullScan, forceRefresh, modeSwitch)
             val updateArchive = plan.full || packages.isNotEmpty()
             logd(TAG) {
                 "Plan full=${plan.full} force=$forceRefresh changed=${packages.size} " +
@@ -491,6 +497,11 @@ internal object HyperOs4ThemeSync {
                 if (shouldReconcileIconMode() && !reconcileIconMode()) return false
                 at(ThemeSyncStage.SAVE_SYNC_STATE) { finishIconRefresh(prefs, pendingRefresh) }
                 appliedDark = nightMode(settings.configuration.uiMode)
+                // A user can edit only the inactive pair. Keep the live archive untouched
+                // and prepare that pair even though the current signature is unchanged.
+                if (CUSTOM_COLORS in requests) {
+                    appliedDark?.let { prewarmOtherMode(context, it, previousSignature = null) }
+                }
                 return true
             }
             if (!active()) return interrupted("Job stopped before rendering")
@@ -537,7 +548,7 @@ internal object HyperOs4ThemeSync {
                 }
                 report(context, "active")
                 appliedDark = nightMode(settings.configuration.uiMode)
-                if (plan.full && (forceRefresh || previousSignature != signature)) {
+                if (CUSTOM_COLORS in requests || plan.full && (forceRefresh || previousSignature != signature)) {
                     appliedDark?.let { dark ->
                         prewarmOtherMode(context, dark, previousSignature.takeUnless { forceRefresh })
                     }
@@ -596,13 +607,13 @@ internal fun runWithModeRetry(
     repeat(2) {
         if (!active()) return false
         val initial = readMode()
-        var superseded = false
+        val superseded = AtomicBoolean()
         val done = run {
             val now = readMode()
-            if (now != null && now != initial) superseded = true
-            !superseded
+            if (now != null && now != initial) superseded.set(true)
+            !superseded.get()
         }
-        if (done || !superseded) return done
+        if (done || !superseded.get()) return done
     }
     return false
 }

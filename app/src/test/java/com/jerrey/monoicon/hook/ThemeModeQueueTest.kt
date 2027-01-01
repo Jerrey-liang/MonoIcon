@@ -8,6 +8,39 @@ import org.junit.Test
 class ThemeModeQueueTest {
     private val scheduled = ArrayDeque<Runnable>()
     private val queue = ThemeModeQueue { scheduled.addLast(it) }
+    private val warmups = ThemePrewarmQueue({ queue.waiting }) { scheduled.addLast(it) }
+
+    @Test fun interruptedPrewarmCanResumeOnceAfterAnArchiveNotification() {
+        var attempts = 0
+        warmups.submit { idle ->
+            attempts++
+            assertTrue(idle())
+            warmups.interrupt()
+            assertFalse(idle())
+        }
+        scheduled.removeFirst().run()
+        assertEquals(1, scheduled.size)
+        scheduled.removeFirst().run()
+        assertEquals(2, attempts)
+        assertTrue(scheduled.isEmpty())
+    }
+
+    @Test fun newerPaletteDiscardsAnInterruptedPrewarmAndItsPendingRetry() {
+        val trace = mutableListOf<String>()
+        warmups.submit { trace += "old"; warmups.interrupt() }
+        scheduled.removeFirst().run()
+        warmups.submit { trace += "new" }
+        while (scheduled.isNotEmpty()) scheduled.removeFirst().run()
+        assertEquals(listOf("old", "new"), trace)
+    }
+
+    @Test fun aWaitingModeSwitchHasPriorityOverBothCacheFills() {
+        val trace = mutableListOf<String>()
+        warmups.submit { trace += "cache" }
+        queue.submit { trace += "mode" }
+        while (scheduled.isNotEmpty()) scheduled.removeFirst().run()
+        assertEquals(listOf("mode", "cache"), trace)
+    }
 
     @Test fun incomingModePreemptsScanAndTheOriginalBatchResumesOnce() {
         val trace = mutableListOf<String>()

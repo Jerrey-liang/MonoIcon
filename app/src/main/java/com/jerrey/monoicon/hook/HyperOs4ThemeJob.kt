@@ -20,7 +20,7 @@ class HyperOs4ThemeJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val active = AtomicBoolean(true)
         running = active
-        workRevision.incrementAndGet()
+        warmups.interrupt()
         logd(TAG) { "Job start id=${params.jobId}" }
         executor.execute {
             try {
@@ -73,8 +73,9 @@ class HyperOs4ThemeJob : JobService() {
         private const val MAX_DELIVERIES = 3
         private val executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "MonoIcon-ThemeArchive") }
         private val modes = ThemeModeQueue(executor)
-        private val workRevision = AtomicLong()
-        private val warmupRevision = AtomicLong()
+        private val warmups = ThemePrewarmQueue({ modes.waiting }) { task ->
+            executor.schedule(task, 3, TimeUnit.SECONDS)
+        }
 
         /** Restore archive state off the UI thread, before either delivery path can run. */
         internal fun initialize(app: Context) {
@@ -86,21 +87,18 @@ class HyperOs4ThemeJob : JobService() {
 
         /** Allow archive notifications to settle. Never block a switch behind a speculative scan. */
         internal fun prewarm(task: (stillIdle: () -> Boolean) -> Unit) {
-            val token = warmupRevision.incrementAndGet()
-            executor.schedule({
-                if (token != warmupRevision.get() || modes.waiting) return@schedule
-                val revision = workRevision.get()
+            warmups.submit { stillIdle ->
                 try {
-                    task { revision == workRevision.get() && !modes.waiting }
+                    task(stillIdle)
                 } catch (failure: Exception) {
                     logw(TAG, "Could not pre-render the other display mode", failure)
                 }
-            }, 3, TimeUnit.SECONDS)
+            }
         }
 
         /** Keep bound-service work and JobScheduler deliveries on the same transaction queue. */
         internal fun syncMode(context: Context, finished: () -> Unit) {
-            workRevision.incrementAndGet()
+            warmups.interrupt()
             modes.submit {
                 try {
                     val done = HyperOs4ThemeSync.run(context, listOf(Intent(HyperOs4ModeBridge.MODE))) { true }
@@ -113,6 +111,33 @@ class HyperOs4ThemeJob : JobService() {
                 }
             }
         }
+    }
+}
+
+/** A late archive notification may interrupt a cache fill. Resume once after it settles.
+ * A newer palette always replaces both the original fill and any pending retry. */
+internal class ThemePrewarmQueue(
+    private val urgent: () -> Boolean,
+    private val defer: (Runnable) -> Unit,
+) {
+    private val work = AtomicLong()
+    private val latest = AtomicLong()
+
+    fun interrupt() {
+        work.incrementAndGet()
+    }
+
+    fun submit(task: (stillIdle: () -> Boolean) -> Unit) {
+        val token = latest.incrementAndGet()
+        fun attempt(canRetry: Boolean) {
+            defer(Runnable {
+                val revision = work.get()
+                fun idle() = latest.get() == token && work.get() == revision && !urgent()
+                if (idle()) task(::idle)
+                if (canRetry && latest.get() == token && !idle()) attempt(false)
+            })
+        }
+        attempt(true)
     }
 }
 
