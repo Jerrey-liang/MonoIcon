@@ -59,8 +59,10 @@ internal fun WallpaperColorSourceScreen(
         variant = ConfigManager.getVariantIdFromUi()
     }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var initialTarget by rememberSaveable { mutableStateOf(IconColorSlot.SEED) }
     var session by rememberSaveable { mutableIntStateOf(0) }
-    fun editColors() {
+    fun editColors(target: IconColorSlot = IconColorSlot.SEED) {
+        initialTarget = target
         session++
         editing = true
     }
@@ -155,6 +157,7 @@ internal fun WallpaperColorSourceScreen(
         CustomColorEditor(
             show = editing,
             initial = custom,
+            initialTarget = initialTarget,
             engine = engine,
             variant = variant,
             labels = labels,

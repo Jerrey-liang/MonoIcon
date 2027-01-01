@@ -288,7 +288,10 @@ class IconStylePreferencesComposeTest {
             composeRule.runOnIdle { assertEquals(saved, ConfigManager.customIconColors.value) }
 
             composeRule.onNodeWithTag("edit-custom-colors").performScrollTo().performClick()
-            swatch("dark_foreground").performScrollTo().performClick()
+            swatch("seed").assertIsSelected()
+            composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.onNodeWithTag("preview-custom-dark_foreground").performScrollTo().performClick()
+            swatch("dark_foreground").assertIsSelected().assert(hasText("#666666"))
             composeRule.onNodeWithTag("reset-custom-color").performScrollTo().performClick()
             composeRule.onNodeWithText("Save").performClick()
             composeRule.runOnIdle {

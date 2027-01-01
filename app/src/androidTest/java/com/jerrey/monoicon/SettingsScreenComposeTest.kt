@@ -410,6 +410,7 @@ class SettingsScreenComposeTest {
         composeRule.setContent { MonoIconApp() }
         tab(strings.moduleSettings).performClick()
         assertNavigation(strings, selectedIndex = 3)
+        scrollToSettingsFooter()
 
         // About's shader is intentionally continuous. Waiting for all animation
         // frames to finish would never become idle; advance only navigation time.
@@ -439,6 +440,7 @@ class SettingsScreenComposeTest {
         }
         tab(strings.moduleSettings).performClick()
         assertNavigation(strings, selectedIndex = 3)
+        scrollToSettingsFooter()
         composeRule.mainClock.autoAdvance = false
         openSecondary(strings, about = true)
         assertSecondary(strings, about = true)
@@ -469,16 +471,24 @@ class SettingsScreenComposeTest {
         composeRule.mainClock.autoAdvance = true
     }
 
+    private fun scrollToSettingsFooter() {
+        // Scroll while frames can still advance. On HyperOS 3 the experiment card puts
+        // the last two rows below the floating navigation bar on a phone-sized window.
+        composeRule.onNode(hasTestTag("kernel-page-scroll") and hasAnyAncestor(hasTestTag("main-page-3")))
+            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        composeRule.waitForIdle()
+    }
+
     private fun openSecondary(strings: AppStrings, about: Boolean) {
         if (about) {
-            composeRule.onNodeWithText(strings.about).performScrollTo().performClick()
+            composeRule.onNodeWithText(strings.about).assertIsDisplayed().performClick()
         } else {
             val sendLog = when (strings.uiLanguage) {
                 UiLanguage.CHINESE -> "发送日志"
                 UiLanguage.ENGLISH -> "Send logs"
                 UiLanguage.JAPANESE -> "ログを送信"
             }
-            composeRule.onNodeWithText(sendLog).performScrollTo().performClick()
+            composeRule.onNodeWithText(sendLog).assertIsDisplayed().performClick()
             // With About's infinite shader animation keeping the clock paused,
             // the overlay needs explicit frames before its log entry exists.
             if (!composeRule.mainClock.autoAdvance) composeRule.mainClock.advanceTimeBy(2_000)

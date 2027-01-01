@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,12 +38,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.ui.liquid.LiquidSlider
@@ -53,6 +59,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -72,7 +79,7 @@ internal fun IconColorWheel(
     fun adjust(h: Float, s: Float, v: Float = brightness): Boolean {
         hue = (h + 360f) % 360f
         saturation = s.coerceIn(0f, 1f)
-        brightness = v
+        brightness = v.coerceIn(0f, 1f)
         publish(Color.hsv(hue, saturation, brightness).toArgb())
         return true
     }
@@ -92,9 +99,13 @@ internal fun IconColorWheel(
         CustomAccessibilityAction(labels.moreSaturation) { adjust(hue, saturation + 0.05f) },
         CustomAccessibilityAction(labels.lessSaturation) { adjust(hue, saturation - 0.05f) },
     )
-    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+    // Keep the brightness control visible alongside the wheel on short phones.
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val compact = windowHeight < 740.dp
+    val wheelSize = if (compact) (windowHeight - 516.dp).coerceIn(126.dp, 172.dp) else 172.dp
+    Box(Modifier.fillMaxWidth().padding(vertical = if (compact) 8.dp else 14.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.size(172.dp).testTag("icon-color-wheel")
+            Modifier.size(wheelSize).testTag("icon-color-wheel")
                 .semantics {
                     contentDescription = labels.colorWheel
                     stateDescription = "${hue.roundToInt()}° ${(saturation * 100).roundToInt()}% ${colorHex(current.toArgb())}"
@@ -171,17 +182,23 @@ internal fun IconColorWheel(
         }
     }
     val level = "${(brightness * 100).roundToInt()}%"
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(labels.brightness, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body2)
-        Text(level, style = MiuixTheme.textStyles.body2)
+    if (!compact) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(labels.brightness, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body2)
+            Text(level, style = MiuixTheme.textStyles.body2)
+        }
     }
-    LiquidSlider(
-        value = brightness,
-        onValueChange = { adjust(hue, saturation, it) },
-        onValueChangeFinished = {},
-        valueRange = 0f..1f,
-        modifier = Modifier.fillMaxWidth().testTag("icon-color-brightness"),
-        label = labels.brightness,
-        valueDescription = level,
-    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (compact) Icon(Icons.Rounded.BrightnessMedium, null, Modifier.size(20.dp), tint = colors.onSurface)
+        LiquidSlider(
+            value = brightness,
+            onValueChange = { adjust(hue, saturation, it) },
+            onValueChangeFinished = {},
+            valueRange = 0f..1f,
+            modifier = Modifier.weight(1f).testTag("icon-color-brightness"),
+            label = labels.brightness,
+            valueDescription = level,
+        )
+        if (compact) Text(level, Modifier.widthIn(min = 48.dp), style = MiuixTheme.textStyles.body2, textAlign = TextAlign.End)
+    }
 }

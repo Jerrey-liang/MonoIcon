@@ -22,6 +22,11 @@ internal class WallpaperColorSourceStrings(private val uiLanguage: UiLanguage) {
     val wallpaperPreview = text("壁纸预览", "Wallpaper preview", "壁紙プレビュー")
     val wallpaperPreviewLoading = text("正在加载壁纸预览…", "Loading wallpaper preview…", "壁紙プレビューを読み込んでいます…")
     val editColors = text("编辑配色", "Edit colors", "配色を編集")
+    val customAndroidEngine = text(
+        "自定义取色时，由 Material 2025 生成配色。",
+        "Material 2025 generates the palette from your custom seed.",
+        "カスタムカラーでは、選んだシード色から Material 2025 で配色を生成します。",
+    )
     val seed = text("种子色", "Seed", "シード色")
     val light = text("浅色", "Light", "ライト")
     val dark = text("深色", "Dark", "ダーク")
@@ -51,9 +56,9 @@ internal class WallpaperColorSourceStrings(private val uiLanguage: UiLanguage) {
 
     fun modeSummary(mode: WallpaperColorMode): String = when (mode) {
         WallpaperColorMode.SYSTEM_FIRST -> text(
-            "优先使用系统提供的壁纸颜色。系统未提供时，由 MonoIcon 读取壁纸并计算颜色，需要 Root 权限。",
-            "Use Android’s wallpaper colors when available. Otherwise, MonoIcon reads the wallpaper with root access and calculates its colors.",
-            "利用可能な場合は Android の壁紙の色を使用します。利用できない場合は、MonoIcon が root 権限で壁紙を読み取り、その色を計算します。",
+            "优先使用系统颜色。系统未提供时，通过 Root 从壁纸取色。",
+            "Use Android’s wallpaper colors, with root access as a fallback.",
+            "Android の壁紙の色を優先し、取得できない場合は root 権限で読み取ります。",
         )
         WallpaperColorMode.SYSTEM_ONLY -> text(
             "只使用系统提供的壁纸颜色。",
@@ -61,9 +66,9 @@ internal class WallpaperColorSourceStrings(private val uiLanguage: UiLanguage) {
             "Android が提供する壁紙の色のみを使用します。",
         )
         WallpaperColorMode.ROOT_ONLY -> text(
-            "由 MonoIcon 读取壁纸并计算颜色，需要 Root 权限。",
-            "Use root access to read the wallpaper and calculate its colors in MonoIcon.",
-            "MonoIcon が root 権限で壁紙を読み取り、その色を計算して使用します。",
+            "通过 Root 读取桌面壁纸并计算颜色。",
+            "Read the wallpaper with root access to calculate colors.",
+            "root 権限で壁紙を読み取り、色を計算します。",
         )
         WallpaperColorMode.CUSTOM -> text(
             "从取色盘选择种子色，再分别调整浅色和深色图标。",

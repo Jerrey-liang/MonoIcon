@@ -51,6 +51,7 @@ import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSourceGroup
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.ui.liquid.LiquidSlider
@@ -287,7 +288,8 @@ fun IconStyleScreen(
                 val engineSummary = when (selectedEngine) {
                     IconColorEngineId.MATERIAL_2025 -> strings.colorEngine2025Summary
                     IconColorEngineId.MATERIAL_3 -> strings.colorEngineMaterial3Summary
-                    IconColorEngineId.ANDROID_WALLPAPER -> strings.colorEngineAndroidWallpaperSummary
+                    IconColorEngineId.ANDROID_WALLPAPER -> if (wallpaperColorMode == WallpaperColorMode.CUSTOM)
+                        wallpaperColorStrings.customAndroidEngine else strings.colorEngineAndroidWallpaperSummary
                 }
                 LiquidDropdownPreference(
                     title = strings.colorEngine,

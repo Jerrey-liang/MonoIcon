@@ -3,6 +3,7 @@ package com.jerrey.monoicon.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +56,7 @@ private val DraftSaver = Saver<CustomIconColors, String>(
     restore = { CustomIconColors.decode(it) },
 )
 
-private enum class Swatch {
+internal enum class IconColorSlot {
     SEED, LIGHT_FOREGROUND, LIGHT_BACKGROUND, DARK_FOREGROUND, DARK_BACKGROUND;
 
     fun get(colors: CustomIconColors): Int? = when (this) {
@@ -81,7 +82,7 @@ internal fun CustomColorPreview(
     engine: IconColorEngineId,
     variant: String,
     labels: WallpaperColorSourceStrings,
-    onEdit: () -> Unit,
+    onEdit: (IconColorSlot) -> Unit,
 ) {
     Card(Modifier.padding(horizontal = PageSpacing.gutter, vertical = 12.dp)) {
         LiquidArrowPreference(
@@ -92,10 +93,10 @@ internal fun CustomColorPreview(
                 Box(Modifier.padding(end = 12.dp).size(24.dp).background(Color(colors.seed), CircleShape)
                     .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape))
             },
-            onClick = onEdit,
+            onClick = { onEdit(IconColorSlot.SEED) },
         )
         PaletteGrid(rememberPreviewColors(colors, engine, variant), labels,
-            Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp))
+            Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp), select = onEdit)
     }
 }
 
@@ -103,6 +104,7 @@ internal fun CustomColorPreview(
 internal fun CustomColorEditor(
     show: Boolean,
     initial: CustomIconColors,
+    initialTarget: IconColorSlot,
     engine: IconColorEngineId,
     variant: String,
     labels: WallpaperColorSourceStrings,
@@ -110,7 +112,7 @@ internal fun CustomColorEditor(
     onSave: (CustomIconColors) -> Unit,
 ) {
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(initial) }
-    var target by rememberSaveable { mutableStateOf(Swatch.SEED) }
+    var target by rememberSaveable { mutableStateOf(initialTarget) }
     var reset by remember { mutableIntStateOf(0) }
     val strings = LocalStrings.current
     val engineName = when (engine) {
@@ -133,7 +135,7 @@ internal fun CustomColorEditor(
     ) {
         val preview = rememberPreviewColors(draft, engine, variant)
         PaletteGrid(preview, labels, target = target, select = { target = it })
-        if (target == Swatch.SEED) {
+        if (target == IconColorSlot.SEED) {
             Text(labels.seedHint, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -182,20 +184,20 @@ private fun PaletteGrid(
     colors: CustomIconColors,
     labels: WallpaperColorSourceStrings,
     modifier: Modifier = Modifier,
-    target: Swatch? = null,
-    select: (Swatch) -> Unit = {},
+    target: IconColorSlot? = null,
+    select: (IconColorSlot) -> Unit,
 ) {
-    fun color(swatch: Swatch) = requireNotNull(swatch.get(colors))
+    fun color(swatch: IconColorSlot) = requireNotNull(swatch.get(colors))
     Column(modifier.then(if (target != null) Modifier.selectableGroup() else Modifier),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (target != null) {
-            ColorSwatch(Swatch.SEED, labels.seed, colors.seed, target, select)
+            ColorSwatch(IconColorSlot.SEED, labels.seed, colors.seed, target, select)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (dark in listOf(false, true)) {
                 val title = if (dark) labels.dark else labels.light
-                val foreground = if (dark) Swatch.DARK_FOREGROUND else Swatch.LIGHT_FOREGROUND
-                val background = if (dark) Swatch.DARK_BACKGROUND else Swatch.LIGHT_BACKGROUND
+                val foreground = if (dark) IconColorSlot.DARK_FOREGROUND else IconColorSlot.LIGHT_FOREGROUND
+                val background = if (dark) IconColorSlot.DARK_BACKGROUND else IconColorSlot.LIGHT_BACKGROUND
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -214,21 +216,28 @@ private fun PaletteGrid(
 
 @Composable
 private fun ColorSwatch(
-    slot: Swatch,
+    slot: IconColorSlot,
     label: String,
     color: Int,
-    target: Swatch?,
-    select: (Swatch) -> Unit,
+    target: IconColorSlot?,
+    select: (IconColorSlot) -> Unit,
     scheme: String = "",
 ) {
     val colors = MiuixTheme.colorScheme
     val selected = target == slot
     val shape = RoundedCornerShape(18.dp)
-    val modifier = if (target == null) Modifier else {
-        val interaction = remember { MutableInteractionSource() }
-        val focused by interaction.collectIsFocusedAsState()
-        Modifier.heightIn(min = 48.dp)
-            .selectable(selected, interactionSource = interaction, role = Role.RadioButton, onClick = { select(slot) })
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val action = if (target == null) {
+        Modifier.clickable(interactionSource = interaction, role = Role.Button) { select(slot) }
+    } else {
+        Modifier.selectable(selected, interactionSource = interaction, role = Role.RadioButton) { select(slot) }
+    }
+    val tag = if (target == null) "preview-custom" else "custom"
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("$tag-${slot.name.lowercase()}")
+            .semantics(mergeDescendants = true) { contentDescription = "$scheme $label ${colorHex(color)}".trim() }
+            .then(action)
             .elasticPress(interaction, enabled = true)
             .background(if (selected) colors.primary.copy(alpha = 0.12f) else colors.onSurface.copy(alpha = 0.06f), shape)
             .then(when {
@@ -236,11 +245,7 @@ private fun ColorSwatch(
                 selected -> Modifier.border(2.dp, colors.primary, shape)
                 else -> Modifier
             })
-    }
-    Box(
-        Modifier.fillMaxWidth().testTag("custom-${slot.name.lowercase()}")
-            .semantics(mergeDescendants = true) { contentDescription = "$scheme $label ${colorHex(color)}".trim() }
-            .then(modifier).padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {

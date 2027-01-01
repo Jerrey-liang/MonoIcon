@@ -98,6 +98,7 @@ fun ModuleSettingsScreen(
                 },
             )
         }
+        if (HyperOs4Environment.isVersion3()) DrawerExperimentSettings()
         Card(modifier = Modifier.padding(vertical = 12.dp).fillMaxWidth()) {
             LiquidSwitchPreference(
                 title = settingsText("verbose_logging"),
@@ -118,7 +119,6 @@ fun ModuleSettingsScreen(
                 onClick = onOpenAbout,
             )
         }
-        if (HyperOs4Environment.isVersion3()) DrawerExperimentSettings()
     }
     SendLogDialog(
         show = showSendLogDialog,
@@ -131,7 +131,7 @@ fun ModuleSettingsScreen(
 private fun DrawerExperimentSettings() {
     val service by ConfigManager.serviceState.collectAsStateWithLifecycle()
     var experiments by remember(service) { mutableStateOf(ConfigManager.drawerExperimentsFromUi()) }
-    Card(modifier = Modifier.padding(bottom = 12.dp).fillMaxWidth().testTag("drawer-experiments")) {
+    Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth().testTag("drawer-experiments")) {
         BasicComponent(
             title = settingsText("experiments"),
             summary = settingsText("experiments_summary"),
