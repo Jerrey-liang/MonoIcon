@@ -23,8 +23,22 @@ import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.mask.PerfectIcons
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import java.util.WeakHashMap
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** A first fallback palette is drawable, but the pending seed read can still clear the cache. */
+internal class LauncherPrewarmStart {
+    private val ready = CompletableFuture<Unit>()
+
+    fun afterReady(start: () -> Unit) { ready.thenRun(start) }
+
+    fun palettePublished(pendingColors: CompletionStage<*>?) {
+        if (pendingColors == null) ready.complete(Unit)
+        else pendingColors.thenRun { ready.complete(Unit) }
+    }
+}
 
 /** Launcher-only draw-time snapshot. The original engine still computes every color. */
 object LauncherPaletteSnapshot {
@@ -52,6 +66,7 @@ object LauncherPaletteSnapshot {
     private var engineInitialized = false
     private var systemListenersRegistered = false
     private var observedPrefs: SharedPreferences? = null
+    internal val prewarmStart = if (ConfigManager.launcherExperiments.prewarm) LauncherPrewarmStart() else null
 
     /** Null until this process explicitly initializes the Launcher bridge. */
     fun currentOrNull(): IconThemeColors? = palette
@@ -125,6 +140,7 @@ object LauncherPaletteSnapshot {
                 if (previous == null || previous.foreground != updated.foreground || previous.background != updated.background) {
                     invalidateObservedDrawables()
                 }
+                if (previous == null) prewarmStart?.palettePublished(WallpaperSourceRepository.pendingColorRead())
             } catch (failure: Throwable) {
                 // A transient read failure keeps the previous result, or the original
                 // drawable fallback if no read has succeeded yet.

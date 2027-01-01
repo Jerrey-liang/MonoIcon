@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jerrey.monoicon.cache.CacheManager
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.config.DrawerExperiments
 import com.jerrey.monoicon.config.AppIconOverrides
 import com.jerrey.monoicon.config.AppIconOverridesCodec
 import com.jerrey.monoicon.config.ArtworkCutoutTarget
@@ -74,6 +75,23 @@ class ConfigManagerUiBridgeInstrumentedTest {
         configListeners().addAll(savedListeners)
         local.edit().clear().commit()
         remote.edit().clear().commit()
+    }
+
+    @Test
+    fun drawerExperimentsReconcileIndependentlyWithoutTriggeringThemeSync() {
+        val changes = mutableListOf<String?>()
+        listen { changes += it }
+        assertEquals(DrawerExperiments(), ConfigManager.drawerExperimentsFromUi())
+        ConfigManager.setDrawerPrewarm(true)
+        remote.edit().putBoolean(DrawerExperiments.SUGGESTIONS, true).commit()
+        bindRemote()
+        assertEquals(DrawerExperiments(true, true), ConfigManager.drawerExperimentsFromUi())
+        assertTrue(remote.getBoolean(DrawerExperiments.PREWARM, false))
+        assertTrue(local.getBoolean(DrawerExperiments.SUGGESTIONS, false))
+        ConfigManager.setDrawerSuggestions(false)
+        assertEquals(DrawerExperiments(prewarm = true), ConfigManager.drawerExperimentsFromUi())
+        assertFalse(remote.getBoolean(DrawerExperiments.SUGGESTIONS, true))
+        assertTrue(changes.isEmpty())
     }
 
     @Test

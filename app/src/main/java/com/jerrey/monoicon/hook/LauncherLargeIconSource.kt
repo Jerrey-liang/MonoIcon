@@ -24,6 +24,7 @@ internal object LauncherLargeIconSource {
         context: Context,
         request: LauncherIconRequest,
         providerInfo: LauncherActivityInfo? = null,
+        publishToComponentCache: Boolean = true,
         onCaptured: (LauncherActivityInfo, Drawable) -> Unit = { _, _ -> },
     ): Drawable? = try {
         val source = LauncherIconRenderer.capture(request) load@{
@@ -46,7 +47,9 @@ internal object LauncherLargeIconSource {
             onCaptured(info, isolated)
             isolated
         }
-        if (source != null) IconDrawableCache.put(request.identity, source)
+        // Background prewarming spans multiple profiles. Only publish a component-only
+        // fallback when the launcher actually requests that app for display.
+        if (source != null && publishToComponentCache) IconDrawableCache.put(request.identity, source)
         source
     } catch (_: Throwable) {
         // A missing/locked profile never falls back to the owner's app icon.

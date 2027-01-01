@@ -105,7 +105,7 @@ class IconThemeHook : XposedModule() {
         ) return
 
         HookDiagnostics.start(this, pkg, runtimeProcessName)
-        ConfigManager.initForHooks(this)
+        ConfigManager.initForHooks(this, hyperOs3Launcher = pkg == "com.miui.home" && HyperOs4Environment.isVersion3())
         if (pkg == "com.miui.home" && ConfigManager.isEnabled() &&
             !com.jerrey.monoicon.safety.LauncherSafetyNative.begin()) {
             ConfigManager.disableForHooks()
@@ -251,13 +251,15 @@ class IconThemeHook : XposedModule() {
      * registration piggybacks on the first view-based hook invocation.
      */
     private fun ensurePackageChangeReceiver(view: Any?) {
-        if (packageReceiverRegistered) return
+        // IconProvider can register the receiver before a view's configuration is available.
+        if (packageReceiverRegistered && !DrawerIconHooks.prewarmPending()) return
         val context = try {
             (view as? android.view.View)?.context
         } catch (_: Throwable) {
             null
         } ?: return
         initializeLauncherResources(context)
+        if (packageReceiverRegistered && DrawerIconHooks.prewarmPending()) DrawerIconHooks.startPrewarm(context)
     }
 
     private fun initializeLauncherResources(context: Context) {

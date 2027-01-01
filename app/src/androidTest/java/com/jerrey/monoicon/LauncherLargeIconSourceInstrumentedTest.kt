@@ -51,6 +51,17 @@ class LauncherLargeIconSourceInstrumentedTest {
     }
 
     @Test
+    fun prewarmDoesNotReplaceComponentOnlyFallbackUntilDisplayBind() {
+        val request = request()
+        val previous = ColorDrawable(Color.MAGENTA)
+        IconDrawableCache.put(request.identity, previous)
+        val captured = requireNotNull(LauncherLargeIconSource.capture(context, request, publishToComponentCache = false))
+        assertSame(previous, IconDrawableCache.get(request.identity))
+        assertSame(captured, LauncherLargeIconSource.capture(context, request))
+        assertSame(captured, IconDrawableCache.get(request.identity))
+    }
+
+    @Test
     fun coldLargeIconCapturesNativeApkLayersAndRepublishesAfterLruEviction() {
         val request = request()
         var captures = 0

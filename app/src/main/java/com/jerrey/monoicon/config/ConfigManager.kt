@@ -86,6 +86,7 @@ object ConfigManager {
     private val uiKeys = setOf(
         KEY_ENABLED, KEY_SAFETY_BLOCKED, KEY_THEME_ID, KEY_VARIANT_ID,
         KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE, KEY_VERBOSE_LOGGING,
+        DrawerExperiments.PREWARM, DrawerExperiments.SUGGESTIONS,
         KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE, KEY_CUSTOM_ICON_COLORS,
         KEY_ICON_ROUNDNESS, KEY_ICON_SIZE, KEY_GENERATED_ICON_BORDER,
         KEY_MAINLAND_ICON_SOURCE_CHAIN, KEY_GAME_ICON_SOURCE_CHAIN,
@@ -133,6 +134,8 @@ object ConfigManager {
     }
 
     private fun notifyConfigChanged(key: String?) {
+        // These two options are applied on launcher restart, without regenerating any theme.
+        if (key == DrawerExperiments.PREWARM || key == DrawerExperiments.SUGGESTIONS) return
         if (key == null || key == KEY_VERBOSE_LOGGING) {
             LogcatLogger.setDebugEnabled(readUiBoolean(KEY_VERBOSE_LOGGING, true))
             logi(TAG, "Detailed logging enabled=${LogcatLogger.isDebugEnabled}")
@@ -443,6 +446,16 @@ object ConfigManager {
 
     fun setVerboseLogging(enabled: Boolean) = writeUiPreference(KEY_VERBOSE_LOGGING, enabled)
 
+    internal fun drawerExperimentsFromUi() = DrawerExperiments.load(true) { readUiBoolean(it, false) }
+
+    internal fun setDrawerPrewarm(enabled: Boolean) = writeUiPreference(DrawerExperiments.PREWARM, enabled)
+
+    internal fun setDrawerSuggestions(enabled: Boolean) = writeUiPreference(DrawerExperiments.SUGGESTIONS, enabled)
+
+    @Volatile
+    internal var launcherExperiments = DrawerExperiments()
+        private set
+
     /** Reads the toggle (UI side; falls back to shared prefs). */
     fun isEnabledFromUi(): Boolean = !isSafetyBlockedFromUi() && readUiBoolean(KEY_ENABLED, true)
 
@@ -499,10 +512,14 @@ object ConfigManager {
      * Binds the framework's read-only remote preferences (call from
      * PackageLoadedParam handling, before installing hooks).
      */
-    fun initForHooks(api: XposedInterface) {
+    fun initForHooks(api: XposedInterface, hyperOs3Launcher: Boolean = false) {
         try {
             remotePrefsProvider = { getRemotePrefs(api) }
-            cachedEnabled.set(readRemote())
+            val startupPreferences = getRemotePrefs(api)
+            launcherExperiments = DrawerExperiments.load(hyperOs3Launcher) { key ->
+                startupPreferences?.getBoolean(key, false) == true
+            }
+            cachedEnabled.set(readRemote(startupPreferences))
             val now = SystemClock.elapsedRealtime()
             lastRefreshMs.set(now)
             readRemoteIconSourceSettings()?.let { cachedIconSourceSettings = it }
@@ -559,8 +576,8 @@ object ConfigManager {
         null
     }
 
-    private fun readRemote(): Boolean = try {
-        remotePrefsProvider?.invoke()?.let {
+    private fun readRemote(startupPreferences: SharedPreferences? = null): Boolean = try {
+        (startupPreferences ?: remotePrefsProvider?.invoke())?.let {
             LogcatLogger.setDebugEnabled(it.getBoolean(KEY_VERBOSE_LOGGING, true))
             !it.getBoolean(KEY_SAFETY_BLOCKED, false) && it.getBoolean(KEY_ENABLED, true)
         } ?: cachedEnabled.get()

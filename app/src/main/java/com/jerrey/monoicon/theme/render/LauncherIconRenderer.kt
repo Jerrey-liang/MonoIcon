@@ -3,6 +3,7 @@ package com.jerrey.monoicon.theme.render
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import com.jerrey.monoicon.cache.BoundedSingleFlightCache
+import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.theme.IconContext
 import com.jerrey.monoicon.theme.ThemeManager
 import com.jerrey.monoicon.theme.mask.MaskStrategy
@@ -27,9 +28,6 @@ import com.jerrey.monoicon.theme.mask.MaskStrategy
  * this object never decides on its own that an entry is stale.
  */
 object LauncherIconRenderer {
-
-    /** Fraction of the heap the generated icons may occupy (mirrors MonochromeCache). */
-    private const val MAX_WEIGHT_DIVISOR = 16
 
     /** Bounds for both tiers: a launcher shows far fewer icons than this at once. */
     private const val MAX_ENTRIES = 512
@@ -62,7 +60,7 @@ object LauncherIconRenderer {
      */
     private val results = BoundedSingleFlightCache<Key, ThemedIconBuilder.Recipe>(
         maxEntries = MAX_ENTRIES,
-        maxWeight = Runtime.getRuntime().maxMemory() / MAX_WEIGHT_DIVISOR,
+        maxWeight = ConfigManager.launcherExperiments.cacheBudget(Runtime.getRuntime().maxMemory()),
         weigher = { recipe -> maskBytes(recipe.mask) },
     )
 
@@ -77,17 +75,19 @@ object LauncherIconRenderer {
      * Called after the hook has refreshed preferences and captured this exact
      * profile/configuration. Never substitute a component-only cached drawable.
      */
-    internal fun buildCaptured(request: LauncherIconRequest, source: Drawable): ThemedIconBuilder.Result? {
-        val recipe = results.getOrCreate(keyOf(request, source)) {
+    internal fun buildCaptured(request: LauncherIconRequest, source: Drawable): ThemedIconBuilder.Result? =
+        capturedRecipe(request, source)?.let { ThemedIconBuilder.drawable(it) }
+
+    /** Prewarming and view binding share this path. Only a view needs a fresh drawable. */
+    internal fun capturedRecipe(request: LauncherIconRequest, source: Drawable): ThemedIconBuilder.Recipe? =
+        results.getOrCreate(keyOf(request, source)) {
             val icon = ThemeManager.currentTheme.generateIcon(source, request.identity, IconContext.CAPTURED_DESKTOP)
             val mask = icon.mask ?: return@getOrCreate null
             // Only Lawnicons returns a shared asset. All other captured masks
             // were just rasterized for this request, so transfer ownership.
             if (icon.source == MaskStrategy.SOURCE_LAWNICONS) ThemedIconBuilder.recipe(icon, request.identity)
             else ThemedIconBuilder.Recipe(mask, icon.color, icon.plate, icon.source, icon.tonal, request.identity)
-        } ?: return null
-        return ThemedIconBuilder.drawable(recipe)
-    }
+        }
 
     /**
      * Runs [capture] at most once for [request] while a capture is in flight.

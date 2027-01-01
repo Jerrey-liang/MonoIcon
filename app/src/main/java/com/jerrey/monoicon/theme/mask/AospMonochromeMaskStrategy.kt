@@ -67,7 +67,7 @@ class AospMonochromeMaskStrategy(
         }
         val preferred = rawCached ?: d
         val size = apkRenderSize ?: preferred?.let {
-            runCatching { aospTargetSize(it, d ?: it) }.getOrNull()
+            runCatching { ConfigManager.launcherExperiments.maskSize(aospTargetSize(it, d ?: it)) }.getOrNull()
         } ?: 192
         // An explicit choice temporarily takes precedence over authored masks. Preserve the
         // user's whole chain for automatic mode and for missing or unusable artwork.
@@ -206,7 +206,10 @@ class AospMonochromeMaskStrategy(
         if (aosp != null) return aosp
         val bounds = Rect(display.bounds)
         val render = try {
-            DrawableConverter.renderToBitmap(display, apkRenderSize)
+            val fallbackSize = apkRenderSize ?: if (ConfigManager.launcherExperiments.prewarm) {
+                ConfigManager.launcherExperiments.maskSize(maxOf(display.intrinsicWidth, display.intrinsicHeight, 1))
+            } else null
+            DrawableConverter.renderToBitmap(display, fallbackSize)
         } finally {
             display.bounds = bounds
         } ?: return null
