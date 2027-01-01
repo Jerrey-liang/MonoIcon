@@ -56,10 +56,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.MonoIconApp
 import com.jerrey.monoicon.ui.UiLanguage
+import com.jerrey.monoicon.ui.screens.LocalWallpaperPreview
 import com.jerrey.monoicon.ui.screens.WallpaperColorSourceStrings
 import com.jerrey.monoicon.ui.stringsFor
 import com.jerrey.monoicon.ui.systemPrefersChinese
@@ -131,6 +133,54 @@ class SettingsScreenComposeTest {
         centers.zipWithNext().forEach { (left, right) ->
             assertTrue("Home, style, diagnostics and module settings must appear in order", left < right)
         }
+    }
+
+    @Test
+    fun homeDefersOtherControlsAndOnlyPreviewPagesRequestWallpaperImages() {
+        val strings = currentStrings()
+        val requests = mutableListOf<Boolean>()
+        val preview: (Boolean) -> Unit = { requests.add(it) }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWallpaperPreview provides preview) { MonoIconApp() }
+        }
+        assertNavigation(strings, selectedIndex = 0)
+        listOf("icon-style-preview", "default-icon-source-priority", "configuration-environment", "hide-launcher-icon")
+            .forEach { composeRule.onNodeWithTag(it).assertDoesNotExist() }
+        composeRule.runOnIdle { assertTrue(requests.isEmpty()) }
+
+        tab(strings.iconStyle).performClick()
+        assertNavigation(strings, selectedIndex = 1)
+        composeRule.onNodeWithTag("icon-style-preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("configuration-environment").assertDoesNotExist()
+        composeRule.onNodeWithTag("hide-launcher-icon").assertDoesNotExist()
+        composeRule.revealStyleRow("open-icon-roundness").performClick()
+        composeRule.onNodeWithTag("icon-roundness-page").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(strings.back).performClick()
+        assertNavigation(strings, selectedIndex = 1)
+        composeRule.runOnIdle { assertEquals(listOf(true), requests) }
+
+        tab(strings.overview).performClick()
+        assertNavigation(strings, selectedIndex = 0)
+        composeRule.runOnIdle { assertEquals(listOf(true, false), requests) }
+        tab(strings.iconStyle).performClick()
+        assertNavigation(strings, selectedIndex = 1)
+        composeRule.onNodeWithTag("icon-style-preview").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(listOf(true, false, true), requests) }
+    }
+
+    @Test
+    fun jumpingToSettingsDoesNotRequestStylePreviewsOnTheWay() {
+        val strings = currentStrings()
+        val requests = mutableListOf<Boolean>()
+        val preview: (Boolean) -> Unit = { requests.add(it) }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWallpaperPreview provides preview) { MonoIconApp() }
+        }
+        tab(strings.moduleSettings).performClick()
+        assertNavigation(strings, selectedIndex = 3)
+        composeRule.onNodeWithTag("hide-launcher-icon").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("icon-style-preview").assertDoesNotExist()
+        composeRule.runOnIdle { assertTrue(requests.isEmpty()) }
     }
 
     @Test
@@ -247,6 +297,23 @@ class SettingsScreenComposeTest {
         tab(strings.overview).performClick()
         assertNavigation(strings, selectedIndex = 0)
         composeRule.onNodeWithText(strings.masterSwitch).assertIsDisplayed()
+    }
+
+    @Test
+    fun drawerExperimentsOnlyAppearOnHyperOs3() {
+        val strings = currentStrings()
+        composeRule.setContent { MonoIconApp() }
+        tab(strings.moduleSettings).performClick()
+        assertNavigation(strings, selectedIndex = 3)
+        val card = composeRule.onNodeWithTag("drawer-experiments")
+        if (HyperOs4Environment.isVersion3()) {
+            for (tag in listOf("drawer-prewarm", "drawer-suggestions")) {
+                composeRule.onNode(hasTestTag(tag) and isToggleable())
+                    .performScrollTo().assertIsDisplayed().assertHasClickAction()
+            }
+        } else {
+            card.assertDoesNotExist()
+        }
     }
 
     @Test

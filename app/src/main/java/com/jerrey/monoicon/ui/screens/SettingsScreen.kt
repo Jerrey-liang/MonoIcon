@@ -28,7 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.AppStrings
 import com.jerrey.monoicon.ui.LocalStrings
@@ -106,6 +108,28 @@ private enum class AppRoute : NavKey {
 }
 private data class AppIconRoute(val app: LawniconsApp) : NavKey
 
+/** Only the settings activity owns a live wallpaper surface. Previews in tests can supply a fake. */
+internal val LocalWallpaperPreview = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
+
+@Composable
+private fun WallpaperPreviewLifecycle(route: NavKey, mainState: MainPagerState) {
+    val setActive = LocalWallpaperPreview.current ?: return
+    val needsPreview = when (route) {
+        AppRoute.MAIN -> mainState.pager.settledPage == MainTab.ICON_STYLE.ordinal ||
+            mainState.selectedPage == MainTab.ICON_STYLE.ordinal
+        AppRoute.ICON_ROUNDNESS, AppRoute.ICON_SIZE, AppRoute.ICON_BORDER, AppRoute.ARTWORK_ROUNDNESS,
+        is AppIconRoute -> true
+        AppRoute.WALLPAPER_COLOR_SOURCE -> ConfigManager.wallpaperColorMode.collectAsState().value != WallpaperColorMode.CUSTOM
+        else -> false
+    }
+    if (needsPreview) {
+        LifecycleStartEffect(setActive) {
+            setActive(true)
+            onStopOrDispose { setActive(false) }
+        }
+    }
+}
+
 // Encode app metadata as separate fields so names containing separators and
 // non-ASCII text survive process recreation without re-querying the entire list.
 private val RouteSaver = listSaver<NavBackStack, String>(
@@ -145,6 +169,10 @@ fun SettingsScreen(
     val strings = stringsFor(language, systemPrefersChinese(context), systemPrefersJapanese(context))
     val settings by UiPreferences.state.collectAsState()
     val routes = rememberSaveable(saver = RouteSaver) { navBackStackOf(AppRoute.MAIN) }
+    val pager = rememberPagerState(pageCount = { MainTab.entries.size })
+    val scope = rememberCoroutineScope()
+    val mainState = remember(pager, scope) { MainPagerState(pager, scope) }
+    WallpaperPreviewLifecycle(routes.last(), mainState)
     fun open(route: AppRoute) { if (route !in routes) routes.add(route) }
     fun back() { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
     LaunchedEffect(canCustomizeAppIcons) {
@@ -167,7 +195,7 @@ fun SettingsScreen(
                 entry<AppRoute>(swipeDismiss = dismiss) { route ->
                     when (route) {
                         AppRoute.MAIN -> MainPages(
-                            variant, onVariantChange, language, {
+                            mainState, variant, onVariantChange, language, {
                                 language = it
                                 activity?.recreate()
                             },
@@ -219,11 +247,13 @@ private class MainPagerState(val pager: PagerState, private val scope: Coroutine
     var selectedPage by mutableIntStateOf(pager.currentPage)
         private set
     private var navigating by mutableStateOf(false)
+    private var navigationStart = pager.currentPage
     private var job: Job? = null
 
     fun select(index: Int) {
         if (index == selectedPage) return
         job?.cancel()
+        navigationStart = pager.currentPage
         selectedPage = index
         navigating = true
         job = scope.launch {
@@ -240,10 +270,22 @@ private class MainPagerState(val pager: PagerState, private val scope: Coroutine
     }
 
     fun syncPage() { if (!navigating) selectedPage = pager.currentPage }
+
+    fun shouldLoad(index: Int): Boolean {
+        if (index == selectedPage || index == pager.settledPage) return true
+        if (!pager.isScrollInProgress) return index == pager.currentPage
+        // A spring may overshoot its destination. Do not initialize the next tab on that bounce.
+        // For a long jump, compose intermediate pages only when they actually enter the viewport.
+        if (navigating) {
+            if (index !in minOf(navigationStart, selectedPage)..maxOf(navigationStart, selectedPage)) return false
+        } else if (index == pager.targetPage) return true
+        return kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction) < 1f
+    }
 }
 
 @Composable
 private fun MainPages(
+    mainState: MainPagerState,
     variant: String,
     onVariantChange: (String) -> Unit,
     language: AppLanguage,
@@ -261,9 +303,7 @@ private fun MainPages(
     val strings = LocalStrings.current
     val settings by UiPreferences.state.collectAsState()
     val badges = rememberNavigationBadges()
-    val pager = rememberPagerState(pageCount = { MainTab.entries.size })
-    val scope = rememberCoroutineScope()
-    val mainState = remember(pager, scope) { MainPagerState(pager, scope) }
+    val pager = mainState.pager
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = rememberLayerBackdrop { drawRect(surface); drawContent() }
     val items = remember(strings) {
@@ -306,6 +346,22 @@ private fun MainPages(
             ) { index ->
                 val tab = MainTab.entries[index]
                 val active = isActive && index == pager.settledPage
+                val page = Modifier.fillMaxSize().testTag("main-page-$index").then(
+                    if (active) Modifier else Modifier.semantics { hideFromAccessibility() },
+                )
+                // Preserve page dimensions for gestures and navigation. Inflate expensive controls
+                // on first entry and keep each visited page's scroll position and draft state.
+                var loaded by rememberSaveable(index) { mutableStateOf(false) }
+                if (!loaded) {
+                    val entering by remember(mainState, index) {
+                        derivedStateOf { mainState.shouldLoad(index) }
+                    }
+                    if (!entering) {
+                        Box(page)
+                        return@HorizontalPager
+                    }
+                    SideEffect { loaded = true }
+                }
                 var cutoutDraft by remember { mutableStateOf<Int?>(null) }
                 KernelPage(
                     title = if (tab == MainTab.HOME) "MonoIcon" else tab.label(strings),
@@ -313,19 +369,15 @@ private fun MainPages(
                     bottomPadding = padding.calculateBottomPadding(),
                     pinnedContent = if (tab == MainTab.ICON_STYLE) {
                         {
-                            // Pager keeps all tabs composed. Wait for navigation before querying
-                            // launcher activities and generating masks, then retain the warm preview.
-                            var started by remember { mutableStateOf(false) }
-                            if (started || index == mainState.selectedPage ||
-                                kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction) < 1f) {
+                            // Passing the style tab on the way to settings must not enumerate apps.
+                            var started by rememberSaveable { mutableStateOf(false) }
+                            if (started || active || index == mainState.selectedPage) {
                                 if (!started) SideEffect { started = true }
                                 GlobalIconStylePreview(variant, cutoutDraft)
                             }
                         }
                     } else null,
-                    modifier = Modifier.testTag("main-page-$index").then(
-                        if (active) Modifier else Modifier.semantics { hideFromAccessibility() },
-                    ),
+                    modifier = page,
                 ) {
                     when (tab) {
                         MainTab.HOME -> OverviewScreen(onOpenLogs = onOpenLogs, onOpenAbout = onOpenAbout, isActive = active)

@@ -34,19 +34,20 @@ object UiPreferences {
     private val mutableState = MutableStateFlow(UiSettings())
     val state: StateFlow<UiSettings> = mutableState.asStateFlow()
 
+    internal fun localPreferences(context: Context) =
+        context.applicationContext.getSharedPreferences("manager_ui", Context.MODE_PRIVATE)
+
     @Synchronized
     fun init(context: Context) {
         if (preferences != null) return
-        val prefs = context.applicationContext.getSharedPreferences("manager_ui", Context.MODE_PRIVATE)
+        val prefs = localPreferences(context)
         preferences = prefs
-        prefs.edit()
-            .remove("check_update")
-            .remove("monet")
-            .remove("blur")
-            .remove("floating_bar")
-            .remove("glass_bar")
-            .remove("pager_gesture")
-            .apply()
+        val obsolete = listOf("check_update", "monet", "blur", "floating_bar", "glass_bar", "pager_gesture")
+        if (obsolete.any(prefs::contains)) {
+            val editor = prefs.edit()
+            obsolete.forEach { editor.remove(it) }
+            editor.apply()
+        }
         mutableState.value = UiSettings(
             themeMode = prefs.getInt("theme_mode", 0).coerceIn(0, 2),
             keyColor = prefs.getInt("key_color", 0),

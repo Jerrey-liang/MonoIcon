@@ -7,10 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
 import com.jerrey.monoicon.hook.HyperOs4ThemeSync
 import com.jerrey.monoicon.hook.HyperOs4Environment
 import com.jerrey.monoicon.config.ConfigManager
@@ -18,8 +20,11 @@ import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.ui.MonoIconApp
+import com.jerrey.monoicon.ui.screens.LocalWallpaperPreview
 import com.jerrey.monoicon.ui.settings.InstalledAppsPermission
 import com.jerrey.monoicon.ui.wrapLocale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Single-activity entry point for the MonoIcon configuration UI.
@@ -33,6 +38,7 @@ import com.jerrey.monoicon.ui.wrapLocale
  */
 class ModuleSettingsActivity : ComponentActivity() {
     private val wallpaperPreviewOwner = Any()
+    private var firstResume = true
     private var installedAppsGranted by mutableStateOf(false)
     private val installedAppsRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         installedAppsGranted = InstalledAppsPermission.isGranted(this)
@@ -62,25 +68,37 @@ class ModuleSettingsActivity : ComponentActivity() {
         // Request the wallpaper surface behind the settings window so live wallpapers stay capturable.
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         enableEdgeToEdge()
+        // The first composition may restore a permission-protected app detail page.
         installedAppsGranted = InstalledAppsPermission.isGranted(this)
+        val preview: (Boolean) -> Unit = { active ->
+            WallpaperSourceRepository.setPreviewActive(wallpaperPreviewOwner, active)
+        }
         setContent {
-            MonoIconApp(
-                canCustomizeAppIcons = installedAppsGranted,
-                onRequestInstalledAppsPermission = ::requestInstalledAppsPermission,
-            )
+            CompositionLocalProvider(LocalWallpaperPreview provides preview) {
+                MonoIconApp(
+                    canCustomizeAppIcons = installedAppsGranted,
+                    onRequestInstalledAppsPermission = ::requestInstalledAppsPermission,
+                )
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        installedAppsGranted = InstalledAppsPermission.isGranted(this)
-        WallpaperSourceRepository.setPreviewActive(wallpaperPreviewOwner, active = true)
-        if (HyperOs4Environment.isSupported(this) &&
-            (ConfigManager.xposedService() != null || !ConfigManager.isEnabledFromUi())) {
-            HyperOs4ThemeSync.enqueue(this, if (HyperOs4ThemeSync.needsReconcile(this))
-                HyperOs4ThemeSync.SCAN else HyperOs4ThemeSync.LARGE)
+        val app = applicationContext
+        val returning = !firstResume
+        firstResume = false
+        if (returning) installedAppsGranted = InstalledAppsPermission.isGranted(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            // Reuse the application's initial color request. Recheck on return from system settings.
+            WallpaperSourceRepository.refreshColorsOnResume(force = returning)
+            com.jerrey.monoicon.safety.LauncherSafety.refresh(app)
+            if (HyperOs4Environment.isSupported(app) &&
+                (ConfigManager.xposedService() != null || !ConfigManager.isEnabledFromUi())) {
+                HyperOs4ThemeSync.enqueue(app, if (HyperOs4ThemeSync.needsReconcile(app))
+                    HyperOs4ThemeSync.SCAN else HyperOs4ThemeSync.LARGE)
+            }
         }
-        com.jerrey.monoicon.safety.LauncherSafety.refresh(applicationContext)
     }
 
     override fun onPostResume() {
@@ -98,11 +116,6 @@ class ModuleSettingsActivity : ComponentActivity() {
         } else {
             InstalledAppsPermission.openSettings(this)
         }
-    }
-
-    override fun onStop() {
-        WallpaperSourceRepository.setPreviewActive(wallpaperPreviewOwner, active = false)
-        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
