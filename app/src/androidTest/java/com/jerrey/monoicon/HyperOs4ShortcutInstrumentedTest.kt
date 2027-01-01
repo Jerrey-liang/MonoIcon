@@ -57,11 +57,11 @@ class HyperOs4ShortcutInstrumentedTest {
     }
 
     @Test fun launcherReceivesInlineBitmapAndOriginalShortcutRecordIsUnchanged() {
-        val adapter = ShortcutIconAdapter()
+        val adapter = ShortcutIconAdapter { InstrumentationRegistry.getInstrumentation().targetContext }
         val original = catalog.values.map { shortcut(it) }
         val updated = adapter.replace(original, catalog.mapValues { ShortcutIconCache.Tile(tile, 0) })
         val flags = type.getMethod("getFlags")
-        val icon = type.getDeclaredField("mIcon").apply { isAccessible = true }
+        val icon = type.getMethod("getIcon")
         val resource = type.getMethod("getIconResourceId")
         for ((index, source) in original.withIndex()) {
             assertNotSame(source, updated[index])
@@ -73,21 +73,22 @@ class HyperOs4ShortcutInstrumentedTest {
             assertTrue(outgoing.isPinned)
             assertEquals(0, (flags.invoke(outgoing) as Int) and 4)
             assertEquals(0, resource.invoke(outgoing))
-            assertEquals(Icon.TYPE_BITMAP, (icon.get(outgoing) as Icon).type)
+            assertEquals(Icon.TYPE_BITMAP, (icon.invoke(outgoing) as Icon).type)
             assertEquals(4, (flags.invoke(source) as Int) and 4)
             assertEquals(123, resource.invoke(source))
-            assertNull(icon.get(source))
+            assertNull(icon.invoke(source))
         }
     }
 
     @Test fun unrelatedShortcutsAndMissingTilesAreUntouched() {
-        val adapter = ShortcutIconAdapter()
+        val adapter = ShortcutIconAdapter { error("Unrelated records need no publisher context") }
         val target = catalog.values.first()
         val items = listOf(
             shortcut(target.copy(id = "other")),
             shortcut(target.copy(pkg = "com.example")),
             shortcut(target.copy(activity = "different.Activity")),
             shortcut(target, 4), shortcut(target, 2), shortcut(target, 6 or 8),
+            shortcut(target, 6 or (1 shl 6)), shortcut(target, 6 or (1 shl 8)),
             shortcut(target, 6 or (1 shl 15)),
         )
         val tiles = catalog.mapValues { ShortcutIconCache.Tile(tile, Long.MAX_VALUE) }
@@ -98,12 +99,12 @@ class HyperOs4ShortcutInstrumentedTest {
 
     @Test fun keyOnlyNotificationsAndFullQueriesShareAStableTimeIncludingRestoration() {
         val entry = catalog.values.first()
-        val adapter = ShortcutIconAdapter()
+        val adapter = ShortcutIconAdapter { InstrumentationRegistry.getInstrumentation().targetContext }
         val source = shortcut(entry)
         type.getMethod("setTimestamp", java.lang.Long.TYPE).invoke(source, 10L)
         // Framework CLONE_REMOVE_NON_KEY_INFO preserves flags and omits the payload.
         val key = type.getMethod("clone", Integer.TYPE).invoke(source, 4) as ShortcutInfo
-        val icon = type.getDeclaredField("mIcon").apply { isAccessible = true }
+        val icon = type.getMethod("getIcon")
         val resource = type.getMethod("getIconResourceId")
         val flags = type.getMethod("getFlags")
         val originals = listOf(key, source)
@@ -112,14 +113,14 @@ class HyperOs4ShortcutInstrumentedTest {
         val themed = query(tile, 20)
         assertEquals(listOf(20L, 20L), themed.map { it.lastChangedTimestamp })
         assertEquals(flags.invoke(key), flags.invoke(themed.first()))
-        assertNull(icon.get(themed.first()))
+        assertNull(icon.invoke(themed.first()))
         assertEquals(123, resource.invoke(themed.first()))
-        assertNotNull(icon.get(themed.last()))
+        assertNotNull(icon.invoke(themed.last()))
         val restored = query(null, 30)
         assertEquals(listOf(30L, 30L), restored.map { it.lastChangedTimestamp })
         for (item in restored) {
             assertEquals(123, resource.invoke(item))
-            assertNull(icon.get(item))
+            assertNull(icon.invoke(item))
         }
         assertEquals(listOf(10L, 10L), query(tile, 5).map { it.lastChangedTimestamp })
         assertEquals(listOf(10L, 10L), originals.map { it.lastChangedTimestamp })

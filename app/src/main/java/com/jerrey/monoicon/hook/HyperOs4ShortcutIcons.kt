@@ -1,5 +1,7 @@
 package com.jerrey.monoicon.hook
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -25,9 +27,9 @@ internal object HyperOs4ShortcutIcons {
         runCatching { notifyLauncher?.invoke(pkg) }.onFailure { logw(TAG, "Shortcut refresh unavailable", it) }
     }
 
-    fun install(api: XposedInterface, loader: ClassLoader) {
+    fun install(api: XposedInterface, loader: ClassLoader, systemContext: () -> Context) {
         val local = loader.loadClass(SERVICE)
-        val adapter = ShortcutIconAdapter()
+        val adapter = ShortcutIconAdapter(systemContext)
         // LauncherApps' ordinary and asynchronous queries both use this method for pinned
         // records. Wait for the framework to enforce user visibility and release its lock.
         val query = local.declaredMethods.single {
@@ -98,14 +100,14 @@ internal class ShortcutIconCache(private val notifyChanged: (String) -> Unit) {
     }
 }
 
-internal class ShortcutIconAdapter {
+internal class ShortcutIconAdapter(systemContext: () -> Context) {
+    private val system by lazy(systemContext)
     private val type = ShortcutInfo::class.java
     private val clone = type.getMethod("clone", Integer.TYPE)
     private val getFlags = type.getMethod("getFlags")
     private val clearFlags = type.getMethod("clearFlags", Integer.TYPE)
-    private val setResource = type.getMethod("setIconResourceId", Integer.TYPE)
+    private val copyFields = type.getMethod("copyNonNullFieldsFrom", type)
     private val setTimestamp = runCatching { type.getMethod("setTimestamp", java.lang.Long.TYPE) }.getOrNull()
-    private val icon = type.getDeclaredField("mIcon").apply { isAccessible = true }
     private val owner = UserHandle.getUserHandleForUid(0)
 
     fun replace(original: List<*>, tiles: Map<String, ShortcutIconCache.Tile>): List<*> {
@@ -113,7 +115,7 @@ internal class ShortcutIconAdapter {
         for ((index, item) in original.withIndex()) {
             if (item !is ShortcutInfo) continue
             val target = HyperOs4Shortcut.catalog[item.`package`] ?: continue
-            if (item.id != target.id || !item.isPinned || item.userHandle != owner ||
+            if (item.id != target.id || !item.isPinned || !item.isEnabled || item.isImmutable || item.userHandle != owner ||
                 item.activity?.let { it.packageName != target.pkg || it.className != target.activity } == true) continue
             val flags = getFlags.invoke(item) as Int
             if (flags and (RESOURCE or FILE or URI) != RESOURCE) continue
@@ -123,12 +125,18 @@ internal class ShortcutIconAdapter {
             val stamp = setTimestamp?.takeIf { tile.changedAt > item.lastChangedTimestamp }
             if (bitmap == null && stamp == null) continue
             val copy = clone.invoke(item, 0) as ShortcutInfo
-            stamp?.invoke(copy, tile.changedAt)
             if (bitmap != null) {
-                setResource.invoke(copy, 0)
+                // Give the framework an icon-only update with the same user, package and ID.
+                // Its normal merge clears all obsolete resource, URI and file metadata together.
+                val publisher = object : ContextWrapper(system) {
+                    override fun getPackageName() = target.pkg
+                }
+                val patch = ShortcutInfo.Builder(publisher, target.id)
+                    .setIcon(Icon.createWithBitmap(bitmap)).build()
+                copyFields.invoke(copy, patch)
                 clearFlags.invoke(copy, RESOURCE or ADAPTIVE_BITMAP)
-                icon.set(copy, Icon.createWithBitmap(bitmap))
             }
+            stamp?.invoke(copy, tile.changedAt)
             if (updated == null) updated = ArrayList(original)
             updated[index] = copy
         }

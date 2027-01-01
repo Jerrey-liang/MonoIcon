@@ -18,13 +18,11 @@ internal class ThemeDirectorySubscription(
 
     fun start() {
         if (parentObserver != null) return
-        parentObserver = watch(checkNotNull(directory.parentFile), MOVES) { path ->
-            if (path == directory.name) {
-                watchTheme()
-                watchLarge()
-                onIcons()
-                onLarge()
-            }
+        parentObserver = watch(checkNotNull(directory.parentFile), MOVES, directory.name) {
+            watchTheme()
+            watchLarge()
+            onIcons()
+            onLarge()
         }
         watchTheme()
         watchLarge()
@@ -42,7 +40,7 @@ internal class ThemeDirectorySubscription(
         themeObserver?.stopWatching()
         // One watch per directory. Android can reuse the watch descriptor for the same directory.
         themeObserver = directory.takeIf(File::isDirectory)?.let { parent ->
-            watch(parent, MOVES_AND_WRITES) { path ->
+            watch(parent, MOVES_AND_WRITES, "icons", "large_icons") { path ->
                 when (path) {
                     "icons" -> onIcons()
                     "large_icons" -> { watchLarge(); onLarge() }
@@ -57,11 +55,9 @@ internal class ThemeDirectorySubscription(
         var parent = File(directory, "large_icons")
         for (child in listOf("0", "apps", "desktop", LargeIconResources.CONFIG)) {
             if (!parent.isDirectory) break
-            largeObservers += watch(parent, MOVES_AND_WRITES) { path ->
-                if (path == child) {
-                    if (child != LargeIconResources.CONFIG) watchLarge()
-                    onLarge()
-                }
+            largeObservers += watch(parent, MOVES_AND_WRITES, child) {
+                if (child != LargeIconResources.CONFIG) watchLarge()
+                onLarge()
             }
             parent = File(parent, child)
         }
@@ -72,10 +68,18 @@ internal class ThemeDirectorySubscription(
         largeObservers.clear()
     }
 
-    private fun watch(parent: File, mask: Int, onChange: (String?) -> Unit): FileObserver =
+    private fun watch(parent: File, mask: Int, vararg names: String, onChange: (String) -> Unit): FileObserver =
         object : FileObserver(parent, mask) {
             override fun onEvent(event: Int, path: String?) {
-                handler.post { if (parentObserver != null) onChange(path) }
+                // Ignore unrelated system files before posting to the mode and archive worker.
+                if (path == null || path !in names) return
+                handler.post {
+                    if (parentObserver == null) return@post
+                    // Some filesystems deliver DELETE followed by CREATE for a replacement.
+                    // If the new file is already visible, only the creation needs handling.
+                    if (event and DELETE != 0 && File(parent, path).exists()) return@post
+                    onChange(path)
+                }
             }
         }.also(FileObserver::startWatching)
 

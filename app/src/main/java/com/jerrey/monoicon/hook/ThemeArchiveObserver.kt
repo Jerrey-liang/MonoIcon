@@ -25,13 +25,13 @@ internal object ThemeArchiveObserver {
         val thread = HandlerThread("MonoIcon-ThemeEvents", android.os.Process.THREAD_PRIORITY_BACKGROUND)
         thread.start()
         val handler = Handler(thread.looper)
-        val shortcutSupport = HookRegistry.install("HyperOs4PinnedShortcuts", required = false) {
-            HyperOs4ShortcutIcons.install(api, classLoader)
-        }
         fun systemContext(): Context {
             val activityThread = Class.forName("android.app.ActivityThread")
             val instance = activityThread.getMethod("currentActivityThread").invoke(null)
             return activityThread.getMethod("getSystemContext").invoke(instance) as Context
+        }
+        val shortcutSupport = HookRegistry.install("HyperOs4PinnedShortcuts", required = false) {
+            HyperOs4ShortcutIcons.install(api, classLoader, ::systemContext)
         }
         fun wake(reason: String, validationResult: String? = null) {
             runCatching {
