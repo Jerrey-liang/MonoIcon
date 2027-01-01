@@ -110,7 +110,14 @@ object LauncherPaletteSnapshot {
                     PixelMonetColorEngine.init(context)
                     engineInitialized = true
                 }
-                val resolved = PixelMonetColorEngine.getResolvedIconColors()
+                // Recolor the bound drawables immediately, including when the module
+                // process is gone or a Root wallpaper read is still pending. The
+                // repository listener below publishes any newer seed when it arrives.
+                val dark = nightMode(NightModeWatch.current(context))
+                if (publishedDark == null || dark == publishedDark) WallpaperSourceRepository.refresh()
+                val resolved = PixelMonetColorEngine.getResolvedIconColors(
+                    dark = dark, awaitWallpaper = false,
+                )
                 val updated = resolved.colors
                 val previous = palette
                 palette = updated
@@ -152,7 +159,8 @@ object LauncherPaletteSnapshot {
         }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key in setOf("variant_id", ConfigManager.KEY_COLOR_ENGINE_ID, ConfigManager.KEY_WALLPAPER_COLOR_MODE, "lawnicons_enabled",
+        if (key == null || key in setOf("variant_id", ConfigManager.KEY_COLOR_ENGINE_ID, ConfigManager.KEY_WALLPAPER_COLOR_MODE,
+                ConfigManager.KEY_CUSTOM_ICON_COLORS, "lawnicons_enabled",
                 "lawnicons_disabled_packages", "circle_icons", "icon_roundness_percent", "icon_size_percent",
                 "generated_icon_border_percent", "generated_artwork_roundness_percent",
                 "generated_artwork_follow_icon_roundness", "default_icon_source_style",

@@ -98,6 +98,39 @@ class WallpaperImagePolicyTest {
         assertEquals(WallpaperImagePolicy.STABLE_FALLBACK_COLOR, android.seedColor(mode, IconColorEngineId.MATERIAL_2025))
     }
 
+    @Test fun returningFromCustomColorsDeliversUnchangedWallpaperSeedsOnce() {
+        val system = WallpaperSnapshot(null, systemColor, WallpaperStatus.READY, systemColorsResolved = true)
+        val root = system.copy(systemColor = null, rootColor = rootColor)
+        for ((mode, snapshot) in listOf(
+            WallpaperColorMode.SYSTEM_ONLY to system,
+            WallpaperColorMode.SYSTEM_FIRST to system,
+            WallpaperColorMode.SYSTEM_FIRST to root,
+            WallpaperColorMode.ROOT_ONLY to root.copy(rootColorsFromAndroid = true),
+        )) {
+            val history = WallpaperColorHistory()
+            history.sourceChanged(mode)
+            assertTrue(history.recordEffective(snapshot, mode))
+            assertFalse(history.recordEffective(snapshot, mode))
+            history.sourceChanged(WallpaperColorMode.CUSTOM)
+            history.sourceChanged(mode)
+            assertTrue(mode.id, history.recordEffective(snapshot, mode))
+            assertFalse(history.recordEffective(snapshot, mode))
+        }
+    }
+
+    @Test fun theProviderRepublishesRootColorsAfterCustomModeWithoutDuplicateUpdates() {
+        val history = WallpaperColorHistory()
+        val shared = WallpaperColorProvider.Colors(root = listOf(rootColor))
+        assertTrue(history.recordShared(shared))
+        history.sourceChanged(WallpaperColorMode.ROOT_ONLY)
+        assertFalse(history.recordShared(shared))
+        history.sourceChanged(WallpaperColorMode.CUSTOM)
+        history.sourceChanged(WallpaperColorMode.ROOT_ONLY)
+        assertTrue(history.recordShared(shared))
+        assertFalse(history.recordShared(shared))
+        assertTrue(history.recordShared(shared.copy(rootFromAndroid = true)))
+    }
+
     @Test fun quantizationPrefersTheImageColorAndRespectsTransparency() {
         val gray = 0xff777777.toInt()
         val pixels = IntArray(256) { if (it < 224) rootColor else gray }

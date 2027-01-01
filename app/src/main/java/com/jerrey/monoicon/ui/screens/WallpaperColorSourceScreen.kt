@@ -17,21 +17,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import com.jerrey.monoicon.ui.liquid.LiquidRadioPreference
 import androidx.compose.ui.unit.dp
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
 import com.jerrey.monoicon.ui.LocalStrings
+import com.jerrey.monoicon.ui.liquid.LiquidRadioPreference
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -47,6 +51,19 @@ internal fun WallpaperColorSourceScreen(
     val repositoryWallpaper by WallpaperSourceRepository.state.collectAsState()
     val wallpaper = wallpaperSnapshot ?: repositoryWallpaper
     val selectedMode by ConfigManager.wallpaperColorMode.collectAsState()
+    val custom by ConfigManager.customIconColors.collectAsState()
+    var engine by remember { mutableStateOf(IconColorEngineId.fromId(ConfigManager.getColorEngineIdFromUi())) }
+    var variant by remember { mutableStateOf(ConfigManager.getVariantIdFromUi()) }
+    ObserveIconStyleConfig {
+        engine = IconColorEngineId.fromId(ConfigManager.getColorEngineIdFromUi())
+        variant = ConfigManager.getVariantIdFromUi()
+    }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var session by rememberSaveable { mutableIntStateOf(0) }
+    fun editColors() {
+        session++
+        editing = true
+    }
     var restartHint by rememberSaveable { mutableStateOf(false) }
 
     KernelLazyPage(
@@ -54,7 +71,11 @@ internal fun WallpaperColorSourceScreen(
         onBack = onBack,
         modifier = Modifier.testTag("wallpaper-color-source-page"),
         actions = { HomeTopBarActions() },
-        pinnedContent = {
+        pinnedContent = preview@{
+            if (selectedMode == WallpaperColorMode.CUSTOM) {
+                CustomColorPreview(custom, engine, variant, labels, onEdit = ::editColors)
+                return@preview
+            }
             Column(
                 modifier = Modifier.padding(horizontal = PageSpacing.gutter, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -80,7 +101,7 @@ internal fun WallpaperColorSourceScreen(
             }
         },
     ) {
-        item {
+        if (selectedMode != WallpaperColorMode.CUSTOM) item {
             Card(modifier = Modifier.padding(horizontal = PageSpacing.gutter)
                 .padding(bottom = PageSpacing.betweenCards).testTag("wallpaper-seed-preview")) {
                 BasicComponent(
@@ -106,7 +127,9 @@ internal fun WallpaperColorSourceScreen(
                         summary = labels.modeSummary(mode),
                         selected = isSelected,
                         onClick = {
-                            if (!isSelected) {
+                            if (mode == WallpaperColorMode.CUSTOM) {
+                                editColors()
+                            } else if (!isSelected) {
                                 ConfigManager.setWallpaperColorMode(mode)
                                 restartHint = true
                             }
@@ -126,6 +149,24 @@ internal fun WallpaperColorSourceScreen(
                 )
             }
         }
+    }
+    // Start each edit with the saved colors, keeping the old draft through the exit animation.
+    key(session) {
+        CustomColorEditor(
+            show = editing,
+            initial = custom,
+            engine = engine,
+            variant = variant,
+            labels = labels,
+            onDismiss = { editing = false },
+            onSave = { colors ->
+                editing = false
+                if (selectedMode != WallpaperColorMode.CUSTOM || colors != custom) {
+                    ConfigManager.setCustomIconColors(colors)
+                    restartHint = true
+                }
+            },
+        )
     }
 }
 
@@ -156,8 +197,8 @@ private fun WallpaperSeedPreview(
 }
 
 @Composable
-private fun WallpaperSeedSwatch(color: Int, label: String? = null) {
-    val hex = "#" + (color and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
+internal fun WallpaperSeedSwatch(color: Int, label: String? = null) {
+    val hex = colorHex(color)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier.size(14.dp)
@@ -171,3 +212,5 @@ private fun WallpaperSeedSwatch(color: Int, label: String? = null) {
         )
     }
 }
+
+internal fun colorHex(color: Int) = "#" + (color and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()

@@ -21,9 +21,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** A published preview bitmap is repository owned. Consumers must never recycle it. */
 data class WallpaperSnapshot(
@@ -60,6 +62,38 @@ data class WallpaperSnapshot(
 
 enum class WallpaperStatus { LOADING, READY, THUMBNAIL, UNAVAILABLE }
 
+/** Tracks listener and provider deliveries separately, under the repository lock. */
+internal class WallpaperColorHistory {
+    private var seeds = emptyList<Int>()
+    // A null method denotes the system path, which can produce the same seed as Root.
+    private var rootMethod: Boolean? = null
+    private var shared = WallpaperColorProvider.Colors()
+
+    fun sourceChanged(mode: WallpaperColorMode) {
+        if (mode != WallpaperColorMode.CUSTOM) return
+        // Custom mode discards the seeds without a worker read. On return even the
+        // same seeds must replace the provisional fallback on bound launchers.
+        seeds = emptyList()
+        rootMethod = null
+        shared = WallpaperColorProvider.Colors()
+    }
+
+    fun recordEffective(snapshot: WallpaperSnapshot, mode: WallpaperColorMode): Boolean {
+        val next = snapshot.seedColors(mode)
+        val method = snapshot.rootColorsFromAndroid.takeIf { snapshot.usesRootColors(mode) }
+        if (next == seeds && method == rootMethod) return false
+        seeds = next
+        rootMethod = method
+        return true
+    }
+
+    fun recordShared(colors: WallpaperColorProvider.Colors): Boolean {
+        if (shared == colors) return false
+        shared = colors
+        return true
+    }
+}
+
 /** The module process reads Root wallpaper. Hook processes receive seed colors only. */
 object WallpaperSourceRepository {
     internal const val MODULE = "com.jerrey.monoicon"
@@ -89,12 +123,9 @@ object WallpaperSourceRepository {
     private var previewRunning = false
     private var lastImage: SavedPreview? = null // Owned by previewWorker.
     private var lastRoot: RootRead? = null // Guarded by rootLock.
-    private var lastNotifiedColorsInUse = ColorsInUse(emptyList(), androidRootColors = null) // Owned by worker.
-    private var lastNotifiedColors = WallpaperColorProvider.Colors() // Owned by worker.
+    private val notifications = WallpaperColorHistory()
 
     private data class ColorOptions(val mode: WallpaperColorMode, val androidRootColors: Boolean)
-    // A null method denotes the system path, which can produce the same seed as Root.
-    private data class ColorsInUse(val seeds: List<Int>, val androidRootColors: Boolean?)
     private data class WallpaperIdentity(val id: Int?, val liveComponent: ComponentName?) {
         val canReuseImage: Boolean get() = id != null && (id >= 0 || liveComponent != null)
     }
@@ -138,9 +169,10 @@ object WallpaperSourceRepository {
             if (previous == options) return
             logd(TAG) { "Color options $previous -> $options" }
             colorOptions = options
+            notifications.sourceChanged(mode)
             mutableState.update { snapshot ->
-                val keepSystem = mode != WallpaperColorMode.ROOT_ONLY
-                val keepRoot = mode != WallpaperColorMode.SYSTEM_ONLY &&
+                val keepSystem = mode == WallpaperColorMode.SYSTEM_ONLY || mode == WallpaperColorMode.SYSTEM_FIRST
+                val keepRoot = mode.needsRoot(null) &&
                     options.androidRootColors == previous.androidRootColors
                 snapshot.copy(
                     systemColor = snapshot.systemColor.takeIf { keepSystem },
@@ -158,25 +190,34 @@ object WallpaperSourceRepository {
         }
     }
 
-    /** Preview image retrieval runs only while the settings activity is visible. */
+    /** The home page uses colors only. Entering a preview page separately requests its image. */
+    fun refreshColorsOnResume(force: Boolean) {
+        requestRefresh(force)
+    }
+
+    /** The active preview page owns image retrieval while its host is started. */
     fun setPreviewActive(owner: Any, active: Boolean) {
         synchronized(lock) {
             if (active) previewOwner = owner
             else if (previewOwner === owner) previewOwner = null
         }
-        if (active) refresh(force = true)
+        if (active) requestPreview()
     }
 
     fun onPreviewFocus() {
         val snapshot = state.value
         val needsRootSeeds = snapshot.usesRootColors(colorOptions.mode)
-        if (snapshot.status != WallpaperStatus.READY || (needsRootSeeds && snapshot.rootColor == null)) {
-            refresh(force = true)
-        }
+        if (isPreviewActive() && snapshot.status != WallpaperStatus.READY) requestPreview()
+        if (needsRootSeeds && snapshot.rootColor == null && !snapshot.rootColorLoading) requestRefresh(force = true)
     }
 
     /** Loader workers can await the same request. The main thread reads the current snapshot. */
-    fun refreshAndAwait(context: Context, force: Boolean = false): WallpaperSnapshot {
+    fun refreshAndAwait(
+        context: Context,
+        force: Boolean = false,
+        timeoutMs: Long = 12_000L,
+        keepWaiting: (() -> Boolean)? = null,
+    ): WallpaperSnapshot {
         init(context)
         val future = requestRefresh(force)
         if (Looper.myLooper() == Looper.getMainLooper() || Thread.currentThread() === workerThread) {
@@ -186,7 +227,7 @@ object WallpaperSourceRepository {
         val start = SystemClock.elapsedRealtime()
         logd(TAG) { "Await wallpaper force=$force mode=${colorOptions.mode} completed=${future?.isDone}" }
         val snapshot = try {
-            future?.get(12, TimeUnit.SECONDS) ?: state.value
+            future?.awaitSnapshot(timeoutMs, keepWaiting) ?: state.value
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
             logw(TAG, "Wallpaper wait interrupted, using current snapshot", error)
@@ -202,16 +243,38 @@ object WallpaperSourceRepository {
         return snapshot
     }
 
+    /** Let a superseded render yield promptly without cancelling a read shared by other callers. */
+    private fun CompletableFuture<WallpaperSnapshot>.awaitSnapshot(
+        timeoutMs: Long, keepWaiting: (() -> Boolean)?,
+    ): WallpaperSnapshot? {
+        if (keepWaiting == null) return get(timeoutMs, TimeUnit.MILLISECONDS)
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (keepWaiting()) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            try {
+                return get(remaining.coerceIn(0L, 250L), TimeUnit.MILLISECONDS)
+            } catch (expired: TimeoutException) {
+                if (remaining <= 250L) throw expired
+            }
+        }
+        return null
+    }
+
     /** Notifies icon consumers on the worker when the effective seed colors change. */
     fun addListener(listener: (WallpaperSnapshot) -> Unit) { listeners.add(listener) }
 
+    /** Join the current seed read without forcing another one or waiting on UI threads. */
+    internal fun pendingColorRead(): CompletionStage<*>? = synchronized(lock) {
+        pending.takeUnless { colorOptions.mode == WallpaperColorMode.CUSTOM }
+    }
+
     internal fun readColorsForProvider(context: Context): WallpaperColorProvider.Colors {
-        if (colorOptions.mode != WallpaperColorMode.SYSTEM_ONLY) refreshAndAwait(context)
+        if (colorOptions.mode.needsRoot(null)) refreshAndAwait(context)
         return synchronized(lock) { colorsForProvider(state.value, colorOptions.mode) }
     }
 
     private fun requestRefresh(force: Boolean): CompletableFuture<WallpaperSnapshot>? = synchronized(lock) {
-        if (appContext == null) return@synchronized null
+        if (appContext == null || colorOptions.mode == WallpaperColorMode.CUSTOM) return@synchronized null
         if (pending != null) {
             if (force) dirty = true
             logd(TAG) { "Coalesced wallpaper request force=$force dirty=$dirty" }
@@ -253,6 +316,7 @@ object WallpaperSourceRepository {
     }
 
     private fun refreshColors(context: Context, options: ColorOptions) {
+        if (options.mode == WallpaperColorMode.CUSTOM) return
         val manager = WallpaperManager.getInstance(context)
         val mode = options.mode
         val systemRead = mode != WallpaperColorMode.ROOT_ONLY
@@ -323,29 +387,29 @@ object WallpaperSourceRepository {
     }
 
     private fun notifyConsumers(context: Context, snapshot: WallpaperSnapshot, options: ColorOptions) {
-        val colorsInUse = ColorsInUse(
-            snapshot.seedColors(options.mode),
-            options.androidRootColors.takeIf { snapshot.usesRootColors(options.mode) },
-        )
-        if (lastNotifiedColorsInUse != colorsInUse) {
-            lastNotifiedColorsInUse = colorsInUse
+        val shared = if (context.packageName == MODULE) colorsForProvider(snapshot, options.mode) else null
+        val notifyListeners: Boolean
+        val notifyProvider: Boolean
+        synchronized(lock) {
+            // An old read can finish just before the user changes sources.
+            if (options !== colorOptions) return
+            notifyListeners = notifications.recordEffective(snapshot, options.mode)
+            notifyProvider = shared != null && notifications.recordShared(shared)
+        }
+        if (notifyListeners) {
             logd(TAG) { "Effective colors changed, notifying ${listeners.size} listeners" }
             listeners.forEach { listener ->
                 runCatching { listener(snapshot) }.onFailure { logw(TAG, "Color listener failed", it) }
             }
         }
-        if (context.packageName == MODULE) {
-            val colors = colorsForProvider(snapshot, options.mode)
-            if (lastNotifiedColors != colors) {
-                lastNotifiedColors = colors
-                runCatching { context.contentResolver.notifyChange(WallpaperColorProvider.URI, null) }
-                    .onFailure { logw(TAG, "Color provider notification failed", it) }
-            }
+        if (notifyProvider) {
+            runCatching { context.contentResolver.notifyChange(WallpaperColorProvider.URI, null) }
+                .onFailure { logw(TAG, "Color provider notification failed", it) }
         }
     }
 
     private fun colorsForProvider(snapshot: WallpaperSnapshot, mode: WallpaperColorMode): WallpaperColorProvider.Colors {
-        if (mode == WallpaperColorMode.SYSTEM_ONLY) return WallpaperColorProvider.Colors()
+        if (!mode.needsRoot(null)) return WallpaperColorProvider.Colors()
         val usesRoot = snapshot.usesRootColors(mode)
         return WallpaperColorProvider.Colors(
             system = snapshot.systemSeedColors.takeIf { mode == WallpaperColorMode.SYSTEM_FIRST }.orEmpty(),
@@ -428,7 +492,7 @@ object WallpaperSourceRepository {
             val bitmap = runCatching { manager.getWallpaperFile(HOME)?.use(WallpaperPreviewImages::decode) }.getOrNull()
             if (bitmap != null) return Preview(bitmap)
         }
-        if (!preferRoot && isPreviewActive()) {
+        if (!preferRoot && colorOptions.mode != WallpaperColorMode.CUSTOM && isPreviewActive()) {
             rootPreview(context, manager, wallpaper)?.let { return it }
         }
         if (cached != null) return cached
@@ -502,7 +566,7 @@ object WallpaperSourceRepository {
             runCatching {
                 context.contentResolver.registerContentObserver(WallpaperColorProvider.URI, false, object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
-                        if (colorOptions.mode != WallpaperColorMode.SYSTEM_ONLY) invalidate()
+                        if (colorOptions.mode.needsRoot(null)) invalidate()
                     }
                 })
             }.onFailure { logw(TAG, "Cannot register color provider observer", it) }

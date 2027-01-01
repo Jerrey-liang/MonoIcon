@@ -11,6 +11,7 @@ internal data class IconColorRequest(
     val dark: Boolean,
     val variant: Variant,
     val engine: IconColorEngineId,
+    val customColors: CustomIconColors? = null,
 )
 
 /** Shared Google Material Color Utilities adapter; no Android resources or preferences. */

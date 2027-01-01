@@ -57,6 +57,8 @@ import com.jerrey.monoicon.config.ArtworkCutoutTarget
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.config.IconSource
 import com.jerrey.monoicon.config.IconSourceChain
+import com.jerrey.monoicon.theme.color.dynamic.CustomIconColors
+import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -64,6 +66,7 @@ import com.jerrey.monoicon.ui.screens.LawniconsApp
 import com.jerrey.monoicon.ui.AppLanguage
 import com.jerrey.monoicon.ui.LocalStrings
 import com.jerrey.monoicon.ui.MonoIconApp
+import com.jerrey.monoicon.ui.liquid.LiquidOverlayHost
 import com.jerrey.monoicon.ui.screens.IconStyleScreen
 import com.jerrey.monoicon.ui.screens.KernelPage
 import com.jerrey.monoicon.ui.screens.LawniconsAppsScreen
@@ -110,6 +113,7 @@ class IconStylePreferencesComposeTest {
             }
             savedConfig["service"] = serviceState().value
             serviceState().value = null
+            refreshColors()
             UiPreferences.init(context)
             savedUiPreferences = uiField("preferences").get(null) as SharedPreferences?
             savedUiSettings = uiState().value
@@ -128,11 +132,17 @@ class IconStylePreferencesComposeTest {
             savedConfig.forEach { (name, value) ->
                 if (name == "service") serviceState().value = value else configField(name).set(null, value)
             }
+            refreshColors()
             configListeners().addAll(savedListeners)
             uiField("preferences").set(null, savedUiPreferences)
             uiState().value = savedUiSettings
             updateField("checkedThisSession").setBoolean(null, savedUpdateChecked)
             updateState().value = savedUpdateState
+        }
+
+        private fun refreshColors() {
+            ConfigManager::class.java.getDeclaredMethod("updateUiWallpaperColorSettings")
+                .apply { isAccessible = true }.invoke(ConfigManager)
         }
     }
 
@@ -197,7 +207,7 @@ class IconStylePreferencesComposeTest {
             composeRule.onNodeWithTag("wallpaper-color-source-image").assertIsDisplayed()
             composeRule.onNodeWithTag("icon-style-preview").assertDoesNotExist()
 
-            WallpaperColorMode.entries.forEach { mode ->
+            WallpaperColorMode.entries.filterNot { it == WallpaperColorMode.CUSTOM }.forEach { mode ->
                 option(mode).performScrollTo().performClick()
                 composeRule.runOnIdle { assertEquals(mode, ConfigManager.wallpaperColorMode.value) }
                 WallpaperColorMode.entries.forEach { candidate ->
@@ -211,6 +221,82 @@ class IconStylePreferencesComposeTest {
             composeRule.runOnUiThread { wallpaper.value = wallpaper.value.copy(systemColor = null) }
             assertColors("#ABCDEF", "#FEDCBA")
         } finally {
+            ConfigManager.setWallpaperColorMode(originalMode)
+        }
+    }
+
+    @Test
+    fun customColorWheelPreviewsTheSelectedEngineAndCommitsOnlyOnSave() {
+        val originalMode = ConfigManager.wallpaperColorMode.value
+        val originalEngine = ConfigManager.getColorEngineIdFromUi()
+        val original = ConfigManager.customIconColors.value
+        val initial = CustomIconColors(seed = 0xFFFF0000.toInt(), lightForeground = 0xFF123456.toInt())
+        val custom = composeRule.onNodeWithTag("wallpaper-color-mode-custom")
+        val wheel = composeRule.onNodeWithTag("icon-color-wheel")
+        val brightness = composeRule.onNodeWithTag("icon-color-brightness")
+        fun hex(rgb: Int) = "#%06X".format(rgb and 0xFFFFFF)
+        fun swatch(role: String) = composeRule.onNodeWithTag("custom-$role")
+        fun setBrightness(level: Float) {
+            brightness.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(level) }
+        }
+        try {
+            ConfigManager.setCustomIconColors(initial)
+            ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_ONLY)
+            ConfigManager.setColorEngineId("material_3")
+            ConfigManager.setVariantId("vibrant")
+            composeRule.setContent {
+                MonoIconTheme(seedColor = 0, paletteStyle = top.yukonga.miuix.kmp.theme.ThemePaletteStyle.TonalSpot) {
+                    CompositionLocalProvider(LocalStrings provides strings) {
+                        Box(Modifier.width(320.dp)) {
+                            LiquidOverlayHost { WallpaperColorSourceScreen(onBack = {}) }
+                        }
+                    }
+                }
+            }
+
+            custom.performScrollTo().performClick()
+            swatch("seed").assertIsSelected().assert(hasText("#FF0000"))
+            wheel.performScrollTo().performTouchInput { swipe(center, Offset(0f, center.y)) }
+            swatch("seed").assert(hasText("#00FFFF"))
+            composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.runOnIdle {
+                assertEquals(initial, ConfigManager.customIconColors.value)
+                assertEquals(WallpaperColorMode.SYSTEM_ONLY, ConfigManager.wallpaperColorMode.value)
+            }
+
+            custom.performScrollTo().performClick()
+            swatch("light_foreground").assert(hasText("#123456"))
+            wheel.performScrollTo().performTouchInput { click(center) }
+            val white = CustomIconColors(seed = 0xFFFFFFFF.toInt())
+            for (dark in listOf(false, true)) {
+                val mode = if (dark) "dark" else "light"
+                val generated = white.resolve(dark, "vibrant", IconColorEngineId.MATERIAL_3)
+                swatch("${mode}_foreground").assert(hasText(hex(generated.foreground)))
+                swatch("${mode}_background").assert(hasText(hex(generated.background)))
+            }
+            val overrides = listOf("light_foreground", "light_background", "dark_foreground", "dark_background")
+            overrides.forEachIndexed { index, role ->
+                swatch(role).performScrollTo().performClick().assertIsSelected()
+                wheel.performScrollTo().performTouchInput { click(center) }
+                setBrightness(index * 0.2f)
+            }
+            composeRule.runOnIdle { assertEquals(initial, ConfigManager.customIconColors.value) }
+            composeRule.onNodeWithText("Save").performClick()
+            custom.assertIsSelected()
+            val saved = white.copy(lightForeground = 0xFF000000.toInt(), lightBackground = 0xFF333333.toInt(),
+                darkForeground = 0xFF666666.toInt(), darkBackground = 0xFF999999.toInt())
+            composeRule.runOnIdle { assertEquals(saved, ConfigManager.customIconColors.value) }
+
+            composeRule.onNodeWithTag("edit-custom-colors").performScrollTo().performClick()
+            swatch("dark_foreground").performScrollTo().performClick()
+            composeRule.onNodeWithTag("reset-custom-color").performScrollTo().performClick()
+            composeRule.onNodeWithText("Save").performClick()
+            composeRule.runOnIdle {
+                assertEquals(saved.copy(darkForeground = null), ConfigManager.customIconColors.value)
+            }
+        } finally {
+            ConfigManager.setColorEngineId(originalEngine)
+            ConfigManager.setCustomIconColors(original)
             ConfigManager.setWallpaperColorMode(originalMode)
         }
     }

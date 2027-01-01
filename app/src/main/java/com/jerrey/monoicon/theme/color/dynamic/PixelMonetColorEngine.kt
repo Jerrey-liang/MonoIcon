@@ -10,7 +10,7 @@ import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 
-/** Runtime adapter for Material palettes based on the selected wallpaper color source. */
+/** Runtime adapter shared by live icons and exported theme artwork. */
 object PixelMonetColorEngine {
     private const val TAG = "MonoIcon.Monet"
     internal data class ResolvedIconColors(val request: IconColorRequest, val colors: IconThemeColors)
@@ -31,15 +31,19 @@ object PixelMonetColorEngine {
 
     fun getIconColors(): IconThemeColors = getResolvedIconColors().colors
 
-    internal fun getResolvedIconColors(): ResolvedIconColors {
+    internal fun getResolvedIconColors(
+        dark: Boolean? = null,
+        awaitWallpaper: Boolean = true,
+    ): ResolvedIconColors {
         val context = launcherContext
         val settings = ConfigManager.getWallpaperColorSettings()
         // Existing loader/publisher workers await retrieval; icon drawing and Compose never do.
-        val wallpaper = if (context != null && Looper.myLooper() != Looper.getMainLooper()) {
+        val wallpaper = if (awaitWallpaper && settings.mode != WallpaperColorMode.CUSTOM &&
+            context != null && Looper.myLooper() != Looper.getMainLooper()) {
             WallpaperSourceRepository.refreshAndAwait(context)
         } else WallpaperSourceRepository.state.value
-        return colorsForSnapshot(wallpaper, context?.let(::isSystemDark) ?: false,
-            settings.mode, ConfigManager.getVariantId(), settings.engine)
+        return colorsForSnapshot(wallpaper, dark ?: context?.let(::isSystemDark) ?: false,
+            settings.mode, ConfigManager.getVariantId(), settings.engine, settings.customColors)
     }
 
     internal fun colorsForSnapshot(
@@ -48,16 +52,20 @@ object PixelMonetColorEngine {
         mode: WallpaperColorMode,
         variantId: String,
         engine: IconColorEngineId,
+        customColors: CustomIconColors = CustomIconColors(),
     ): ResolvedIconColors {
-        val sourceColor = wallpaper.seedColor(mode, engine)
-        val request = IconColorRequest(sourceColor, dark, Material2025ColorEngine.variantFromId(variantId), engine)
+        val custom = customColors.takeIf { mode == WallpaperColorMode.CUSTOM }
+        val sourceColor = custom?.seed ?: wallpaper.seedColor(mode, engine)
+        val request = IconColorRequest(sourceColor, dark, Material2025ColorEngine.variantFromId(variantId), engine, custom)
         val cached = cachedIconColors
         val result = if (cached?.request == request) cached else {
-            val colors = MaterialIconColorEngine.iconColorsForSource(sourceColor, dark, request.variant, engine)
+            val colors = custom?.resolve(dark, variantId, engine)
+                ?: MaterialIconColorEngine.iconColorsForSource(sourceColor, dark, request.variant, engine)
             ResolvedIconColors(request, colors).also { cachedIconColors = it }
         }
         if (LogcatLogger.isDebugEnabled) {
             val source = when {
+                custom != null -> "custom"
                 mode != WallpaperColorMode.ROOT_ONLY && wallpaper.systemColor != null -> "wallpaper_manager"
                 wallpaper.usesRootColors(mode) && wallpaper.seedColors(mode, engine).isNotEmpty() -> "root_wallpaper"
                 else -> "default"

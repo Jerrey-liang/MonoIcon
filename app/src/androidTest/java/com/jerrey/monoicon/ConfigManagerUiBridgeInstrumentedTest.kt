@@ -25,6 +25,7 @@ import com.jerrey.monoicon.theme.render.IconShape
 import com.jerrey.monoicon.theme.render.ThemedIconBuilder
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
+import com.jerrey.monoicon.theme.color.dynamic.CustomIconColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -382,6 +383,33 @@ class ConfigManagerUiBridgeInstrumentedTest {
         assertTrue(local.getStringSet("pending_remote_keys", emptySet())!!.isEmpty())
         assertTrue(local.getBoolean("notification_icons", false))
         assertTrue(remote.getBoolean("notification_icons", false))
+    }
+
+    @Test
+    fun customPaletteSwitchIsAtomicAndOfflineRolesSurviveRebinding() {
+        val mode = ConfigManager.KEY_WALLPAPER_COLOR_MODE
+        val palette = ConfigManager.KEY_CUSTOM_ICON_COLORS
+        val observed = mutableListOf<String?>()
+        listen { observed += it }
+        val custom = CustomIconColors(0xffbb6699.toInt(), darkForeground = 0xff111111.toInt())
+        remote.edit().putString(mode, "root_only").putString(palette, CustomIconColors().encode()).commit()
+        ConfigManager.setCustomIconColors(custom)
+        assertEquals(listOf(palette), observed)
+        assertEquals(WallpaperColorMode.CUSTOM, ConfigManager.wallpaperColorMode.value)
+        assertEquals(custom, ConfigManager.customIconColors.value)
+        assertTrue(local.getStringSet("pending_remote_keys", emptySet()).orEmpty().containsAll(setOf(mode, palette)))
+        bindRemote()
+        refreshWallpaperColorSettings()
+        assertEquals("custom", remote.getString(mode, null))
+        assertEquals(custom.encode(), remote.getString(palette, null))
+        ConfigManager.setWallpaperColorMode(WallpaperColorMode.SYSTEM_ONLY)
+        assertEquals(custom, ConfigManager.customIconColors.value)
+        val updated = custom.copy(lightBackground = 0xffeeeeee.toInt())
+        ConfigManager.setCustomIconColors(updated)
+        assertEquals(updated, ConfigManager.getWallpaperColorSettings().customColors)
+        assertEquals(updated.encode(), remote.getString(palette, null))
+        assertEquals("custom", remote.getString(mode, null))
+        assertTrue(local.getStringSet("pending_remote_keys", emptySet()).orEmpty().isEmpty())
     }
 
     @Test

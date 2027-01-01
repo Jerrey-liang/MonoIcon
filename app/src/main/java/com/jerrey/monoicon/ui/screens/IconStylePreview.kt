@@ -60,6 +60,7 @@ import com.jerrey.monoicon.theme.color.dynamic.IconThemeColors
 import com.jerrey.monoicon.theme.color.dynamic.Material2025ColorEngine
 import com.jerrey.monoicon.theme.color.dynamic.MaterialIconColorEngine
 import com.jerrey.monoicon.theme.render.forSource
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSnapshot
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.wallpaper.WallpaperStatus
@@ -124,12 +125,13 @@ fun IconStylePreview(
     val wallpaperColorMode by ConfigManager.wallpaperColorMode.collectAsState()
     val wallpaper = wallpaperSnapshot ?: repositorySnapshot
     val engine = IconColorEngineId.fromId(colorEngineId)
-    val seedColor = wallpaper.seedColor(wallpaperColorMode, engine)
+    val custom = if (wallpaperColorMode == WallpaperColorMode.CUSTOM) ConfigManager.customIconColors.collectAsState().value else null
+    val seedColor = custom?.seed ?: wallpaper.seedColor(wallpaperColorMode, engine)
     val dark = isSystemInDarkTheme()
-    var colors by remember(seedColor, dark, engine, variantId) { mutableStateOf<IconThemeColors?>(null) }
-    LaunchedEffect(seedColor, dark, engine, variantId) {
+    var colors by remember(seedColor, dark, engine, variantId, custom) { mutableStateOf<IconThemeColors?>(null) }
+    LaunchedEffect(seedColor, dark, engine, variantId, custom) {
         colors = withContext(Dispatchers.Default) {
-            MaterialIconColorEngine.iconColorsForSource(
+            custom?.resolve(dark, variantId, engine) ?: MaterialIconColorEngine.iconColorsForSource(
                 seedColor, dark, Material2025ColorEngine.variantFromId(variantId), engine,
             )
         }

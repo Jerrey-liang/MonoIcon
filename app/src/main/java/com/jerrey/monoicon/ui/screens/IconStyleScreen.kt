@@ -16,7 +16,7 @@ import androidx.compose.material.icons.rounded.Tonality
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.DesignServices
 import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -278,7 +278,7 @@ fun IconStyleScreen(
                 LiquidArrowPreference(
                     title = wallpaperColorStrings.title,
                     summary = wallpaperColorStrings.modeName(wallpaperColorMode),
-                    startAction = { IconStylePreferenceIcon(Icons.Rounded.Wallpaper) },
+                    startAction = { IconStylePreferenceIcon(Icons.Rounded.Palette) },
                     modifier = Modifier.testTag("open-wallpaper-color-source"),
                     onClick = onOpenWallpaperColorSource,
                 )

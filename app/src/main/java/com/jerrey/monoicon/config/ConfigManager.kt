@@ -8,6 +8,7 @@ import com.jerrey.monoicon.logging.LogcatLogger
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.logging.logi
 import com.jerrey.monoicon.logging.logw
+import com.jerrey.monoicon.theme.color.dynamic.CustomIconColors
 import com.jerrey.monoicon.theme.color.dynamic.IconColorEngineId
 import com.jerrey.monoicon.theme.mask.MiuiIconShapeCompat
 import com.jerrey.monoicon.theme.render.IconShape
@@ -68,6 +69,7 @@ object ConfigManager {
     private const val KEY_PENDING_APP_PACKAGES = "pending_app_icon_packages"
     internal const val KEY_COLOR_ENGINE_ID = "color_engine_id"
     internal const val KEY_WALLPAPER_COLOR_MODE = "wallpaper_color_mode"
+    internal const val KEY_CUSTOM_ICON_COLORS = "custom_icon_colors"
     private const val KEY_CIRCLE_ICONS = "circle_icons"
     private const val KEY_ICON_ROUNDNESS = "icon_roundness_percent"
     private const val KEY_ICON_SIZE = "icon_size_percent"
@@ -84,7 +86,7 @@ object ConfigManager {
     private val uiKeys = setOf(
         KEY_ENABLED, KEY_SAFETY_BLOCKED, KEY_THEME_ID, KEY_VARIANT_ID,
         KEY_CIRCLE_ICONS, KEY_NOTIFICATION_ICONS, KEY_LANGUAGE, KEY_VERBOSE_LOGGING,
-        KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE,
+        KEY_COLOR_ENGINE_ID, KEY_WALLPAPER_COLOR_MODE, KEY_CUSTOM_ICON_COLORS,
         KEY_ICON_ROUNDNESS, KEY_ICON_SIZE, KEY_GENERATED_ICON_BORDER,
         KEY_MAINLAND_ICON_SOURCE_CHAIN, KEY_GAME_ICON_SOURCE_CHAIN,
         KEY_GENERATED_ARTWORK_ROUNDNESS, KEY_GENERATED_ARTWORK_FOLLOW_ICON_ROUNDNESS,
@@ -101,10 +103,13 @@ object ConfigManager {
     @Volatile private var uiWallpaperColorSettings = WallpaperColorSettings()
     private val mutableWallpaperColorMode = MutableStateFlow(WallpaperColorMode.DEFAULT)
     val wallpaperColorMode: StateFlow<WallpaperColorMode> = mutableWallpaperColorMode.asStateFlow()
+    private val mutableCustomIconColors = MutableStateFlow(CustomIconColors())
+    val customIconColors: StateFlow<CustomIconColors> = mutableCustomIconColors.asStateFlow()
 
     internal data class WallpaperColorSettings(
         val mode: WallpaperColorMode = WallpaperColorMode.DEFAULT,
         val engine: IconColorEngineId = IconColorEngineId.DEFAULT,
+        val customColors: CustomIconColors = CustomIconColors(),
     )
 
     /** The current service, updated by framework bind/death events without polling. */
@@ -134,7 +139,7 @@ object ConfigManager {
             if (key == KEY_VERBOSE_LOGGING) return // Logging must not trigger a new theme sync.
         }
         logd(TAG) { "Notify key=${key ?: "service"} listeners=${configListeners.size} bound=${remoteService != null}" }
-        if (key == null || key == KEY_WALLPAPER_COLOR_MODE || key == KEY_COLOR_ENGINE_ID) {
+        if (key == null || key == KEY_WALLPAPER_COLOR_MODE || key == KEY_COLOR_ENGINE_ID || key == KEY_CUSTOM_ICON_COLORS) {
             updateUiWallpaperColorSettings()
         }
         if (key != KEY_LANGUAGE) {
@@ -164,9 +169,11 @@ object ConfigManager {
         if (!uiInitDone.compareAndSet(false, true)) return
         try {
             IconSourceGroups.initialize(context)
-            fallbackPrefs = context.applicationContext
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .also { it.edit().putBoolean(KEY_NOTIFICATION_ICONS, true).apply() }
+            fallbackPrefs = localPreferences(context).also {
+                if (!runCatching { it.getBoolean(KEY_NOTIFICATION_ICONS, false) }.getOrDefault(false)) {
+                    it.edit().putBoolean(KEY_NOTIFICATION_ICONS, true).apply()
+                }
+            }
             LogcatLogger.setDebugEnabled(readUiBoolean(KEY_VERBOSE_LOGGING, true))
             updateUiWallpaperColorSettings()
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
@@ -256,6 +263,7 @@ object ConfigManager {
     /** Mirror every setting locally, including writes made while LSPosed is bound. */
     private fun writeUiPreference(
         key: String, value: Any, editedPackage: String? = null, initializeCutout: Boolean = false,
+        pairedSetting: Pair<String, String>? = null,
     ) {
         logd(TAG) {
             val summary = if (key == KEY_APP_ICON_OVERRIDES) "package=$editedPackage" else "value=$value"
@@ -271,7 +279,10 @@ object ConfigManager {
             try {
                 if (local != null) {
                     val pending = pendingRemoteKeys()
-                    val editor = local.edit().putValue(key, value).putStringSet(KEY_PENDING_REMOTE, pending + key)
+                    val editor = local.edit().putValue(key, value)
+                    pairedSetting?.let { (name, other) -> editor.putString(name, other) }
+                    val changed = if (pairedSetting == null) pending + key else pending + key + pairedSetting.first
+                    editor.putStringSet(KEY_PENDING_REMOTE, changed)
                     if (initialTarget != null) editor.putString(KEY_ARTWORK_CUTOUT_TARGET, initialTarget)
                     // An old version may already have a pending replacement of the entire table.
                     if (editedPackage != null && (key !in pending || local.contains(KEY_PENDING_APP_PACKAGES))) {
@@ -289,6 +300,7 @@ object ConfigManager {
                         reconcileAppIconOverrides(local.all, remote.all, pendingRemoteKeys()) ?: value
                     } else value
                     val editor = remote.edit().putValue(key, syncedValue)
+                    pairedSetting?.let { (name, other) -> editor.putString(name, other) }
                     if (initialTarget != null) editor.putString(KEY_ARTWORK_CUTOUT_TARGET, initialTarget)
                     editor.apply()
                     logd(TAG) { "Remote preference saved key=$key" }
@@ -297,7 +309,8 @@ object ConfigManager {
                             putValue(key, syncedValue)
                             remove(KEY_PENDING_APP_PACKAGES)
                         }
-                        putStringSet(KEY_PENDING_REMOTE, pendingRemoteKeys() - key)
+                        val remaining = pendingRemoteKeys() - key
+                        putStringSet(KEY_PENDING_REMOTE, if (pairedSetting == null) remaining else remaining - pairedSetting.first)
                     }?.apply()
                 }
             } catch (t: Throwable) {
@@ -402,6 +415,9 @@ object ConfigManager {
             else -> this
         }
 
+    internal fun localPreferences(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
     /**
      * Reads the UI language **directly from the module shared preferences**.
      *
@@ -410,9 +426,7 @@ object ConfigManager {
      * use the framework service.
      */
     fun languageFromPrefs(context: Context): String = try {
-        context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
+        localPreferences(context).getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
     } catch (_: Throwable) {
         LANGUAGE_SYSTEM
     }
@@ -600,6 +614,11 @@ object ConfigManager {
 
     fun setWallpaperColorMode(mode: WallpaperColorMode) = writeUiPreference(KEY_WALLPAPER_COLOR_MODE, mode.id)
 
+    /** Saving from the picker selects its source in the same edit, including offline edits. */
+    fun setCustomIconColors(colors: CustomIconColors) = writeUiPreference(
+        KEY_CUSTOM_ICON_COLORS, colors.encode(), pairedSetting = KEY_WALLPAPER_COLOR_MODE to WallpaperColorMode.CUSTOM.id,
+    )
+
     fun getWallpaperColorMode(): WallpaperColorMode = getWallpaperColorSettings().mode
 
     internal fun getWallpaperColorSettings(): WallpaperColorSettings {
@@ -616,6 +635,7 @@ object ConfigManager {
         val settings = readWallpaperColorSettings(prior, ::readUiString)
         WallpaperSourceRepository.setColorOptions(settings.mode, settings.engine)
         uiWallpaperColorSettings = settings
+        mutableCustomIconColors.value = settings.customColors
         mutableWallpaperColorMode.value = settings.mode
     }
 
@@ -637,6 +657,8 @@ object ConfigManager {
             .getOrDefault(previous.mode),
         engine = runCatching { parseColorEngine(read(KEY_COLOR_ENGINE_ID, IconColorEngineId.DEFAULT.id)) }
             .getOrDefault(previous.engine),
+        customColors = runCatching { CustomIconColors.decode(read(KEY_CUSTOM_ICON_COLORS, "")) }
+            .getOrDefault(previous.customColors),
     )
 
     /** Call before a finished-icon cache lookup so changes cannot hide behind old recipes. */
