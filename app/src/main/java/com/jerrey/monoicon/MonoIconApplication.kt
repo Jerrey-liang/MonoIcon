@@ -2,6 +2,8 @@ package com.jerrey.monoicon
 
 import android.app.Application
 import com.jerrey.monoicon.config.ConfigManager
+import com.jerrey.monoicon.hook.HyperOs4Environment
+import com.jerrey.monoicon.hook.HyperOs4ThemeJob
 import com.jerrey.monoicon.logging.LogStore
 import com.jerrey.monoicon.logging.loge
 import com.jerrey.monoicon.logging.logi
@@ -27,6 +29,10 @@ class MonoIconApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // Android loads both XML files asynchronously until the first value is read.
+        // Overlap both reads with file logging.
+        UiPreferences.localPreferences(this)
+        ConfigManager.localPreferences(this)
         val fileLogReady = LogStore.install(this)
         logi(TAG, "MonoIcon v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) debug=${BuildConfig.DEBUG} " +
             "SDK=${android.os.Build.VERSION.SDK_INT} application created (pid ${android.os.Process.myPid()})")
@@ -34,7 +40,8 @@ class MonoIconApplication : Application() {
 
         installCrashLogger()
         UiPreferences.init(this)
-        PredictiveBackPreference.apply(this, UiPreferences.state.value.predictiveBack)
+        // Predictive back is enabled in the manifest. Only an opt-out needs the runtime override.
+        if (!UiPreferences.state.value.predictiveBack) PredictiveBackPreference.apply(this, false)
 
         // ConfigManager.init binds the SharedPreferences the launcher hook
         // process reads. Doing it here (idempotent — the settings activity still calls
@@ -45,7 +52,7 @@ class MonoIconApplication : Application() {
 
         LauncherIconPreference.initialize(this)
         PixelMonetColorEngine.init(this)
-        com.jerrey.monoicon.hook.HyperOs4ThemeSync.init(this)
+        if (HyperOs4Environment.isVersion4()) HyperOs4ThemeJob.initialize(this)
     }
 
     /**

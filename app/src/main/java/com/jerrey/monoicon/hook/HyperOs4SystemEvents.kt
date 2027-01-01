@@ -29,16 +29,27 @@ internal object HyperOs4SystemEvents {
     private const val MODULE = "com.jerrey.monoicon"
 
     fun install(api: XposedInterface) {
-        val attach = Application::class.java.getDeclaredMethod("attach", Context::class.java)
-        HookRegistry.intercept(api, attach) { chain ->
+        val main = Handler(Looper.getMainLooper())
+        fun attach(context: Context) {
+            runCatching { register(context) }.onFailure {
+                logw("MonoIcon.HyperOS4", "System event registration failed: ${it.message}")
+            }
+        }
+        // The framework can load the module after Application.attach. Notification
+        // icons may be disabled or never bound, so they cannot be the only fallback.
+        main.post {
+            if (!registered.get()) runCatching {
+                val thread = Class.forName("android.app.ActivityThread")
+                val current = thread.getDeclaredMethod("currentApplication").invoke(null) as? Application
+                if (current?.packageName == "com.android.systemui") attach(current)
+            }
+        }
+        val attachMethod = Application::class.java.getDeclaredMethod("attach", Context::class.java)
+        HookRegistry.intercept(api, attachMethod) { chain ->
             val result = chain.proceed()
             val context = chain.getArg(0) as? Context
             if (context?.packageName == "com.android.systemui") {
-                Handler(Looper.getMainLooper()).post {
-                    runCatching { register(context) }.onFailure {
-                        logw("MonoIcon.HyperOS4", "System event registration failed: ${it.message}")
-                    }
-                }
+                main.post { attach(context) }
             }
             result
         }
@@ -54,13 +65,14 @@ internal object HyperOs4SystemEvents {
     }
 
     fun register(context: Context) {
-        if (Application.getProcessName() != "com.android.systemui" || !registered.compareAndSet(false, true)) return
+        if (Application.getProcessName() != "com.android.systemui" || registered.get()) return
         val app = context.applicationContext ?: context
         if (!HyperOs4Environment.isVersion4()) {
+            if (!registered.compareAndSet(false, true)) return
             LauncherSafety.launcherUid(app)?.let { LauncherSafetyMonitor.start(app, it) }
             return
         }
-        if (!HyperOs4Environment.isSupported(app)) return
+        if (!HyperOs4Environment.isSupported(app) || !registered.compareAndSet(false, true)) return
 
         val handler = Handler(Looper.getMainLooper())
         val onWallpaper = Runnable { wake(app, HyperOs4ThemeSync.WALLPAPER) }
@@ -80,24 +92,30 @@ internal object HyperOs4SystemEvents {
         }
         // Serialize both signal sources on the main looper. A broadcast may arrive
         // before Resources changes, or be triggered by applying our own archive.
-        val changes = HyperOs4ConfigurationChanges(app.resources.configuration.uiMode)
+        val changes = HyperOs4ConfigurationChanges(NightModeWatch.current(app))
         fun notifySync(reason: String) {
             runCatching { wake(app, reason) }.onFailure {
                 logw("MonoIcon.Events", "Could not send display mode event", it)
             }
         }
-        val verifyStyle = Runnable { notifySync(HyperOs4ThemeSync.STYLE) }
+        val verifyMode = Runnable {
+            // Sample the sender again even if the first delivery was lost or its
+            // worker died. A plain style request cannot correct a stale target.
+            val current = NightModeWatch.current(app)
+            if (nightMode(current) != null) {
+                changes.refreshReason(current)
+                HyperOs4ModeBridge.send(app, current)
+            } else notifySync(HyperOs4ThemeSync.STYLE)
+        }
         fun checkMode(uiMode: Int) {
             if (changes.refreshReason(uiMode) != HyperOs4ThemeSync.REFRESH_ICONS) return
-            handler.removeCallbacks(verifyStyle)
-            notifySync(HyperOs4ThemeSync.REFRESH_ICONS)
-            // The app process can still have the old configuration on first delivery.
-            // Recheck the signature once, without forcing another PNG rebuild.
-            handler.postDelayed(verifyStyle, 8_000L)
+            handler.removeCallbacks(verifyMode)
+            HyperOs4ModeBridge.send(app, uiMode)
+            handler.postDelayed(verifyMode, 8_000L)
         }
         val configurationSettled = Runnable {
-            checkMode(app.resources.configuration.uiMode)
-            if (!handler.hasCallbacks(verifyStyle)) notifySync(HyperOs4ThemeSync.STYLE)
+            checkMode(NightModeWatch.current(app))
+            if (!handler.hasCallbacks(verifyMode)) notifySync(HyperOs4ThemeSync.STYLE)
         }
         observe("night mode callbacks") {
             app.registerComponentCallbacks(object : ComponentCallbacks {
@@ -115,7 +133,10 @@ internal object HyperOs4SystemEvents {
                             handler.removeCallbacks(configurationSettled)
                             handler.postDelayed(configurationSettled, 350L)
                         }
-                        Intent.ACTION_USER_UNLOCKED -> notifySync(HyperOs4ThemeSync.SCAN)
+                        Intent.ACTION_USER_UNLOCKED -> {
+                            checkMode(NightModeWatch.current(app))
+                            notifySync(HyperOs4ThemeSync.SCAN)
+                        }
                     }
                 }
             }, IntentFilter().apply {
@@ -162,6 +183,13 @@ internal class HyperOs4ConfigurationChanges(initialUiMode: Int) {
 /** The manifest restricts delivery to privileged system senders. */
 class HyperOs4RefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == HyperOs4ModeBridge.MODE) {
+            // Hold only until the short handoff and JobScheduler enqueue complete.
+            // The theme renderer can outlive a foreground broadcast's time limit.
+            val pending = goAsync()
+            HyperOs4ModeBridge.receiveBroadcast(context, intent, pending::finish)
+            return
+        }
         if (intent.action != LauncherSafetyMonitor.ACTION_RESTARTED) {
             val reason = intent.action ?: HyperOs4ThemeSync.SCAN
             logd("MonoIcon.Events") { "Received event=$reason package=${intent.getStringExtra("package")}" }

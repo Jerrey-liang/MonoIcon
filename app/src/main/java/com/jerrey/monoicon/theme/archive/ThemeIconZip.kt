@@ -142,6 +142,29 @@ internal object ThemeIconZip {
     fun isManaged(file: File): Boolean =
         file.isFile && ZipFile(file).use { it.getEntry(INDEX) != null }
 
+    /** Read only module-owned launch entries. Never substitute an unrelated theme's PNG. */
+    fun shortcutPngs(file: File, paths: Map<String, String>): Map<String, ByteArray> {
+        if (file.length() !in 1..MAX_ARCHIVE) return emptyMap()
+        return ZipFile(file).use { zip ->
+            if (zip.getEntry(INDEX) == null || paths.values.none { zip.getEntry(it) != null }) return emptyMap()
+            val index = readIndex(zip, validateTemplates = false, shortcutPaths = paths.values)
+            buildMap {
+                for ((pkg, name) in paths) {
+                    val resource = Resource(pkg, name)
+                    val expected = index.hashes[resource] ?: continue
+                    val entry = zip.getEntry(index.names.getValue(resource)) ?: continue
+                    // One 192px ARGB tile, allowing for PNG overhead.
+                    if (entry.size !in 57L..256L * 1024) continue
+                    val bytes = zip.getInputStream(entry).use { it.readNBytes(entry.size.toInt() + 1) }
+                    if (bytes.size.toLong() != entry.size || !validEdges(bytes, bytes.size)) continue
+                    val header = ByteBuffer.wrap(bytes)
+                    if (header.getInt(16) != LiveIconManifest.SIZE || header.getInt(20) != LiveIconManifest.SIZE) continue
+                    if (hex(MessageDigest.getInstance("SHA-256").digest(bytes)) == expected) put(pkg, bytes)
+                }
+            }
+        }
+    }
+
     fun merge(original: File?, active: File?, patch: File, full: Boolean, output: File): Change =
         ZipFile(patch).use { updates ->
             val incoming = readIndex(updates, validateTemplates = true)
@@ -228,16 +251,32 @@ internal object ThemeIconZip {
         zip.closeEntry()
     }
 
-    private fun readIndex(zip: ZipFile, validateTemplates: Boolean): Index {
+    private fun readIndex(zip: ZipFile, validateTemplates: Boolean, shortcutPaths: Collection<String>? = null): Index {
         require(zip.size() <= 2 * MAX_FILES + 2) { "MonoIcon theme archive contains too many files" }
         val index = requireNotNull(zip.getEntry(INDEX)) { "Missing MonoIcon theme metadata" }
         require(index.size in 0..MAX_INDEX) { "MonoIcon theme metadata has an invalid size" }
         val packages = HashSet<String>()
         val entries = LinkedHashMap<Resource, String>()
-        val body = java.io.ByteArrayOutputStream(index.size.toInt())
-        zip.getInputStream(index).use { transfer(it, body, index.size, ByteArray(16 * 1024)) }
-        for (line in body.toString(Charsets.UTF_8.name()).lineSequence().filter(String::isNotEmpty)) {
-            val fields = line.split('\t')
+        val body = ByteArray(index.size.toInt())
+        DataInputStream(zip.getInputStream(index)).use { input ->
+            input.readFully(body)
+            if (input.read() != -1) throw IOException("Oversized theme resource")
+        }
+        var resources = 0
+        for (line in body.inputStream().bufferedReader().lineSequence()) {
+            if (line.isEmpty()) continue
+            // In system_server retain only the requested paths and ALL their owners, including
+            // package/activity collisions. The installer still checks every resource in the ZIP.
+            if (shortcutPaths != null) {
+                val first = line.indexOf('\t')
+                if (first >= 0) {
+                    require(++resources < MAX_FILES) { "Too many theme resources" }
+                    val start = first + 1
+                    val length = line.indexOf('\t', start) - start
+                    if (shortcutPaths.none { it.length == length && line.regionMatches(start, it, 0, length) }) continue
+                } else if (shortcutPaths.none { it.startsWith(DRAWABLES + line) }) continue
+            }
+            val fields = line.split('\t', limit = 4)
             val pkg = fields.first()
             validatePackage(pkg)
             if (fields.size == 1) {

@@ -1,9 +1,11 @@
 package com.jerrey.monoicon.hook
 
 import android.content.Context
+import android.content.res.Resources
 import android.os.Handler
 import android.os.HandlerThread
 import com.jerrey.monoicon.logging.logw
+import com.jerrey.monoicon.theme.NightModeWatch
 import com.jerrey.monoicon.theme.archive.ThemeIconZip
 import io.github.libxposed.api.XposedInterface
 import android.os.SystemClock
@@ -23,13 +25,27 @@ internal object ThemeArchiveObserver {
         val thread = HandlerThread("MonoIcon-ThemeEvents", android.os.Process.THREAD_PRIORITY_BACKGROUND)
         thread.start()
         val handler = Handler(thread.looper)
+        val shortcutSupport = HookRegistry.install("HyperOs4PinnedShortcuts", required = false) {
+            HyperOs4ShortcutIcons.install(api, classLoader)
+        }
+        fun systemContext(): Context {
+            val activityThread = Class.forName("android.app.ActivityThread")
+            val instance = activityThread.getMethod("currentActivityThread").invoke(null)
+            return activityThread.getMethod("getSystemContext").invoke(instance) as Context
+        }
         fun wake(reason: String, validationResult: String? = null) {
             runCatching {
-                val activityThread = Class.forName("android.app.ActivityThread")
-                val instance = activityThread.getMethod("currentActivityThread").invoke(null)
-                val system = activityThread.getMethod("getSystemContext").invoke(instance) as Context
-                HyperOs4SystemEvents.wake(system, reason, validationResult = validationResult)
+                HyperOs4SystemEvents.wake(systemContext(), reason, validationResult = validationResult)
             }.onFailure { logw("MonoIcon.Theme", "Theme observer delivery failed: ${it.message}") }
+        }
+        // SystemUI may restart during a configuration change. Sample the global
+        // configuration on our existing worker, independent of either app process.
+        val modes = HyperOs4ConfigurationChanges(Resources.getSystem().configuration.uiMode)
+        NightModeWatch.poll(handler) {
+            val uiMode = Resources.getSystem().configuration.uiMode
+            if (modes.refreshReason(uiMode) == HyperOs4ThemeSync.REFRESH_ICONS) {
+                HyperOs4ModeBridge.broadcast(systemContext(), uiMode)
+            }
         }
         val checkArchive = Runnable {
             val rejection = lastRejection?.takeIf {
@@ -39,11 +55,24 @@ internal object ThemeArchiveObserver {
             wake(if (rejection != null) HyperOs4ThemeSync.VALIDATION else HyperOs4ThemeSync.CHECK, rejection?.result)
         }
         val checkLarge = Runnable { wake(HyperOs4ThemeSync.LARGE) }
+        val retryShortcuts = Runnable { HyperOs4ShortcutIcons.cache.reload(icons, retryOnFailure = false) }
+        val readShortcuts = Runnable {
+            handler.removeCallbacks(retryShortcuts)
+            if (!HyperOs4ShortcutIcons.cache.reload(icons, retryOnFailure = true)) {
+                handler.postDelayed(retryShortcuts, 300)
+            }
+        }
         fun largeChanged() {
             handler.removeCallbacks(checkLarge)
             handler.postDelayed(checkLarge, 900)
         }
         fun changed() {
+            if (shortcutSupport) {
+                // A single replacement can emit create, move and close events in succession.
+                handler.removeCallbacks(retryShortcuts)
+                handler.removeCallbacks(readShortcuts)
+                handler.postDelayed(readShortcuts, 100)
+            }
             handler.removeCallbacks(checkArchive)
             handler.postDelayed(checkArchive, 1200)
         }
@@ -74,6 +103,7 @@ internal object ThemeArchiveObserver {
                 if (subscription != null) return@runCatching
                 subscription = ThemeDirectorySubscription(directory, handler, ::changed, ::largeChanged)
                     .also(ThemeDirectorySubscription::start)
+                if (shortcutSupport) readShortcuts.run()
             }.onFailure { logw("MonoIcon.Theme", "Theme observer unavailable: ${it.message}") }
         }
     }

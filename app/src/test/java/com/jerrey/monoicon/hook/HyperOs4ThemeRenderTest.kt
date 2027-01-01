@@ -56,6 +56,17 @@ class HyperOs4ThemeRenderTest {
         assertNotEquals(initial, stamp(splits = arrayOf("/feature.apk")))
     }
 
+    @Test fun pinnedShortcutArtworkNeverReplacesThePackageOrUnrelatedActivities() {
+        val tile = temp.newFile()
+        for (shortcut in HyperOs4Shortcut.catalog.values) {
+            val unrelated = mapOf("${shortcut.pkg}.Other" to temp.newFile())
+            assertTrue(shortcut.entries(unrelated).isEmpty())
+            val entries = shortcut.entries(unrelated + (shortcut.activity to tile))
+            assertEquals(mapOf(shortcut.path to tile), entries)
+            assertFalse(entries.containsKey("res/drawable-xxhdpi/${shortcut.pkg}.png"))
+        }
+    }
+
     @Test fun packageArtworkKeepsTheIndependentLauncherActivityEntries() {
         val pkg = "com.example"
         val packageIcon = File("package")
@@ -119,6 +130,28 @@ class HyperOs4ThemeRenderTest {
         assertFalse(File(cacheDirectory, "com.example").exists())
         assertTrue(File(cacheDirectory, "com.example.extra/other.png").isFile)
         assertArrayEquals(white, forced.readBytes())
+    }
+
+    @Test fun switchingModesRetainsOnlyTheLatestPngForEachMode() {
+        val directory = temp.newFolder()
+        val pkg = "com.example"
+        fun cache(dark: Boolean) = ThemePngCache.forMode(directory, temp.newFolder(), dark)
+        fun write(dark: Boolean, key: String, bytes: ByteArray) = cache(dark).apply {
+            png(pkg, key, false) { it.writeBytes(bytes); true }
+            retain(pkg, setOf(key))
+            retainPackages(setOf(pkg))
+        }
+        write(false, "light", white)
+        write(true, "dark", black)
+        write(true, "dark-v2", black)
+        val light = cache(false).png(pkg, "light", false) { error("light cache lost") }
+        val dark = cache(true).png(pkg, "dark-v2", false) { error("dark cache lost") }
+        assertArrayEquals(white, light!!.readBytes())
+        assertArrayEquals(black, dark!!.readBytes())
+        assertEquals(null, cache(true).png(pkg, "dark", false) { false })
+        cache(true).retain(pkg, emptySet())
+        assertEquals(null, cache(true).png(pkg, "dark-v2", false) { false })
+        assertArrayEquals(white, cache(false).png(pkg, "light", false) { error("wrong cache cleared") }!!.readBytes())
     }
 
     @Test fun failedReplacementLeavesThePreviousCompletePng() {

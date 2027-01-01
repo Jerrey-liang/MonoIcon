@@ -21,6 +21,8 @@ import com.jerrey.monoicon.config.IconSourceGroup
 import com.jerrey.monoicon.config.IconSourceGroups
 import com.jerrey.monoicon.logging.logd
 import com.jerrey.monoicon.theme.color.dynamic.PixelMonetColorEngine
+import com.jerrey.monoicon.theme.nightMode
+import com.jerrey.monoicon.theme.withNightMode
 import com.jerrey.monoicon.theme.mask.AospMonochromeMaskStrategy
 import com.jerrey.monoicon.theme.mask.LawniconsAssetSource
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
@@ -163,12 +165,16 @@ internal data class HyperOs4RenderSettings(
     }
 
     companion object {
-        fun current(context: Context): HyperOs4RenderSettings {
+        fun current(context: Context, dark: Boolean? = null, awaitWallpaper: Boolean = true): HyperOs4RenderSettings {
             LawniconsAssetSource.init(context)
             PixelMonetColorEngine.init(context)
-            val (request, colors) = PixelMonetColorEngine.getResolvedIconColors()
+            val config = Configuration(context.resources.configuration)
+            config.uiMode = withNightMode(config.uiMode, dark)
+            // A newly started process can briefly have the previous configuration.
+            // APK resource selection and palette generation must see the same mode.
+            val (request, colors) = PixelMonetColorEngine.getResolvedIconColors(nightMode(config.uiMode), awaitWallpaper)
             return HyperOs4RenderSettings(HyperOs4IconStyle.current(request.engine.id), colors.foreground, colors.background,
-                Configuration(context.resources.configuration))
+                config)
         }
     }
 }

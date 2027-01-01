@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import androidx.core.content.edit
 import com.jerrey.monoicon.config.ConfigManager
 import com.jerrey.monoicon.logging.LogStore
@@ -19,6 +20,8 @@ import com.jerrey.monoicon.theme.archive.ThemeArchiveConflictException
 import com.jerrey.monoicon.theme.archive.ThemeArchiveInstaller
 import com.jerrey.monoicon.theme.archive.ThemeArchiveResult
 import com.jerrey.monoicon.theme.archive.ThemeArchiveStatus
+import com.jerrey.monoicon.theme.NightModeWatch
+import com.jerrey.monoicon.theme.wallpaper.WallpaperColorMode
 import com.jerrey.monoicon.theme.wallpaper.WallpaperSourceRepository
 import com.jerrey.monoicon.theme.nightMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,9 @@ internal object HyperOs4ThemeSync {
     private const val JOB = 0x4d495448
     private const val TAG = "MonoIcon.Theme"
     private var installTime = 0L
+    // Accessed only on the shared archive executor. Never treat an old installation
+    // as an acknowledgement of a new mode event after process death.
+    private var appliedDark: Boolean? = null
     private val mutableStatus = MutableStateFlow(ThemeSyncSnapshot())
     private val mutableProgress = MutableStateFlow<ThemeSyncStage?>(null)
     val progress = mutableProgress.asStateFlow()
@@ -108,6 +114,14 @@ internal object HyperOs4ThemeSync {
 
     fun markForReconcile(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).save { putBoolean("needsScan", true) }
+    }
+
+    /** A signature is safe to reuse only after both icon sets have been installed. */
+    internal fun finishReconcile(prefs: SharedPreferences, signature: String) {
+        prefs.save {
+            putString("signature", signature)
+            remove("needsScan")
+        }
     }
 
     fun acceptCurrentTheme(context: Context) {
@@ -280,6 +294,10 @@ internal object HyperOs4ThemeSync {
         remove(VALIDATION_RESULT)
     }
 
+    private fun displayMode(context: Context) = HyperOs4ModeBridge.target.resolve(
+        nightMode(NightModeWatch.current(context)), SystemClock.elapsedRealtime(),
+    )
+
     /** Serialized by the JobService executor. Interrupted deliveries stay pending. */
     fun run(context: Context, intents: List<Intent>, active: () -> Boolean): Boolean {
         val start = System.nanoTime()
@@ -287,7 +305,7 @@ internal object HyperOs4ThemeSync {
             logd(TAG) { "Batch begin items=${intents.size} reasons=${intents.map { it.action }}" }
             var done = false
             try {
-                done = runWithModeRetry(active, { nightMode(context.resources.configuration.uiMode) }) { modeCurrent ->
+                done = runWithModeRetry(active, { displayMode(context) }) { modeCurrent ->
                     runBatch(context, intents, active, modeCurrent)
                 }
                 done
@@ -327,8 +345,17 @@ internal object HyperOs4ThemeSync {
             if (!HyperOs4Environment.isSupported(context)) return true
             val requests = intents.mapNotNull { it.action }.toSet()
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            // Capture ownership before any blocking work, including the initial Root status call.
-            pendingRefresh = prefs.getString(PENDING_ICON_REFRESH, null)
+            val modeSwitch = HyperOs4ModeBridge.MODE in requests
+            val displayOnly = modeSwitch && requests.size == 1
+            // A priority delivery must not take ownership of a manual rebuild. Its JobWorkItem
+            // is resumed separately and will still force a fresh render of every visible app.
+            if (!displayOnly) pendingRefresh = prefs.getString(PENDING_ICON_REFRESH, null)
+            if (displayOnly && !needsReconcile(context) &&
+                appliedDark != null && appliedDark == displayMode(context) && mutableStatus.value.report.state == "active"
+            ) {
+                logd(TAG) { "Display mode already synchronized by another delivery" }
+                return true
+            }
             val state = at(ThemeSyncStage.CHECK_ARCHIVE) { ThemeArchiveInstaller.status(context) }
             val forceRefresh = pendingRefresh != null
             val userCheck = USER_CHECK in requests
@@ -343,13 +370,14 @@ internal object HyperOs4ThemeSync {
             fun reconcileIconMode(): Boolean {
                 if (!active() || !ConfigManager.isEnabledFromUi()) return interrupted("Stopped before icon mode refresh")
                 val result = at(ThemeSyncStage.REFRESH_ICONS) {
-                    ThemeArchiveInstaller.reconcileIconMode(context, forceRefresh)
+                    ThemeArchiveInstaller.reconcileIconMode(context, forceRefresh || modeSwitch)
                 }
                 return reportRefresh(context, result, null, request = pendingRefresh)
             }
             val recover = RECOVER in requests && state == ThemeArchiveStatus.CONFLICT &&
                 at(ThemeSyncStage.RECOVER_ORIGINAL) { ThemeArchiveInstaller.canRecoverMissingOriginal(context) }
             if (recover || !inspectOnly && !ConfigManager.isEnabledFromUi()) {
+                appliedDark = null
                 logd(TAG) { "Restoring original icons recoverMissing=$recover" }
                 if (recover) at(ThemeSyncStage.RECOVER_ORIGINAL) { ConfigManager.setEnabled(false) }
                 val large = at(ThemeSyncStage.RESTORE_LARGE_ICONS) { ThemeArchiveInstaller.restoreLargeIcons(context) }
@@ -430,21 +458,31 @@ internal object HyperOs4ThemeSync {
                 } else logd(TAG) { "Observer check observed=$observed retained=${previous.report.state}" }
                 return true
             }
-            at(ThemeSyncStage.READ_WALLPAPER) { WallpaperSourceRepository.refreshAndAwait(context, force = WALLPAPER in requests) }
-            if (!modeCurrent()) return interrupted("Display mode changed during preparation")
-            val signature = at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }
+            if (!active() || !modeCurrent()) return interrupted("Superseded before reading wallpaper")
+            if (ConfigManager.getWallpaperColorMode() != WallpaperColorMode.CUSTOM) {
+                at(ThemeSyncStage.READ_WALLPAPER) {
+                    WallpaperSourceRepository.refreshAndAwait(context, force = WALLPAPER in requests,
+                        timeoutMs = if (modeSwitch) 3_000L else 12_000L,
+                        keepWaiting = { active() && modeCurrent() })
+                }
+            }
+            if (!active() || !modeCurrent()) return interrupted("Display mode changed during preparation")
+            fun captureSettings() = HyperOs4RenderSettings.current(context, displayMode(context), awaitWallpaper = false)
+            val settings = at(ThemeSyncStage.PREPARE_RENDER) { captureSettings() }
+            val signature = HyperOs4ThemeRenderer.signature(context, settings)
+            val previousSignature = prefs.getString("signature", null)
             val packages = intents.asSequence().filter { it.action == PACKAGE }
                 .mapNotNull { it.getStringExtra("package") }.toSet()
             val fullScan = at(ThemeSyncStage.SAVE_SYNC_STATE) {
                 needsReconcile(context) || state != ThemeArchiveStatus.ACTIVE || SCAN in requests ||
-                    ADOPT in requests || prefs.getString("signature", null) != signature ||
+                    ADOPT in requests || previousSignature != signature ||
                     mutableStatus.value.report.state != "active"
             }
             val plan = ThemeRenderPlan(packages, fullScan, forceRefresh)
             val updateArchive = plan.full || packages.isNotEmpty()
             logd(TAG) {
                 "Plan full=${plan.full} force=$forceRefresh changed=${packages.size} " +
-                    "signatureChanged=${prefs.getString("signature", null) != signature} " +
+                    "signatureChanged=${previousSignature != signature} " +
                     "needsScan=${needsReconcile(context)} updateArchive=$updateArchive largeRequested=${LARGE in requests}"
             }
             if (!modeCurrent()) return interrupted("Display mode changed during render planning")
@@ -452,6 +490,7 @@ internal object HyperOs4ThemeSync {
                 logd(TAG) { "No render needed, checking icon mode if requested" }
                 if (shouldReconcileIconMode() && !reconcileIconMode()) return false
                 at(ThemeSyncStage.SAVE_SYNC_STATE) { finishIconRefresh(prefs, pendingRefresh) }
+                appliedDark = nightMode(settings.configuration.uiMode)
                 return true
             }
             if (!active()) return interrupted("Job stopped before rendering")
@@ -464,13 +503,19 @@ internal object HyperOs4ThemeSync {
                 var archiveRefreshed = false
                 if (updateArchive) {
                     val icons = at(ThemeSyncStage.RENDER_ICONS) {
-                        HyperOs4ThemeRenderer.render(context, directory, plan, ::current)
+                        HyperOs4ThemeRenderer.render(context, directory, plan, ::current, settings)
                     } ?: return interrupted("Stopped during icon rendering")
                     if (!current()) return interrupted("Job stopped or module disabled before installation")
-                    val latest = at(ThemeSyncStage.PREPARE_RENDER) { HyperOs4ThemeRenderer.signature(context) }
+                    val latest = at(ThemeSyncStage.PREPARE_RENDER) {
+                        HyperOs4ThemeRenderer.signature(context, captureSettings())
+                    }
                     if (!current() || signature != latest) {
                         return interrupted("Icon settings or environment changed during rendering")
                     }
+                    // The Root helper can finish even if Android kills this process. Invalidate
+                    // the old signature durably before a different archive can become visible.
+                    at(ThemeSyncStage.SAVE_SYNC_STATE) { markForReconcile(context) }
+                    if (!current()) return interrupted("Render superseded before installation")
                     val applied = at(ThemeSyncStage.INSTALL_ICONS) { ThemeArchiveInstaller.apply(context, icons, plan.full) }
                     if (!reportRefresh(context, applied, null, request = pendingRefresh)) return false
                     archiveRefreshed = applied.refreshSent
@@ -479,21 +524,24 @@ internal object HyperOs4ThemeSync {
                 val catalog = at(ThemeSyncStage.READ_LARGE_ICON_CATALOG) { ThemeArchiveInstaller.largeIconCatalog(context) }
                 logd(TAG) { "Large icon assets=${catalog.size}" }
                 val patch = at(ThemeSyncStage.RENDER_LARGE_ICONS) {
-                    HyperOs4ThemeLargeIcons.renderPatch(context, directory, catalog, ::current)
+                    HyperOs4ThemeLargeIcons.renderPatch(context, directory, catalog, settings, ::current)
                 } ?: return interrupted("Stopped during large icon rendering")
                 if (!current()) return interrupted("Job stopped or module disabled before large icon installation")
                 val large = at(ThemeSyncStage.INSTALL_LARGE_ICONS) { ThemeArchiveInstaller.applyLargeIcons(context, patch) }
                 if (!reportRefresh(context, null, large, request = pendingRefresh)) return false
                 if (!current()) return interrupted("Render superseded before saving sync state")
-                if (forceRefresh && !archiveRefreshed && !large.refreshSent && !reconcileIconMode()) return false
+                if ((forceRefresh || modeSwitch) && !archiveRefreshed && !large.refreshSent && !reconcileIconMode()) return false
                 at(ThemeSyncStage.SAVE_SYNC_STATE) {
-                    prefs.save {
-                        putString("signature", signature)
-                        if (plan.full) remove("needsScan")
-                    }
+                    finishReconcile(prefs, signature)
                     finishIconRefresh(prefs, pendingRefresh)
                 }
                 report(context, "active")
+                appliedDark = nightMode(settings.configuration.uiMode)
+                if (plan.full && (forceRefresh || previousSignature != signature)) {
+                    appliedDark?.let { dark ->
+                        prewarmOtherMode(context, dark, previousSignature.takeUnless { forceRefresh })
+                    }
+                }
                 true
             } finally {
                 val cleaned = directory.deleteRecursively()
@@ -508,6 +556,25 @@ internal object HyperOs4ThemeSync {
             false
         } finally {
             mutableProgress.value = null
+        }
+    }
+
+    /** The speculative batch only fills the PNG cache. It never installs an archive or changes status. */
+    private fun prewarmOtherMode(context: Context, dark: Boolean, previousSignature: String?) {
+        HyperOs4ThemeJob.prewarm { idle ->
+            fun current() = idle() && !conflict.value && status.value.report.state == "active" &&
+                displayMode(context) == dark && ConfigManager.isEnabledFromUi()
+            if (!current()) return@prewarm
+            val settings = HyperOs4RenderSettings.current(context, !dark, awaitWallpaper = false)
+            // A switch back to the previous signature already has a complete cache.
+            if (previousSignature == HyperOs4ThemeRenderer.signature(context, settings)) return@prewarm
+            val directory = File(context.cacheDir, "theme-archive-prewarm")
+            try {
+                HyperOs4ThemeRenderer.render(context, directory, ThemeRenderPlan(emptySet(), fullScan = true),
+                    ::current, settings)
+            } finally {
+                directory.deleteRecursively()
+            }
         }
     }
 

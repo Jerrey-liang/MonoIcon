@@ -18,6 +18,7 @@ import com.jerrey.monoicon.theme.archive.ThemeIconZip
 import com.jerrey.monoicon.theme.mask.MaskStrategy
 import com.jerrey.monoicon.theme.mask.PackageIconEligibility
 import com.jerrey.monoicon.theme.mask.PerfectIcons
+import com.jerrey.monoicon.theme.nightMode
 import com.jerrey.monoicon.theme.render.ArtworkPalette
 import com.jerrey.monoicon.theme.render.IconAppearance
 import com.jerrey.monoicon.theme.render.LiveIconArtwork
@@ -46,8 +47,7 @@ internal object HyperOs4ThemeRenderer {
     private const val TAG = "MonoIcon.ThemeArchive"
 
     /** Changes affecting any installed icon, including per-app overrides. */
-    fun signature(context: Context): String {
-        val settings = HyperOs4RenderSettings.current(context)
+    fun signature(context: Context, settings: HyperOs4RenderSettings): String {
         return digest(environment(context, settings), settings.style.signature())
     }
 
@@ -61,6 +61,7 @@ internal object HyperOs4ThemeRenderer {
     fun render(
         context: Context, directory: File, plan: ThemeRenderPlan,
         isCurrent: () -> Boolean = { true },
+        settings: HyperOs4RenderSettings = HyperOs4RenderSettings.current(context),
     ): Map<String, Map<String, File>>? = ThemePngWriter().use { writer ->
         if (!isCurrent()) return null
         val packages = plan.selection
@@ -68,10 +69,18 @@ internal object HyperOs4ThemeRenderer {
             "Sync request contains an invalid package name"
         }
         val pm = context.packageManager
-        val catalog = if (packages == null) launcherActivities(pm).groupBy { it.packageName }
-            else packages.associateWith { launcherActivities(pm, it) }
+        val catalog = if (packages == null) launcherActivities(pm).groupBy { it.packageName }.toMutableMap()
+            else packages.associateWith { launcherActivities(pm, it) }.toMutableMap()
         check(packages != null || catalog.isNotEmpty()) { "Launcher catalog unavailable" }
-        val settings = HyperOs4RenderSettings.current(context)
+        // A package-only sync must not erase an installed deep shortcut just because
+        // queryIntentActivities returned nothing. Missing/disabled targets still prune normally.
+        val shortcuts = mutableMapOf<String, HyperOs4Shortcut>()
+        for ((pkg, shortcut) in HyperOs4Shortcut.catalog) {
+            if ((packages != null && pkg !in packages) || !catalog[pkg].isNullOrEmpty()) continue
+            val target = shortcut.resolve(pm) ?: continue
+            catalog[pkg] = listOf(target)
+            shortcuts[pkg] = shortcut
+        }
         val environment = environment(context, settings)
         logd(TAG) {
             "Launcher catalog packages=${catalog.size} activities=${catalog.values.sumOf { it.size }} " +
@@ -79,8 +88,10 @@ internal object HyperOs4ThemeRenderer {
                 "foreground=${settings.foreground.toUInt().toString(16)} background=${settings.background.toUInt().toString(16)}"
         }
         check(directory.mkdirs() || directory.isDirectory) { "Could not access the icon rendering workspace" }
-        val cache = ThemePngCache(File(context.cacheDir, "hyperos-theme-png"),
-            Files.createTempDirectory(directory.toPath(), "icons-").toFile())
+        val dark = nightMode(settings.configuration.uiMode) == true
+        val batch = Files.createTempDirectory(directory.toPath(), "icons-").toFile()
+        val cache = ThemePngCache.forMode(context.cacheDir, batch, dark)
+        val alternate = ThemePngCache.forMode(context.cacheDir, batch, !dark)
         val output = mutableMapOf<String, Map<String, File>>()
         var firstSourceFailure: IOException? = null
         var cached = 0
@@ -90,14 +101,18 @@ internal object HyperOs4ThemeRenderer {
         var loadFailures = 0
         for ((pkg, activities) in catalog) {
             if (!isCurrent()) return null
+            val redraw = plan.redraw(pkg)
+            // A package event or an explicit rebuild also invalidates any fallback
+            // cached under the other mode. Ordinary switches preserve both sets.
+            if (redraw || activities.isEmpty()) alternate.retain(pkg, emptySet())
             if (activities.isEmpty()) {
                 logd(TAG) { "package=$pkg no visible launcher activities, removing indexed entries" }
                 output[pkg] = emptyMap()
                 cache.retain(pkg, emptySet())
                 continue
             }
-            val redraw = plan.redraw(pkg)
             val app = activities.first().applicationInfo
+            val shortcut = shortcuts[pkg]
             val apk = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
             val appearance = settings.appearance(pkg, app)
             val nonSystemApp = IconSourceGroups.isNonSystemApp(app, pkg)
@@ -142,6 +157,7 @@ internal object HyperOs4ThemeRenderer {
                         runCatching(recover).onFailure { logw(TAG, "Fallback load failed for $identity", it) }.getOrNull()
                     }
                     val themed = settings.build(context, raw, identity, packageDefault, SIZE, appearance, nonSystemApp)
+                    if (shortcut != null && themed == null) return@png false
                     if (refreshLive) livePalette = themed?.drawable?.livePalette
                     if (perfectOnly && themed?.source != MaskStrategy.SOURCE_PERFECT_ICONS) {
                         logd(TAG) { "icon=$identity no dedicated package artwork, use launcher activity" }
@@ -183,14 +199,15 @@ internal object HyperOs4ThemeRenderer {
             try {
                 // An explicit launcher activity can have different artwork from the application.
                 // Keep the activity fallback if the bundled package artwork is unusable.
-                packageIcon = if (usesPerfectIcons && !PackageIconEligibility.allowsPerfectIcons(primary) { true }) {
+                packageIcon = if (shortcut == null && usesPerfectIcons && !PackageIconEligibility.allowsPerfectIcons(primary) { true }) {
                     val key = digest(pkg, "package", stamp, app.icon.toString(), app.theme.toString())
                     renderPng(pkg, key, packageDefault = true, perfectOnly = true) { icons.value.applicationDrawable() }
                 } else null
                 for (activity in activities) {
                     if (!isCurrent()) return null
                     val cls = activity.name
-                    val packageDefault = PackageIconEligibility.allowsPerfectIcons(activity) { activity === primary }
+                    val packageDefault = shortcut != null ||
+                        PackageIconEligibility.allowsPerfectIcons(activity) { activity === primary }
                     val key = digest(pkg, cls, stamp, packageDefault.toString(), activity.iconResource.toString(), activity.themeResource.toString())
                     val png = renderPng("$pkg/$cls", key, packageDefault,
                         recover = { pm.getDrawable(pkg, activity.iconResource, app) }) { icons.value.drawable(activity) }
@@ -218,7 +235,8 @@ internal object HyperOs4ThemeRenderer {
                     writeBytes(LiveIconManifest.create(pkg, colors, plate, appearance.roundnessPercent, appearance.borderPercent))
                 }
             } else null
-            output[pkg] = ThemeIconEntries.entries(pkg, primary.name, byActivity, packageIcon, descriptor, face)
+            output[pkg] = shortcut?.entries(byActivity)
+                ?: ThemeIconEntries.entries(pkg, primary.name, byActivity, packageIcon, descriptor, face)
             logd(TAG) { "package=$pkg archiveEntries=${output[pkg]?.keys}" }
             cache.retain(pkg, keep)
         }
@@ -231,7 +249,10 @@ internal object HyperOs4ThemeRenderer {
                 else "No icons were rendered for the ${catalog.size} launcher apps"
             throw IOException(reason, firstSourceFailure)
         }
-        if (packages == null) cache.retainPackages(catalog.keys)
+        if (packages == null) {
+            cache.retainPackages(catalog.keys)
+            alternate.retainPackages(catalog.keys)
+        }
         output.takeIf { isCurrent() }
     }
 
@@ -298,6 +319,12 @@ internal object ThemeIconEntries {
 internal class ThemePngCache(root: File, batch: File) {
     private val root = root
     private val batch = batch
+
+    companion object {
+        fun forMode(cacheDir: File, batch: File, dark: Boolean) = ThemePngCache(
+            File(cacheDir, if (dark) "hyperos-theme-png-night" else "hyperos-theme-png"), batch,
+        )
+    }
 
     fun png(pkg: String, key: String, force: Boolean, render: (File) -> Boolean): File? {
         val directory = File(root, pkg)
