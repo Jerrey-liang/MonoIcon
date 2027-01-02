@@ -52,6 +52,12 @@ MonoIcon bundles 2,363 pairs from the Perfect Icons Completion Project at revisi
 
 Run `python3 tools/sync_perfect_icons_catalog.py --check` to verify the packaged source files offline. Import a pinned upstream snapshot with `--archive /path/to/revision.zip` and check a compiled APK with `--check-apk /path/to/app.apk`.
 
+## commonmark-java
+
+MonoIcon 使用 commonmark-java 0.24.0 和同版本的 GFM 删除线扩展显示更新说明。APK 内附版权声明和 [BSD 两条款许可证](../app/src/main/assets/licenses/CommonMark-BSD-2-Clause.txt)。
+
+MonoIcon uses [commonmark-java](https://github.com/commonmark/commonmark-java) 0.24.0 and its GFM strikethrough extension to display release notes. The APK includes the copyright notice and the [BSD 2-Clause licence](../app/src/main/assets/licenses/CommonMark-BSD-2-Clause.txt).
+
 ## Material Color Utilities
 
 The Material 2025 and Material Design 3 colour implementations derive from Google's Material Color Utilities (2025 and 2021 specifications) and retain its Apache-2.0 copyright notices in the source files. [Upstream project](https://github.com/material-foundation/material-color-utilities) [Apache-2.0 licence](licenses/Apache-2.0.txt)
