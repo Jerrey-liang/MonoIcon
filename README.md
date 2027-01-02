@@ -1,8 +1,12 @@
 # MonoIcon
 
+![README 浏览次数](https://komarev.com/ghpvc/?username=Jerrey-liang-MonoIcon&label=++++浏览次数++++&color=007ec6)
+[![主仓库和 LSPosed 仓库的总下载次数](https://raw.githubusercontent.com/Jerrey-liang/MonoIcon/stats/stats.svg)](https://github.com/Jerrey-liang/MonoIcon/tree/stats "主仓库和 LSPosed 仓库的发布附件下载次数合计，每 10 分钟统计一次")
+
 为 HyperOS 应用换上随壁纸配色或自定义配色的单色图标。
 
 - [下载最新版](https://github.com/Jerrey-liang/MonoIcon/releases/latest)
+- [LSPosed 仓库](https://github.com/Xposed-Modules-Repo/com.jerrey.monoicon/releases)
 - [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
 - [English](#english)
 
@@ -87,6 +91,7 @@ MonoIcon 采用 **GPL-3.0-or-later**。 [项目许可声明](docs/LICENSE) [许�
 MonoIcon gives HyperOS apps monochrome icons that match your wallpaper or a colour you choose.
 
 - [Download](https://github.com/Jerrey-liang/MonoIcon/releases/latest)
+- [LSPosed repository](https://github.com/Xposed-Modules-Repo/com.jerrey.monoicon/releases)
 - [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
 
 Version 2.8.0 brings Liquid Glass effects to switches, sliders and menus. Perfect Icons now works offline from the first launch. On HyperOS 4, launcher icons update their colors more promptly when you switch between light and dark modes.

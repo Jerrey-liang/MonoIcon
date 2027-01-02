@@ -1,0 +1,41 @@
+name: Update README statistics
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+
+permissions:
+  contents: write
+
+concurrency: readme-statistics
+
+jobs:
+  statistics:
+    if: github.repository == 'Jerrey-liang/MonoIcon' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: stats
+          path: stats
+      - name: Calculate downloads and render the README badge
+        working-directory: stats
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Optional fine-grained PAT with Administration: read for this repo.
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: python3 ../tools/update_readme_stats.py
+      - name: Publish changed statistics to stats only
+        working-directory: stats
+        run: |
+          git add stats.json stats.svg
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update README statistics"
+          git push origin HEAD:refs/heads/stats
