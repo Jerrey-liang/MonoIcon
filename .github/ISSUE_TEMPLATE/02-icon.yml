@@ -1,0 +1,51 @@
+name: 应用图标适配（App icons）
+description: 反馈单个应用的图案、配色、镂空或大图标问题。Report missing or incorrect artwork for a specific app.
+title: "[Icon] "
+body:
+  - type: input
+    id: app
+    attributes:
+      label: 应用名称和包名（App and package name）
+      description: |
+        在「图标样式 → 应用图标定制」中，应用名下方就是包名。若是快捷方式，请注明快捷方式名称。
+
+        Find the package name under the app in **Icon style → App icon customization**. For a shortcut, include its name.
+      placeholder: MonoIcon (com.jerrey.monoicon)
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: MonoIcon 和 HyperOS 版本（MonoIcon and HyperOS versions）
+      placeholder: MonoIcon 2.9.0, HyperOS 4.0.10.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: appearance
+    attributes:
+      label: 当前效果和期望效果（Actual and expected appearance）
+      placeholder: |
+        例如，开启纯色填充后，图案中间的字母消失了。希望保留字母轮廓。
+        Example: Solid fill hides the letter in the centre. I expected its outline to stay visible.
+    validations:
+      required: true
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: 图标设置（Icon settings）
+      description: |
+        请注明图标来源、镂空方式和深浅色模式。大图标请补充尺寸和系统主题。
+
+        Include the icon source, cutout style and light or dark mode. For large icons, add the size and system theme.
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 对比截图（Screenshots）
+      description: |
+        可贴出应用原图和处理后的图标。截图会公开，请先裁掉无关内容。
+
+        If possible, show the original and themed icons side by side. Crop out private details before posting.

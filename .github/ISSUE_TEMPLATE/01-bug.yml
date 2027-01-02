@@ -1,0 +1,68 @@
+name: 故障反馈（Bug report）
+description: 模块不生效、桌面同步失败、闪退或卡顿。Report activation, sync, crash or performance issues.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        如果只有某个应用的图标显示异常，请用[应用图标适配](https://github.com/Jerrey-liang/MonoIcon/issues/new?template=02-icon.yml)。
+
+        For a single app, use the [app icon form](https://github.com/Jerrey-liang/MonoIcon/issues/new?template=02-icon.yml).
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 设备和版本（Device and versions）
+      description: |
+        MonoIcon 主页可查看模块、系统桌面和 LSPosed 的版本。无法查看的项目可填「未知」。
+
+        Check MonoIcon Home for module, launcher and LSPosed versions. Use “unknown” if unavailable.
+      placeholder: |
+        机型（Device）
+        HyperOS 完整版本（Full build）
+        Android
+        系统桌面（Launcher）
+        MonoIcon
+        LSPosed
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤（Steps to reproduce）
+      description: |
+        请按顺序写下操作。如果问题在更新系统、升级桌面或切换主题后出现，请注明。
+
+        List your steps and mention any recent system, launcher or theme changes.
+    validations:
+      required: true
+
+  - type: textarea
+    id: results
+    attributes:
+      label: 实际表现和预期结果（Actual and expected results）
+      placeholder: |
+        例如，切换到深色模式后，只有通知图标变了。预期桌面图标也会变化。
+        Example: Only notification icons changed in dark mode. I expected launcher icons to change too.
+    validations:
+      required: true
+
+  - type: textarea
+    id: sync
+    attributes:
+      label: HyperOS 4 同步诊断（Sync diagnostics）
+      description: |
+        遇到同步问题时，请在「运行诊断 → 系统主题图标」查看状态、同步阶段和原因。长按原因可复制。
+
+        For sync issues, share the status, stage and cause from **Diagnostics → System theme icons**. Long-press the cause to copy it.
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 日志或截图（Logs or screenshots）
+      description: |
+        复现后可在「模块设置 → 发送日志 → 保存日志」导出。内容会公开，请先移除个人信息和无关包名。
+
+        After reproducing, use **Module settings → Send logs → Save logs**. Remove personal details and unrelated package names before posting publicly.

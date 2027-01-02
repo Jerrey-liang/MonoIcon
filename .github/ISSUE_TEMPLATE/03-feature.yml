@@ -1,0 +1,26 @@
+name: 功能建议（Feature request）
+description: 提出新功能或改进现有操作。Suggest a new feature or an improvement.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: 使用场景（Use case）
+      description: |
+        你想完成什么？现有操作有哪些不方便的地方？
+
+        What are you trying to do, and what makes it difficult today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望如何改进（Proposed change）
+      description: |
+        请举例说明希望 MonoIcon 怎样工作。可以附上草图或截图，上传前请遮住个人信息。
+
+        Give an example of how MonoIcon should work. Sketches or screenshots are welcome. Hide personal details before uploading.
+    validations:
+      required: true

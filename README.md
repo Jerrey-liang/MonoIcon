@@ -7,7 +7,7 @@
 
 - [下载最新版](https://github.com/Jerrey-liang/MonoIcon/releases/latest)
 - [LSPosed 仓库](https://github.com/Xposed-Modules-Repo/com.jerrey.monoicon/releases)
-- [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
+- [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues/new/choose)
 - [English](#english)
 
 **2.9.0** 支持分别调整浅色和深色图标的前景与背景。游戏、中国大陆应用和其他应用可以各用一套图标来源顺序。新增图案镂空，内置 Lawnicons 图案增至 652 张。
@@ -26,7 +26,7 @@
 - MonoIcon 先根据系统标记和内置包名清单识别游戏，再为其余应用判断地区。单个应用已设置的顺序优先。要单独调整，请关闭该应用的「使用全局优先级」。
 - MonoIcon 会尝试去除原图的底色，保留图案的渐变、高光和阴影。
 - 在「图标样式」打开「图案镂空」，选择让壁纸或图标底色透过图案显示。该选项默认关闭，也可为单个应用设置。
-  - 全局首次开启时默认选择「图标底色」中的「纯色填充」，已有选择会保留。纯色填充用前景色填充图案，用图标底色显示细节。仅适用于 MonoIcon 为非系统应用生成的图标，笔记、天气等可卸载的系统预装工具也不适用。效果因应用而异，符合条件但显示不佳时，请[提交 Issue](https://github.com/Jerrey-liang/MonoIcon/issues/new)。
+  - 全局首次开启时默认选择「图标底色」中的「纯色填充」，已有选择会保留。纯色填充用前景色填充图案，用图标底色显示细节。仅适用于 MonoIcon 为非系统应用生成的图标，笔记、天气等可卸载的系统预装工具也不适用。效果因应用而异，符合条件但显示不佳时，请[提交 Issue](https://github.com/Jerrey-liang/MonoIcon/issues/new?template=02-icon.yml)。
   - 「内描边」保留图案内侧的轮廓，让中心透出底色。
   - 「半透明」可调节图案透明度，默认 50%。调到 0% 时图案完全不透明，调到 100% 时只显示图标底色。
 
@@ -76,7 +76,7 @@ HyperOS 4 的「刷新桌面图标」会重新生成所有可见桌面应用的 
 - 图标没有变化时，检查 LSPosed 作用域、Root 授权和「启用模块」。在 HyperOS 4 上，若同步失败，可在「运行诊断」的「系统主题图标」下查看同步阶段，长按原因可复制。
 - HyperOS 3 桌面启动失败时，启动保护可能自动停用模块。要重试，在主页重新开启「启用模块」，再点「重启作用域」。
 
-反馈时请附上机型、系统版本、桌面版本、MonoIcon 和 LSPosed 版本、复现步骤及实际表现。若涉及 HyperOS 4 同步，请附上诊断中的同步阶段和原因。若涉及大图标，也请注明图标尺寸和系统主题。 [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues)
+反馈时请附上机型、系统版本、桌面版本、MonoIcon 和 LSPosed 版本、复现步骤及实际表现。若涉及 HyperOS 4 同步，请附上诊断中的同步阶段和原因。若涉及大图标，也请注明图标尺寸和系统主题。 [反馈问题](https://github.com/Jerrey-liang/MonoIcon/issues/new/choose)
 
 ## 构建未签名的 Debug APK
 
@@ -94,7 +94,7 @@ MonoIcon gives HyperOS apps monochrome icons that match your wallpaper or a colo
 
 - [Download](https://github.com/Jerrey-liang/MonoIcon/releases/latest)
 - [LSPosed repository](https://github.com/Xposed-Modules-Repo/com.jerrey.monoicon/releases)
-- [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
+- [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues/new/choose)
 
 **Version 2.9.0** lets you adjust foreground and background colours separately for light and dark mode. Games, mainland Chinese apps and other apps can each use a different icon source order. You can now cut out artwork, and the bundled Lawnicons collection has grown to 652 designs.
 
@@ -112,7 +112,7 @@ MonoIcon gives HyperOS apps monochrome icons that match your wallpaper or a colo
 - MonoIcon checks Android's game classification and a built-in list of package names before grouping other apps by region. An app's custom order takes precedence. Turn off **Use global priority** for that app to edit its order.
 - MonoIcon can remove the original background while keeping gradients, highlights and shadows.
 - Turn on **Artwork cutout** in **Icon style** to show the wallpaper or the icon background through the artwork. Cutout is off by default and can be set per app.
-  - **Solid fill** is the initial global default under **Icon background**. Saved choices stay in place. The artwork uses the foreground colour and details use the background colour. It applies only to icons MonoIcon generates for non-system apps. Removable system tools such as Notes and Weather are also excluded. Results vary by app. If an eligible icon looks wrong, please [open an issue](https://github.com/Jerrey-liang/MonoIcon/issues/new).
+  - **Solid fill** is the initial global default under **Icon background**. Saved choices stay in place. The artwork uses the foreground colour and details use the background colour. It applies only to icons MonoIcon generates for non-system apps. Removable system tools such as Notes and Weather are also excluded. Results vary by app. If an eligible icon looks wrong, please [open an issue](https://github.com/Jerrey-liang/MonoIcon/issues/new?template=02-icon.yml).
   - Choose **Inner outline** to keep a line along the inside edge of the artwork and reveal the background in the center.
   - Choose **Translucent** to adjust the artwork’s transparency. The default is 50%. At 0% the artwork is fully opaque. At 100% only the icon background remains.
 
@@ -162,7 +162,7 @@ On HyperOS 4, **Refresh launcher icons** rebuilds the PNGs for every visible lau
 - If icons stay unchanged, check the LSPosed scopes, root permission and **Enable module**. On HyperOS 4, open **Diagnostics** and look under **System theme icons** for the failed sync stage. Long-press the cause to copy it.
 - On HyperOS 3, startup protection may disable the module if the launcher fails to start. To retry, turn **Enable module** back on and select **Restart scope**.
 
-When reporting an issue, include your device model, OS and launcher versions, MonoIcon and LSPosed versions, steps to reproduce and what happened. For HyperOS 4 sync issues, include the stage and cause from Diagnostics. For large icon issues, include the icon size and system theme. [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues)
+When reporting an issue, include your device model, OS and launcher versions, MonoIcon and LSPosed versions, steps to reproduce and what happened. For HyperOS 4 sync issues, include the stage and cause from Diagnostics. For large icon issues, include the icon size and system theme. [Report an issue](https://github.com/Jerrey-liang/MonoIcon/issues/new/choose)
 
 ### Build an unsigned debug APK
 
