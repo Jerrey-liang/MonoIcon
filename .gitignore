@@ -14,6 +14,7 @@
 .cxx
 local.properties
 # MonoIcon 附加忽略
+AGENTS.md
 /external_resources/
 # 分析输入与产物（大体积厂商二进制），本地保留、不入库
 /tools/external_resources/
@@ -31,7 +32,7 @@ __pycache__/
 *.keystore
 /keystore.properties
 *.idsig
-# 凭据导出文件：*.jks / keystore.properties 之外，密码以明文写在这里
+# 本地导出的签名凭据含明文密码
 MonoIcon-release-signing.txt
 
 # IDE 自动生成
